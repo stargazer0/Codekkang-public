@@ -1,12 +1,11 @@
-// static/js/xp-ui.js - CcleCcle XP 바탕화면 UI 레이어
-// 바탕화면 · 여러 개 동시에 띄우는 창 · 위젯 · 커서 훈수 말풍선 · 픽셀 아트 · 정답/오답 이펙트
-// · 코드 화면 밝게/어둡게 · 오답 줄 하이라이트 말풍선
+// static/js/xp-ui.js - 코드깡 XP 바탕화면 UI 레이어
+// 바탕화면 · 여러 개 동시에 띄우는 창 · 위젯 · 깡쌤 훈수 말풍선 · 픽셀 아트 · 정답/오답 이펙트
+// · 낮/밤 테마 · 오답 줄 하이라이트 말풍선
+// (내부 이름 CcleCcleUI는 예전 코드와의 호환을 위해 그대로 둔다)
 // app.js보다 먼저 로드되어 window.CcleCcleUI 로 기능을 제공한다. (app.js의 기능 로직은 그대로)
 (function () {
   "use strict";
 
-  // 바탕화면이 '오늘의 학습'을 대신하므로, 접속할 때 자동으로 뜨던 오늘의 학습 팝업은 끈다 (시작 버튼으로는 열 수 있음)
-  try { localStorage.setItem("pystep_daily_dashboard_date", new Date().toISOString().slice(0, 10)); } catch (e) { /* 무시 */ }
 
   /* --------------------------------------------------------
      1. 픽셀 아트 (문자 하나 = 픽셀 하나, PAL의 색으로 칠함)
@@ -18,11 +17,14 @@
   const BOT_TOP = ["....kkkk....", "....kyyk....", ".....kk.....", "..kkkkkkkk..", ".kbbbbbbbbk."];
   const BOT_BOTTOM = [".kbbbbbbbbk.", "..kkkkkkkk..", "...kg..gk..."];
   const ART = {
-    // AI 코치 씨(C) / 씨봇: 기본 · 생각 · 기쁨 · 격려
+    // AI 코치 깡쌤: 기본 · 생각 · 기쁨 · 격려
     bot: BOT_TOP.concat([".kbwwbbwwbk.", ".kbwkbbwkbk.", ".kbbbbbbbbk.", ".kbbyyyybbk."], BOT_BOTTOM),
     bot_thinking: BOT_TOP.concat([".kbwwbbwwbk.", ".kbkwbbkwbk.", ".kbbbbbbbbk.", ".kbbbyybbbk."], BOT_BOTTOM),
     bot_celebrate: BOT_TOP.concat([".kbkbbbbkbk.", ".kkbkbbkbkk.", ".kpbbbbbbpk.", ".kbykkkkybk."], BOT_BOTTOM),
     bot_encourage: BOT_TOP.concat([".kbwwbbwwbk.", ".kbwkbbwkbk.", ".kpbbbbbbpk.", ".kbbkyykbbk."], BOT_BOTTOM),
+    // 걱정 (틀렸을 때: 처진 눈썹 · 시무룩한 입) · 놀람 (연속 정답)
+    bot_worried: BOT_TOP.concat([".kkbbbbbbkk.", ".kbwkbbkwbk.", ".kbbbbbbbbk.", ".kbbkkkkbbk."], [".kbkbbbbkbk.", "..kkkkkkkk..", "...kg..gk..."]),
+    bot_wow: BOT_TOP.concat([".kwwwbbwwwk.", ".kwkwbbwkwk.", ".kbbbkkbbbk.", ".kbbbkkbbbk."], BOT_BOTTOM),
     star: ["....yy....", "....yy....", "...yyyy...", "yyyyyyyyyy", ".yyyyyyyy.", "..yyyyyy..", "..yyyyyy..", ".yyy..yyy.", ".yy....yy.", "y........y"],
     // 바탕화면 아이콘
     book: ["............", ".kkkkkkkkkk.", ".kbbbbkwwwk.", ".kbBBbkwkwk.", ".kbbbbkwwwk.", ".kbBBbkwkwk.", ".kbbbbkwwwk.", ".kbbbbkwwwk.", ".kyyyykwwwk.", ".kkkkkkkkkk.", "............", "............"],
@@ -30,8 +32,41 @@
     game: ["............", "............", "..kkkkkkkk..", ".kggggggggk.", "kggkgggyyggk", "kgkkkggggyyk", "kggkgggyyggk", ".kggggggggk.", ".kgk....kgk.", "..k......k..", "............", "............"],
     house: ["............", ".....kk.....", "....krrk....", "...krrrrk...", "..krrrrrrk..", ".kkkkkkkkkk.", "..kyykkttk..", "..kyykkttk..", "..kkkkknnk..", "..kttttnnk..", "..kkkkkkkk..", "............"],
     lab: ["............", "....kkkk....", ".....kk.....", ".....kk.....", ".....kk.....", "....kwwk....", "...kwwwwk...", "..kwwwwwwk..", "..kGGyGGGk..", ".kGGGGGyGGk.", ".kkkkkkkkkk.", "............"],
-    cloud: ["....wwww........", "..wwwwwwww..ww..", ".wwwwwwwwwwwwww.", "wwwwwwwwwwwwwwww", ".ssssssssssssss."]
+    // 학습 메뉴 아이콘: 단어 카드 · 프로젝트 폴더 · 정렬 막대 · 쌓인 블록 · 설계도 · 달력(하루 3제)
+    cards: ["............", "..kkkkkkkk..", "..kyyyyyyk..", ".kkkkkkkkyk.", ".kwwwwwwkyk.", ".kwkkkkwkyk.", ".kwwwwwwkkk.", ".kwkkkwwk...", ".kwwwwwwk...", ".kkkkkkkk...", "............", "............"],
+    folder: ["............", ".kkkk.......", ".kyyyk......", ".kyyyykkkkk.", ".kyyyyyyyyk.", ".kooooooook.", ".kyyyyyyyyk.", ".kyyyyyyyyk.", ".kyyyyyyyyk.", ".kkkkkkkkkk.", "............", "............"],
+    chart: ["............", "........kkk.", "........kgk.", ".....kkkkgk.", ".....kbkkgk.", "..kkkkbkkgk.", "..kykkbkkgk.", "..kykkbkkgk.", "..kykkbkkgk.", "kkkkkkkkkkkk", "............", "............"],
+    blocks: ["............", "...kkkkkk...", "...kyyyyk...", "...kyyyyk...", "..kkkkkkkk..", "..kggggggk..", "..kggggggk..", ".kkkkkkkkkk.", ".kbbbbbbbbk.", ".kbbbbbbbbk.", ".kkkkkkkkkk.", "............"],
+    blueprint: ["............", ".kkkkkkkkkk.", ".kbbbbbbbbk.", ".kbwwwbbbbk.", ".kbwbwbwwbk.", ".kbwwwbwbbk.", ".kbbbbbwwbk.", ".kbwwwwbbbk.", ".kbbbbbbbbk.", ".kkkkkkkkkk.", "............", "............"],
+    calendar: ["............", "..k......k..", ".kkkkkkkkkk.", ".krrrrrrrrk.", ".kkkkkkkkkk.", ".kwwkkkwwwk.", ".kwwwwkwwwk.", ".kwwwkkwwwk.", ".kwwwwkwwwk.", ".kwwkkkwwwk.", ".kkkkkkkkkk.", "............"],
+    cloud: ["....wwww........", "..wwwwwwww..ww..", ".wwwwwwwwwwwwww.", "wwwwwwwwwwwwwwww", ".ssssssssssssss."],
+    // 깡쌤 코치(마이크) · 밤 테마 달
+    mic: ["............", ".....kk.....", "....krrk....", "....krrk....", "....krrk....", "..k.krrk.k..", "..k.kkkk.k..", "...k....k...", "....kkkk....", "......k.....", "....kkkk....", "............"],
+    moon: ["...yyyy...", ".yyyyy....", "yyyyy.....", "yyyy......", "yyyy......", "yyyy......", "yyyyy.....", ".yyyyy....", "..yyyyyy..", "...yyyy..."]
   };
+
+  // 기본 프로필 캐릭터 '깡냥이': 동글동글 고양이 (몸 색 5가지 · 볼터치 · 반짝이는 눈)
+  // 'Y' = 몸 색, 'P' = 볼터치 · 코 (색마다 잘 보이는 색으로 바꾼다), 'w' = 눈 반짝이
+  const BUDDY = [
+    "..............",
+    "..kk......kk..",
+    ".kYYk....kYYk.",
+    ".kYPYkkkkYPYk.",
+    "kYYYYYYYYYYYYk",
+    "kYYYYYYYYYYYYk",
+    "kYYwkYYYYwkYYk",
+    "kYYkkYYYYkkYYk",
+    "kPPYYYPPYYYPPk",
+    "kYYYYkYYkYYYYk",
+    "kYYYYYkkYYYYYk",
+    ".kYYYYYYYYYYk.",
+    "..kkkkkkkkkk..",
+    ".............."
+  ];
+  const BUDDY_COLORS = { cheese: ["o", "p"], lemon: ["y", "p"], peach: ["p", "r"], sky: ["B", "p"], mint: ["G", "p"] };
+  Object.entries(BUDDY_COLORS).forEach(([name, [body, blush]]) => {
+    ART[`buddy_${name}`] = BUDDY.map(row => row.replace(/Y/g, body).replace(/P/g, blush));
+  });
 
   function drawPixels(svg, name) {
     const rows = ART[name];
@@ -171,25 +206,38 @@
   };
 
   /* --------------------------------------------------------
-     3. 코드 화면 밝게 / 어둡게 (모든 코드 편집기·코드 보기에 적용)
+     3. 낮 / 밤 테마: 다크 모드는 코드 화면만이 아니라 사이트 전체가 밤하늘로 바뀐다
      -------------------------------------------------------- */
-  const THEME_KEY = "cstep_editor_theme";
-  function getEditorTheme() {
-    try { return localStorage.getItem(THEME_KEY) === "dark" ? "dark" : "light"; } catch (e) { return "light"; }
+  const THEME_KEY = "kkang_site_theme";
+  function getSiteTheme() {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      if (saved === "night" || saved === "day") return saved;
+      // 예전에 코드 화면만 어둡게 쓰던 사람은 밤 테마로 이어준다
+      if (localStorage.getItem("cstep_editor_theme") === "dark") return "night";
+    } catch (e) { /* 저장소 차단 */ }
+    // 처음엔 발표자료와 같은 낮 화면으로 시작 (밤 테마는 작업 표시줄 ☾ 버튼으로)
+    return "day";
   }
-  function setEditorTheme(mode) {
-    document.body.dataset.editor = mode;
-    try { localStorage.setItem(THEME_KEY, mode); } catch (e) { /* 저장 못 해도 화면은 바뀜 */ }
-    document.querySelectorAll("[data-editor-mode]").forEach(btn => {
-      btn.setAttribute("aria-pressed", String(btn.dataset.editorMode === mode));
+  function setSiteTheme(mode) {
+    const night = mode === "night";
+    document.body.dataset.theme = night ? "night" : "day";
+    document.body.dataset.editor = night ? "dark" : "light";
+    document.documentElement.style.colorScheme = night ? "dark" : "light";
+    try { localStorage.setItem(THEME_KEY, night ? "night" : "day"); } catch (e) { /* 저장 못 해도 화면은 바뀜 */ }
+    document.querySelectorAll("[data-site-mode]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.siteMode === (night ? "night" : "day")));
     });
     document.querySelectorAll(".err-layer").forEach(l => l._reposition && l._reposition());
+    if (setupDesktop.ready) decorateSky();
   }
+  // 예전 코드 호환: 코드 화면 어둡게 = 밤 테마
+  function setEditorTheme(mode) { setSiteTheme(mode === "dark" ? "night" : "day"); }
   function setupThemeToggles() {
-    document.querySelectorAll("[data-editor-mode]").forEach(btn => {
-      btn.addEventListener("click", () => setEditorTheme(btn.dataset.editorMode));
+    document.querySelectorAll("[data-site-mode]").forEach(btn => {
+      btn.addEventListener("click", () => setSiteTheme(btn.dataset.siteMode));
     });
-    setEditorTheme(getEditorTheme());
+    setSiteTheme(getSiteTheme());
   }
 
   /* --------------------------------------------------------
@@ -290,10 +338,14 @@
      5. 창 관리자: 각 탭(section)을 XP 창으로 감싸서 여러 개 동시에 띄운다
      -------------------------------------------------------- */
   const APPS = {
-    "pane-course": { tab: "tab-nav-course", title: "문법 코스", icon: "book", w: 1180, h: 800 },
-    "pane-notes": { tab: "tab-nav-notes", title: "오답 노트", icon: "note", w: 900, h: 640 },
-    "pane-clean": { tab: "tab-nav-clean", title: "클린 코드 연구소", icon: "lab", w: 1000, h: 640 },
-    "pane-games": { tab: "tab-nav-games", title: "미니게임", icon: "game", w: 1180, h: 820 },
+    "pane-daily": { tab: "tab-nav-daily", title: "하루 3제", icon: "calendar", w: 760, h: 780 },
+    "pane-vocab": { tab: "tab-nav-vocab", title: "개념 단어장", icon: "cards", w: 860, h: 760 },
+    "pane-project": { tab: "tab-nav-project", title: "가상 프로젝트", icon: "folder", w: 1100, h: 820 },
+    "pane-algo": { tab: "tab-nav-algo", title: "알고리즘 모드", icon: "chart", w: 1060, h: 820 },
+    "pane-ds": { tab: "tab-nav-ds", title: "자료구조 모드", icon: "blocks", w: 1060, h: 820 },
+    "pane-design": { tab: "tab-nav-design", title: "설계 시뮬레이터", icon: "blueprint", w: 980, h: 820 },
+    "pane-notes": { tab: "tab-nav-notes", title: "오답 노트", icon: "note", w: 940, h: 720 },
+    "pane-coach": { tab: "tab-nav-coach", title: "깡쌤 코치", icon: "mic", w: 980, h: 800 },
     "pane-room": { tab: "tab-nav-room", title: "마이 룸", icon: "house", w: 1000, h: 760 }
   };
   const isPhone = () => window.matchMedia("(max-width: 700px)").matches;
@@ -395,6 +447,7 @@
     const pane = document.getElementById(paneId);
     document.querySelectorAll(".tab-pane").forEach(p => p.classList.toggle("active", p === pane));
     document.querySelectorAll(".tab-btn").forEach(b => b.classList.toggle("active", b.dataset.tab === paneId));
+    updateShell();
   }
 
   function minimize(paneId) {
@@ -416,6 +469,144 @@
     taskBtn.hidden = true;
     taskBtn.classList.remove("active");
     if (!document.querySelector(".app-window.open")) document.body.classList.remove("has-windows");
+    // 앱 모드에서 보던 창을 닫으면 다른 열린 창을 앞으로
+    if (isAppMode()) {
+      const next = Object.keys(wins).find(id => wins[id].win.classList.contains("open"));
+      if (next) focusWin(next); else updateShell();
+    }
+  }
+
+  /* --------------------------------------------------------
+     5-1. 앱 모드 (미리보기): 창 하나 + 위쪽 탭으로 오가기  ↔  창 모드: 여러 창 동시에
+     작업 표시줄의 ▣ 버튼으로 바꾸고, 고른 모드는 이 기기에 기억한다.
+     창 관리 로직은 그대로 두고 화면(CSS)만 바꾸는 방식이라, 나중에 한쪽으로 정할 때
+     이 부분(5-1)과 deck.css의 '앱 모드' 블록만 지우거나 남기면 된다.
+     -------------------------------------------------------- */
+  const MODE_KEY = "kkang_ui_mode";
+  // 위쪽 탭 순서 (발표 화면 순서 → 나머지)
+  const SHELL_TABS = [
+    ["pane-project", "탑다운 프로젝트"], ["pane-coach", "말로 설명하기", "speech"], ["pane-vocab", "개념 단어장"],
+    ["pane-daily", "퀴즈 · 하루 3제"], ["pane-notes", "오답 노트"],
+    ["pane-algo", "알고리즘"], ["pane-ds", "자료구조"], ["pane-design", "설계"], ["pane-room", "마이 룸"]
+  ];
+  const GRADE_SHORT = { 0: "테스트 전", 1: "초급", 2: "중급", 3: "상급" };
+  function isAppMode() { return document.body.classList.contains("app-mode"); }
+  function focusedId() {
+    const w = document.querySelector(".app-window.open.focused");
+    return w ? w.dataset.app : null;
+  }
+  function updateShell() {
+    const shell = document.getElementById("app-shell");
+    if (!shell) return;
+    const cur = focusedId();
+    shell.querySelectorAll("[data-shell-tab]").forEach(b => {
+      const on = b.dataset.shellTab === cur;
+      b.classList.toggle("active", on);
+      b.setAttribute("aria-selected", String(on));
+    });
+    const title = shell.querySelector(".app-shell-title");
+    if (title) title.textContent = cur && APPS[cur] ? `코드깡 · ${APPS[cur].title}` : "코드깡";
+    const S = appState();
+    const u = S && S.user;
+    if (u) {
+      shell.querySelector('[data-chip="streak"]').textContent = `${u.streak || 0}일 연속`;
+      shell.querySelector('[data-chip="coins"]').textContent = `${u.coins || 0} 코인`;
+      shell.querySelector('[data-chip="grade"]').textContent = `${GRADE_SHORT[u.skill_level || 0]} Lv.${u.level || 1}`;
+    }
+  }
+  function setAppMode(on) {
+    document.body.classList.toggle("app-mode", on);
+    document.body.classList.remove("app-min");
+    try { localStorage.setItem(MODE_KEY, on ? "app" : "windows"); } catch (e) { /* 무시 */ }
+    const btn = document.getElementById("btn-ui-mode");
+    if (btn) {
+      btn.setAttribute("aria-pressed", String(on));
+      btn.title = on ? "지금: 앱 모드(탭) · 눌러서 창 모드로" : "지금: 창 모드 · 눌러서 앱 모드(탭)로";
+    }
+    // 앱 모드로 바꿀 때 열린 창이 여러 개면 보던 창 하나만 보이게 (나머지는 탭으로)
+    const cur = focusedId() || Object.keys(wins).find(id => wins[id].win.classList.contains("open"));
+    if (cur) { wins[cur].win.classList.remove("minimized"); focusWin(cur); }
+    updateShell();
+  }
+  function setupAppMode() {
+    const layerEl = document.getElementById("main-content-container");
+    if (!layerEl) return;
+    const shell = document.createElement("div");
+    shell.className = "app-shell";
+    shell.id = "app-shell";
+    shell.innerHTML = `
+      <div class="xp-titlebar app-shell-bar">
+        <svg data-px="bot" width="18" height="18" aria-hidden="true"></svg>
+        <span class="xp-title-text app-shell-title">코드깡</span>
+        <span class="xp-title-btns">
+          <button type="button" data-shell="windows" class="app-shell-mode" title="창 여러 개로 보기 (창 모드)">창 모드로</button>
+          <button type="button" data-shell="min" aria-label="코드깡 최소화">_</button>
+          <button type="button" data-shell="close" class="xp-close" aria-label="코드깡 닫기">×</button>
+        </span>
+      </div>
+      <div class="app-shell-head">
+        <span class="app-shell-logo">코드깡</span>
+        <nav class="app-shell-tabs" role="tablist" aria-label="학습 메뉴">${SHELL_TABS.map(([id, label, sub]) =>
+          `<button type="button" role="tab" class="app-shell-tab" data-shell-tab="${id}" ${sub ? `data-sub="${sub}"` : ""}>${label}</button>`).join("")}</nav>
+        <span class="app-shell-chips">
+          <span class="app-chip streak" data-chip="streak">0일 연속</span>
+          <span class="app-chip coin" data-chip="coins">0 코인</span>
+          <span class="app-chip grade" data-chip="grade">Lv.1</span>
+        </span>
+      </div>`;
+    layerEl.insertBefore(shell, layerEl.firstChild);
+    drawAllPixels(shell);
+    // 앱 창이 탭 줄 바로 아래부터 차지하도록 머리 높이를 CSS 변수로
+    const head = shell.querySelector(".app-shell-head");
+    const syncH = () => {
+      if (!shell.offsetParent) return;
+      layerEl.style.setProperty("--shell-h", `${Math.round(head.getBoundingClientRect().bottom - layerEl.getBoundingClientRect().top)}px`);
+    };
+    if (window.ResizeObserver) new ResizeObserver(syncH).observe(shell);
+    window.addEventListener("resize", syncH);
+
+    shell.querySelectorAll("[data-shell-tab]").forEach(b => b.addEventListener("click", () => {
+      // '말로 설명하기' 탭은 깡쌤 코치 창의 스피치 화면으로 (coach.js 가 불러올 때 이 값을 보고 연다)
+      if (b.dataset.sub) {
+        try { if (typeof LEARN !== "undefined") LEARN.pending = { coach_tab: b.dataset.sub }; } catch (e) { /* 무시 */ }
+      }
+      // 숨긴 메뉴 탭을 누르는 것과 같게: 창 열기 + app.js/learn.js 의 내용 불러오기
+      openFromDesktop(APPS[b.dataset.shellTab].tab);
+      b.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }));
+    shell.querySelector('[data-shell="windows"]').addEventListener("click", () => setAppMode(false));
+    shell.querySelector('[data-shell="min"]').addEventListener("click", () => document.body.classList.add("app-min"));
+    shell.querySelector('[data-shell="close"]').addEventListener("click", () => {
+      Object.keys(wins).forEach(id => { if (wins[id].win.classList.contains("open")) closeWin(id); });
+      document.body.classList.remove("app-min");
+    });
+
+    // 작업 표시줄: 앱 모드에서는 '코드깡' 버튼 하나
+    const task = document.createElement("button");
+    task.type = "button";
+    task.className = "xp-task app-shell-task";
+    task.innerHTML = `<svg data-px="bot" width="16" height="16" aria-hidden="true"></svg><span>코드깡</span>`;
+    task.addEventListener("click", () => document.body.classList.toggle("app-min"));
+    document.getElementById("xp-task-list").appendChild(task);
+    drawAllPixels(task);
+
+    const modeBtn = document.getElementById("btn-ui-mode");
+    if (modeBtn) modeBtn.addEventListener("click", () => setAppMode(!isAppMode()));
+
+    // 출석 · 코인 · 레벨이 바뀌면 탭 오른쪽 칩도 갱신
+    const mo = new MutationObserver(() => updateShell());
+    ["user-coins-display", "streak-count-display", "user-tier-name"].forEach(id => {
+      const el = document.getElementById(id);
+      if (el) mo.observe(el, { childList: true, characterData: true, subtree: true });
+    });
+    // 바탕화면에서 아이콘을 열면 최소화를 풀어 바로 보이게
+    document.addEventListener("click", (e) => {
+      if (e.target.closest(".desk-icon, .w-open, .sticky-note, .w-project, .w-skill")) document.body.classList.remove("app-min");
+    }, true);
+
+    let saved = "windows";
+    try { saved = localStorage.getItem(MODE_KEY) || "windows"; } catch (e) { /* 무시 */ }
+    setAppMode(saved === "app");
   }
 
   function enableDrag(win) {
@@ -458,28 +649,389 @@
     if (tab) tab.click();
   }
 
-  function setupDesktop() {
-    const touch = window.matchMedia("(hover: none)").matches;
-    // 하늘의 픽셀 구름 (장식)
+  // 하늘 장식: 낮에는 픽셀 구름, 밤에는 달과 반짝이는 별
+  function decorateSky() {
     const desktop = document.getElementById("desktop");
-    [[18, 8, 112], [46, 22, 80], [70, 5, 96], [30, 46, 64]].forEach(([left, top, w]) => {
+    if (!desktop) return;
+    desktop.querySelectorAll(".desk-cloud, .desk-moon, .desk-star").forEach(el => el.remove());
+    const svg = (cls, art, left, top, w) => {
       const c = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      c.setAttribute("class", "desk-cloud");
+      c.setAttribute("class", cls);
       c.setAttribute("aria-hidden", "true");
       c.style.left = `${left}%`;
       c.style.top = `${top}%`;
       c.style.width = `${w}px`;
-      drawPixels(c, "cloud");
+      drawPixels(c, art);
       desktop.insertBefore(c, desktop.firstChild);
+    };
+    if (document.body.dataset.theme === "night") {
+      svg("desk-moon", "moon", 62, 6, 64);
+      [[14, 6], [24, 18], [33, 9], [41, 30], [49, 14], [55, 38], [71, 24], [78, 10], [84, 33], [20, 40], [37, 52], [66, 48]].forEach(([l, t], i) => {
+        const s = document.createElement("i");
+        s.className = "desk-star";
+        s.setAttribute("aria-hidden", "true");
+        s.style.left = `${l}%`;
+        s.style.top = `${t}%`;
+        s.style.animationDelay = `${(i % 5) * 0.6}s`;
+        desktop.insertBefore(s, desktop.firstChild);
+      });
+    } else {
+      // 발표자료와 같은 계단식 픽셀 구름 (그림은 static/img/cloud.svg)
+      [[40, 5, 180], [7, 60, 150], [60, 44, 130], [22, 24, 96]].forEach(([l, t, w]) => {
+        const c = document.createElement("i");
+        c.className = "desk-cloud deck-cloud";
+        c.setAttribute("aria-hidden", "true");
+        c.style.left = `${l}%`;
+        c.style.top = `${t}%`;
+        c.style.width = `${w}px`;
+        desktop.insertBefore(c, desktop.firstChild);
+      });
+    }
+  }
+
+  /* 바탕화면 아이콘 끌어서 옮기기
+     - 바탕화면을 칸(grid)으로 나누고, 놓은 자리에서 가장 가까운 칸에 맞춰 놓는다
+     - 다른 아이콘이 있는 칸에 놓으면 두 아이콘의 자리가 서로 바뀐다
+     - PC와 휴대폰 배치는 따로 이 기기에 기억 · 작업 표시줄 ⊞ 버튼으로 원래 자리로 */
+  const ICON_KEY = "kkang_icon_cells_v1";
+  let iconDragAt = 0;
+  const iconJustDragged = () => Date.now() - iconDragAt < 400;
+  function setupIconDrag() {
+    const box = document.getElementById("desk-icons");
+    if (!box) return;
+    const icons = [...box.querySelectorAll(".desk-icon")];
+    const hint = document.createElement("div");
+    hint.className = "desk-drop-hint";
+    box.appendChild(hint);
+
+    const storeKey = () => `${ICON_KEY}_${isPhone() ? "phone" : "pc"}`;
+    const read = () => { try { return JSON.parse(localStorage.getItem(storeKey()) || "{}") || {}; } catch (e) { return {}; } };
+    const clampN = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const cellKey = (c) => `${c[0]},${c[1]}`;
+    let grid = { cw: 100, ch: 96, cols: 1, rows: icons.length };
+    let cells = {};
+
+    const measure = () => {
+      if (isPhone()) {
+        const cols = 4;
+        const rows = Math.ceil(icons.length / cols);
+        const ch = 88;
+        box.style.height = `${rows * ch}px`;
+        grid = { cw: box.clientWidth / cols, ch, cols, rows };
+      } else {
+        box.style.height = "";
+        // 이름이 두 줄인 아이콘(설계 시뮬레이터 등)도 겹치지 않게 가장 큰 아이콘 높이에 맞춘다
+        const ch = Math.max(78, ...icons.map(ic => ic.offsetHeight + 8));
+        const cw = 100;
+        grid = { cw, ch, cols: Math.max(1, Math.floor(box.clientWidth / cw)), rows: Math.max(1, Math.floor(box.clientHeight / ch)) };
+      }
+    };
+    // PC는 왼쪽 위부터 아래로(세로 열), 휴대폰은 왼쪽부터 오른쪽으로(가로 줄) 채운다
+    const order = (i) => isPhone() ? [i % grid.cols, Math.floor(i / grid.cols)] : [Math.floor(i / grid.rows), i % grid.rows];
+    const fits = (c) => Array.isArray(c) && c[0] >= 0 && c[1] >= 0 && c[0] < grid.cols && c[1] < grid.rows;
+    const place = (icon, c) => {
+      icon.style.left = `${c[0] * grid.cw + (grid.cw - icon.offsetWidth) / 2}px`;
+      icon.style.top = `${c[1] * grid.ch}px`;
+    };
+    const cellAt = (icon) => [
+      clampN(Math.round((icon.offsetLeft + icon.offsetWidth / 2 - grid.cw / 2) / grid.cw), 0, grid.cols - 1),
+      clampN(Math.round(icon.offsetTop / grid.ch), 0, grid.rows - 1)
+    ];
+
+    const layout = (useSaved = true) => {
+      measure();
+      const saved = useSaved ? read() : {};
+      const used = new Set();
+      cells = {};
+      icons.forEach(ic => {
+        const c = saved[ic.dataset.open];
+        if (fits(c) && !used.has(cellKey(c))) { cells[ic.dataset.open] = c; used.add(cellKey(c)); }
+      });
+      icons.forEach((ic, i) => {
+        if (cells[ic.dataset.open]) return;
+        let c = order(i);
+        for (let k = 0; (!fits(c) || used.has(cellKey(c))) && k < grid.cols * grid.rows; k++) c = order(k);
+        cells[ic.dataset.open] = c;
+        used.add(cellKey(c));
+      });
+      icons.forEach(ic => place(ic, cells[ic.dataset.open]));
+      box.classList.add("icons-placed");
+    };
+    const save = () => { try { localStorage.setItem(storeKey(), JSON.stringify(cells)); } catch (e) { /* 저장 못 해도 옮기기는 됨 */ } };
+
+    icons.forEach(icon => {
+      let d = null;
+      icon.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0) return;
+        d = { x: e.clientX, y: e.clientY, left: icon.offsetLeft, top: icon.offsetTop, moved: false, id: e.pointerId };
+      });
+      icon.addEventListener("pointermove", (e) => {
+        if (!d) return;
+        const dx = e.clientX - d.x;
+        const dy = e.clientY - d.y;
+        if (!d.moved) {
+          if (Math.hypot(dx, dy) < 6) return; // 살짝 흔들린 클릭은 끌기로 보지 않는다
+          d.moved = true;
+          try { icon.setPointerCapture(d.id); } catch (err) { /* 무시 */ }
+          icon.classList.add("dragging");
+          hint.style.width = `${grid.cw}px`;
+          hint.style.height = `${grid.ch}px`;
+        }
+        icon.style.left = `${clampN(d.left + dx, 0, box.clientWidth - icon.offsetWidth)}px`;
+        icon.style.top = `${clampN(d.top + dy, 0, box.clientHeight - icon.offsetHeight)}px`;
+        const c = cellAt(icon);
+        hint.style.left = `${c[0] * grid.cw}px`;
+        hint.style.top = `${c[1] * grid.ch}px`;
+        hint.classList.add("on");
+      });
+      const end = () => {
+        if (!d) return;
+        const moved = d.moved;
+        d = null;
+        if (!moved) return;
+        iconDragAt = Date.now();
+        icon.classList.remove("dragging");
+        hint.classList.remove("on");
+        const id = icon.dataset.open;
+        const from = cells[id];
+        const to = cellAt(icon);
+        const other = icons.find(o => o !== icon && cellKey(cells[o.dataset.open]) === cellKey(to));
+        if (other) { cells[other.dataset.open] = from; place(other, from); }
+        cells[id] = to;
+        place(icon, to);
+        save();
+        document.querySelectorAll(".desk-icon.selected").forEach(i => i.classList.remove("selected"));
+        icon.classList.add("selected");
+      };
+      icon.addEventListener("pointerup", end);
+      icon.addEventListener("pointercancel", end);
+      icon.addEventListener("lostpointercapture", end);
     });
+
+    const resetBtn = document.getElementById("btn-reset-icons");
+    if (resetBtn) resetBtn.addEventListener("click", () => {
+      try { localStorage.removeItem(storeKey()); } catch (e) { /* 무시 */ }
+      layout(false);
+    });
+    let t = null;
+    window.addEventListener("resize", () => { clearTimeout(t); t = setTimeout(() => layout(), 120); });
+    requestAnimationFrame(() => layout());
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => layout());
+  }
+
+  /* 오늘의 학습 위젯: 고정을 풀어 끌어서 옮기고 크기를 바꿀 수 있게.
+     작게 줄이면 내용이 간략 모드(compact) → 아주 작으면 핵심만(mini)으로 바뀐다. 위치·크기는 이 기기에 기억 */
+  const WTODAY_KEY = "kkang_wtoday_box";
+  function setupTodayWidget() {
+    const w = document.getElementById("w-today");
+    if (!w) return;
+    const bar = w.querySelector(".w-today-bar");
+    const layerEl = document.getElementById("desktop");
+    const read = () => { try { return JSON.parse(localStorage.getItem(WTODAY_KEY) || "null"); } catch (e) { return null; } };
+    // 간략히 보기는 사용자가 버튼으로 고른 상태 (크기와 따로 기억 → 다시 누르면 항상 원래대로)
+    let folded = !!(read() || {}).folded;
+    const save = () => {
+      const box = w.classList.contains("floating")
+        ? { left: w.offsetLeft, top: w.offsetTop, width: w.offsetWidth, height: w.offsetHeight } : (read() || {});
+      try { localStorage.setItem(WTODAY_KEY, JSON.stringify({ ...box, folded })); } catch (e) { /* 무시 */ }
+    };
+    const foldBtn = document.getElementById("w-today-fold");
+    const paintFold = () => {
+      if (!foldBtn) return;
+      foldBtn.textContent = folded ? "▾" : "▴";
+      foldBtn.setAttribute("aria-pressed", String(folded));
+      foldBtn.title = folded ? "자세히 보기" : "간략히 보기";
+      foldBtn.setAttribute("aria-label", foldBtn.title);
+    };
+    const clamp = () => {
+      const W = layerEl.clientWidth, H = layerEl.clientHeight;
+      w.style.width = `${Math.min(w.offsetWidth, W - 16)}px`;
+      w.style.height = `${Math.min(w.offsetHeight, H - 16)}px`;
+      w.style.left = `${Math.max(8, Math.min(W - w.offsetWidth - 8, w.offsetLeft))}px`;
+      w.style.top = `${Math.max(8, Math.min(H - Math.min(w.offsetHeight, 60), w.offsetTop))}px`;
+    };
+    // 간략화: 버튼으로 고른 상태 + 폭이 너무 좁을 때만 자동 (높이가 낮으면 창 안에서 스크롤)
+    const fit = () => {
+      const width = w.offsetWidth, height = w.offsetHeight;
+      w.classList.toggle("w-compact", folded || width < 300);
+      w.classList.toggle("w-mini", width < 250 || (w.classList.contains("floating") && height < 170));
+    };
+    // 내용 높이에 맞춰 창 높이를 다시 잡는다 (화면을 넘으면 그만큼만)
+    const fitHeight = () => {
+      if (!w.classList.contains("floating")) return;
+      w.style.height = "auto";
+      const want = w.offsetHeight;
+      w.style.height = `${Math.max(120, Math.min(want, layerEl.clientHeight - w.offsetTop - 8))}px`;
+      clamp();
+    };
+    const toggleFold = (on) => {
+      folded = on;
+      paintFold();
+      fit();
+      fitHeight();
+      fit();
+      save();
+    };
+    if (foldBtn) foldBtn.addEventListener("click", () => toggleFold(!folded));
+    // 제목줄을 두 번 눌러도 간략히/자세히 전환
+    bar.addEventListener("dblclick", (e) => { if (!e.target.closest("button")) toggleFold(!folded); });
+    paintFold();
+    fit();
+    const float = (box) => {
+      if (isPhone()) { fit(); return; }
+      if (box && !box.width) box = null;   // 간략히 상태만 저장돼 있으면 자리는 기본값
+      const r = w.getBoundingClientRect();
+      const base = layerEl.getBoundingClientRect();
+      // 오답 메모지는 오른쪽 아래로 내려가므로, 처음 크기는 메모지와 겹치지 않게
+      const note = document.getElementById("w-notes");
+      const room = layerEl.clientHeight - (note ? note.offsetHeight : 0) - 70 - (r.top - base.top);
+      w.classList.add("floating");
+      w.parentElement.classList.add("w-today-floating");
+      w.style.left = `${box ? box.left : r.left - base.left}px`;
+      w.style.top = `${box ? box.top : r.top - base.top}px`;
+      w.style.width = `${box ? box.width : r.width}px`;
+      w.style.height = `${box ? box.height : Math.max(200, Math.min(r.height, room))}px`;
+      clamp();
+      fit();
+    };
+    const unfloat = () => {
+      w.classList.remove("floating", "w-compact", "w-mini");
+      w.parentElement.classList.remove("w-today-floating");
+      ["left", "top", "width", "height"].forEach(k => { w.style[k] = ""; });
+      w.classList.toggle("w-compact", folded);
+    };
+
+    // 처음엔 원래 자리에서 떠 있는 상태로 시작 (저장된 위치가 있으면 그 자리)
+    requestAnimationFrame(() => float(read()));
+
+    let drag = null;
+    bar.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || e.target.closest("button") || isPhone()) return;
+      if (!w.classList.contains("floating")) float();
+      drag = { x: e.clientX, y: e.clientY, left: w.offsetLeft, top: w.offsetTop };
+      bar.setPointerCapture(e.pointerId);
+      w.classList.add("dragging");
+    });
+    bar.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      w.style.left = `${drag.left + e.clientX - drag.x}px`;
+      w.style.top = `${drag.top + e.clientY - drag.y}px`;
+      clamp();
+    });
+    const end = () => { if (drag) { drag = null; w.classList.remove("dragging"); save(); } };
+    bar.addEventListener("pointerup", end);
+    bar.addEventListener("pointercancel", end);
+
+    // 오른쪽 아래 모서리(브라우저 기본 크기 조절)로 바꾼 크기도 기억하고 간략화 판단
+    let saveTimer = null;
+    if (window.ResizeObserver) new ResizeObserver(() => {
+      if (!w.classList.contains("floating")) return;
+      fit();
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(save, 300);
+    }).observe(w);
+
+    window.addEventListener("resize", () => {
+      if (isPhone()) unfloat();
+      else if (w.classList.contains("floating")) clamp();
+      else float(read());
+    });
+  }
+
+  /* 바탕화면 오답 메모지 · 깡쌤: 끌어서 원하는 자리로 옮기기 (원래 자리에서 얼마나 옮겼는지를 이 기기에 기억).
+     휴대폰에서는 화면 흐름대로 쌓이므로 옮기지 않는다. ⊞ 버튼을 누르면 아이콘과 함께 원래 자리로 */
+  const MOVE_KEY = "kkang_desk_moves_v1";
+  const movedAt = new WeakMap();
+  function justMoved(el) { return Date.now() - (movedAt.get(el) || 0) < 350; }
+  function makeMovable(el, handles, name) {
+    if (!el) return;
+    el.classList.add("desk-movable");
+    const read = () => { try { return JSON.parse(localStorage.getItem(MOVE_KEY) || "{}") || {}; } catch (e) { return {}; } };
+    const write = (all) => { try { localStorage.setItem(MOVE_KEY, JSON.stringify(all)); } catch (e) { /* 저장 못 해도 옮기기는 됨 */ } };
+    let off = { x: 0, y: 0 };
+    const apply = () => { el.style.translate = (off.x || off.y) ? `${off.x}px ${off.y}px` : ""; };
+    // 화면(작업 표시줄 위) 밖으로 나가지 않게
+    const clamp = () => {
+      el.style.translate = "";
+      const r = el.getBoundingClientRect();
+      const bar = document.getElementById("xp-taskbar");
+      const bottom = window.innerHeight - (bar ? bar.offsetHeight : 40);
+      off.x = Math.max(8 - r.left, Math.min(window.innerWidth - 8 - r.right, off.x));
+      off.y = Math.max(8 - r.top, Math.min(bottom - 8 - r.bottom, off.y));
+      apply();
+    };
+    const restore = () => {
+      const saved = isPhone() ? null : read()[name];
+      off = saved ? { x: +saved.x || 0, y: +saved.y || 0 } : { x: 0, y: 0 };
+      if (isPhone()) apply(); else clamp();
+    };
+    let drag = null;
+    handles.filter(Boolean).forEach(h => {
+      h.addEventListener("pointerdown", (e) => {
+        if (e.button !== 0 || isPhone()) return;
+        drag = { h, id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: off.x, oy: off.y, moved: false };
+      });
+      h.addEventListener("pointermove", (e) => {
+        if (!drag || drag.h !== h) return;
+        const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+        if (!drag.moved) {
+          if (Math.hypot(dx, dy) < 6) return;   // 살짝 누른 건 클릭으로
+          drag.moved = true;
+          try { h.setPointerCapture(drag.id); } catch (err) { /* 무시 */ }
+          el.classList.add("moving");
+        }
+        off.x = drag.ox + dx;
+        off.y = drag.oy + dy;
+        apply();
+      });
+      const end = () => {
+        if (!drag || drag.h !== h) return;
+        if (drag.moved) {
+          el.classList.remove("moving");
+          clamp();
+          movedAt.set(el, Date.now());
+          const all = read();
+          all[name] = { x: Math.round(off.x), y: Math.round(off.y) };
+          write(all);
+        }
+        drag = null;
+      };
+      h.addEventListener("pointerup", end);
+      h.addEventListener("pointercancel", end);
+      // 옮긴 직후의 클릭(메모지 열기 · 말풍선 토글)은 막는다
+      h.addEventListener("click", (e) => { if (justMoved(el)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+    });
+    const reset = document.getElementById("btn-reset-icons");
+    if (reset) reset.addEventListener("click", () => {
+      const all = read();
+      delete all[name];
+      write(all);
+      off = { x: 0, y: 0 };
+      apply();
+    });
+    window.addEventListener("resize", restore);
+    requestAnimationFrame(() => requestAnimationFrame(restore));
+  }
+
+  function setupDesktop() {
+    const touch = window.matchMedia("(hover: none)").matches;
+    setupDesktop.ready = true;
+    decorateSky();
+    setupTodayWidget();
+    setupIconDrag();
+    const noteEl = document.getElementById("w-notes");
+    makeMovable(noteEl, [noteEl], "notes");
+    makeMovable(document.getElementById("desk-coach"),
+      [document.getElementById("desk-coach-bot"), document.getElementById("desk-coach-bubble")], "coach");
     document.querySelectorAll(".desk-icon").forEach(icon => {
-      // PC: 한 번 누르면 선택, 두 번 누르면 열기 / 터치 화면: 한 번 누르면 열기
+      // PC: 한 번 누르면 선택, 두 번 누르면 열기 / 터치 화면: 한 번 누르면 열기 (끌어서 옮긴 직후엔 열지 않음)
       icon.addEventListener("click", () => {
+        if (iconJustDragged()) return;
         document.querySelectorAll(".desk-icon.selected").forEach(i => i.classList.remove("selected"));
         icon.classList.add("selected");
         if (touch || isPhone()) openFromDesktop(icon.dataset.open);
       });
-      icon.addEventListener("dblclick", () => openFromDesktop(icon.dataset.open));
+      icon.addEventListener("dblclick", () => { if (!iconJustDragged()) openFromDesktop(icon.dataset.open); });
       icon.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); openFromDesktop(icon.dataset.open); } });
     });
     document.getElementById("desktop").addEventListener("click", (e) => {
@@ -493,10 +1045,24 @@
 
     const coachBtn = document.getElementById("desk-coach-bot");
     const coachBubble = document.getElementById("desk-coach-bubble");
-    coachBtn.addEventListener("click", () => { coachBubble.hidden = !coachBubble.hidden; });
+    // 바탕화면 깡쌤을 누르면 학습 멘토 창이 열린다
+    coachBtn.addEventListener("click", () => {
+      if (window.KkangMentor) window.KkangMentor.open();
+      else coachBubble.hidden = !coachBubble.hidden;
+    });
+    coachBtn.title = "눌러서 깡쌤에게 질문하기 · 끌어서 옮기기";
+    document.querySelectorAll(".w-skill").forEach(el => el.addEventListener("click", () => openFromDesktop(el.dataset.open)));
+    const wProject = document.getElementById("w-project");
+    if (wProject) wProject.addEventListener("click", () => {
+      if (wProject.dataset.project && typeof window.openTarget === "function") {
+        window.openTarget({ kind: "project", id: wProject.dataset.project, step: wProject.dataset.step || null });
+      } else {
+        openFromDesktop("tab-nav-project");
+      }
+    });
 
-    // 사용자 정보 · 오답 수 · 현재 문제가 바뀔 때마다 위젯을 다시 그린다
-    const watchIds = ["user-coins-display", "streak-count-display", "user-tier-name", "user-hint-display", "wrong-note-count", "problem-title-display", "stage-curr-num"];
+    // 사용자 정보 · 오답 수가 바뀔 때마다 위젯을 다시 그린다 (하루 3제 진행은 app.js가 refreshDesktop을 직접 부름)
+    const watchIds = ["user-coins-display", "streak-count-display", "user-tier-name", "user-hint-display", "wrong-note-count"];
     let pending = null;
     const schedule = () => { clearTimeout(pending); pending = setTimeout(refreshDesktop, 120); };
     const mo = new MutationObserver(schedule);
@@ -513,7 +1079,6 @@
     // app.js의 STATE (전역 const) — 아직 없을 수도 있으니 조심해서 읽는다
     try { return typeof STATE !== "undefined" ? STATE : {}; } catch (e) { return {}; }
   }
-  const text = (id) => { const el = document.getElementById(id); return el ? el.textContent.trim() : ""; };
   const setText = (id, value) => { const el = document.getElementById(id); if (el) el.textContent = value; };
 
   function refreshDesktop() {
@@ -529,14 +1094,23 @@
     const src = document.getElementById("user-exp-fill");
     if (fill && src) fill.style.width = src.style.width || "0%";
 
-    // 이어서 하기: 지금 고른 단계 · 문제 번호 · 제목
-    const select = document.getElementById("category-select");
-    const cat = select && select.selectedOptions[0] ? select.selectedOptions[0].textContent.replace(/^\[[^\]]*\]\s*/, "").replace(/^\d+\.\s*/, "") : "문법 코스";
-    setText("w-continue-title", `${cat} · 문제 ${text("stage-curr-num") || 1} / ${text("stage-total-num") || 16}`);
-    const title = text("problem-title-display");
-    setText("w-continue-sub", title && !title.includes("불러오는 중") ? title : "문제를 불러오는 중...");
+    // 하루 3제: 오늘 푼 문제 수 · 다음 할 일
+    const home = st.home;
+    const daily = home && home.daily;
+    if (daily) {
+      setText("w-continue-title", daily.completed ? `오늘의 3문제 완주! ✓ ${daily.correct} / ${daily.total}` : `오늘의 3문제 · ${daily.answered} / ${daily.total}`);
+      setText("w-continue-sub", daily.completed
+        ? (home.vocab.due ? `남는 시간엔 복습할 단어 ${home.vocab.due}개를 넘겨볼까요?` : "오늘 할 일 끝! 가상 프로젝트에 도전해봐요.")
+        : "출근길 5분이면 끝나요. 단어 1 · 알고리즘 1 · 설계 1");
+    }
+    const openBtn = document.querySelector("#w-today .w-open");
+    if (openBtn && daily) {
+      const next = daily.completed ? (home.vocab.due ? ["tab-nav-vocab", "▶ 개념 단어장 복습"] : ["tab-nav-project", "▶ 가상 프로젝트 열기"]) : ["tab-nav-daily", "▶ 하루 3제 풀기"];
+      openBtn.dataset.open = next[0];
+      openBtn.textContent = next[1];
+    }
 
-    // 오답 메모지: 해결 안 된 오답의 문법 개념 (중복 제거, 최대 4개)
+    // 오답 메모지: 해결 안 된 오답의 개념 (중복 제거, 최대 4개)
     const notes = Array.isArray(st.wrongNotes) ? st.wrongNotes.filter(n => !n.is_resolved) : [];
     const concepts = [...new Set(notes.map(n => n.concept_tag || n.problem_title).filter(Boolean))];
     setText("w-notes-title", `복습할 오답 ${notes.length}개`);
@@ -548,9 +1122,35 @@
       if (concepts.length > 4) { const li = document.createElement("li"); li.textContent = `그 밖에 ${concepts.length - 4}개 더`; list.appendChild(li); }
     }
 
-    // AI 코치 인사
+    // 핵심 학습: 가상 프로젝트 이어서 하기 (Top-down 6단계 중 어디까지 했는지)
+    const wp = document.getElementById("w-project");
+    const cur = home && home.projects && home.projects.current;
+    if (wp) {
+      const NAMES = { brief: "① 의뢰서", blueprint: "② 설계도", code: "③ 전체 코드", core: "④ 핵심 코드", tasks: "⑤ 과제", final: "⑥ 완성 실행" };
+      wp.dataset.project = cur ? cur.id : "";
+      wp.dataset.step = cur ? (cur.next_step || "") : "";
+      setText("w-project-title", cur ? `${cur.emoji} ${cur.title}` : "Top-down 프로젝트 시작하기");
+      setText("w-project-sub", cur ? `다음 단계: ${NAMES[cur.next_step] || "완성!"} · 눌러서 이어서 하기` : "완성된 프로그램부터 보고 거꾸로 배우는 코드깡의 핵심 학습이에요.");
+      const dots = document.getElementById("w-project-dots");
+      if (dots) {
+        const done = cur ? cur.steps_done : [];
+        dots.innerHTML = Object.keys(NAMES).map(s => `<i class="${done.includes(s) ? "on" : ""}"></i>`).join("") + (cur ? `<small>${done.length}/6</small>` : "");
+      }
+    }
+
+    // 내 수준 (레벨 테스트 결과)
+    const skill = document.getElementById("w-skill");
+    if (skill) {
+      const lv = { 1: "하", 2: "중", 3: "상" }[user.skill_level];
+      skill.textContent = lv ? `🎯 내 수준: ${lv} · 맞춤 학습법 보기` : "🎯 레벨 테스트 보고 내 수준 확인하기";
+      skill.classList.toggle("todo", !lv);
+    }
+
+    // AI 코치 인사: 방금 틀린 개념이 있으면 훈수 말풍선과 같은 내용을 보여준다 (동기화)
     const msg = document.getElementById("desk-coach-msg");
-    if (msg) {
+    if (msg && liveTip && Date.now() - liveTip.at < 10 * 60 * 1000) {
+      msg.textContent = liveTip.text;
+    } else if (msg) {
       const name = user.nickname ? `${user.nickname}님, ` : "";
       msg.innerHTML = "";
       const lead = document.createTextNode(`어서 와요! ${name}`);
@@ -559,10 +1159,10 @@
         msg.appendChild(document.createTextNode("지난번엔 "));
         const b = document.createElement("strong"); b.textContent = concepts[0]; msg.appendChild(b);
         msg.appendChild(document.createTextNode("에서 막혔어요. 오답 메모지를 누르면 바로 복습할 수 있어요."));
-      } else if (title && !title.includes("불러오는 중")) {
-        msg.appendChild(document.createTextNode("오늘은 "));
-        const b = document.createElement("strong"); b.textContent = title; msg.appendChild(b);
-        msg.appendChild(document.createTextNode("부터 해볼까요? 바탕화면 아이콘을 두 번 누르면 창이 열려요."));
+      } else if (daily && !daily.completed) {
+        msg.appendChild(document.createTextNode("오늘의 "));
+        const b = document.createElement("strong"); b.textContent = "하루 3제"; msg.appendChild(b);
+        msg.appendChild(document.createTextNode("부터 가볍게 풀어볼까요? 오른쪽 '오늘의 학습' 창의 버튼을 누르면 바로 시작해요."));
       } else {
         msg.appendChild(document.createTextNode("바탕화면 아이콘을 두 번 누르면 창이 열려요. 창은 여러 개 동시에 띄울 수 있어요."));
       }
@@ -570,25 +1170,73 @@
   }
 
   /* --------------------------------------------------------
-     7. 마우스 포인터 훈수 말풍선: 랜덤하게, 길어도 10분 안에 한 번은 포인터 옆에 따라붙는다
+     7. 깡쌤의 훈수 말풍선: 랜덤하게, 길어도 10분 안에 한 번은 포인터 옆에 따라붙는다
+        내용은 '지금 보고 있는 창'과 '방금 틀린 개념'에 맞춰 바뀌고(동기화),
+        바탕화면 깡쌤 말풍선에도 같은 내용이 뜬다.
      -------------------------------------------------------- */
+  // 창마다 그 화면에서 도움이 되는 훈수
+  const CONTEXT_TIPS = {
+    "pane-design": [
+      "'○○로 찾는다'가 보이면 딕셔너리, '먼저 온 순서'면 큐, '최근 것부터'면 스택!",
+      "흐름도 블록은 끌어서 옮길 수 있어요. 판단(마름모) 앞에 필요한 값이 준비됐는지 보세요.",
+      "설계는 '무엇을 자주 하나?'부터. 찾기가 많은지, 넣고 빼기가 많은지 먼저 따져봐요.",
+      "흐름도는 시작 → 입력 → 판단/처리 → 출력 → 끝. 이 뼈대부터 맞추면 반은 끝나요."
+    ],
+    "pane-vocab": [
+      "뜻이 떠오르면 Space로 뒤집어 확인! 헷갈리면 솔직하게 '몰라요'가 더 빨리 외워져요.",
+      "모르는 단어는 퀴즈·과제 화면의 📇 버튼으로 '내 단어'에 넣어둘 수 있어요."
+    ],
+    "pane-project": [
+      "모든 과제를 통과하면 ⑥ 완성 실행에서 내 코드가 합쳐진 프로그램을 돌려볼 수 있어요.",
+      "막히는 핵심 코드 카드가 있으면 바로 아래 개념 버튼부터 눌러봐요. Top-down의 핵심이에요."
+    ],
+    "pane-algo": [
+      "코드 쓰기 전에 흐름도부터. 말로 단계를 적으면 코드가 따라와요.",
+      "이진 탐색은 정렬된 데이터에서만. 정렬부터 확인해요.",
+      "재귀 함수엔 멈추는 조건(base case)이 꼭 있어야 해요."
+    ],
+    "pane-ds": [
+      "자료구조는 '무엇을 자주 하는지'가 정해요. 찾기? 넣고 빼기? 중복 막기?",
+      "리스트 맨 앞에서 꺼내는 pop(0)은 느려요. 큐가 필요하면 deque의 popleft()!"
+    ],
+    "pane-notes": [
+      "오답 카드를 펼치면 '내 답이 왜 틀렸는지'가 나와요. 메모 한 줄이 기억을 오래 붙잡아요.",
+      "같은 개념에서 두 번 틀렸다면, 단어장에 그 개념을 추가해두세요."
+    ],
+    "pane-coach": [
+      "말로 설명할 땐 '정의 → 동작 → 예시 → 언제 쓰나' 순서가 가장 잘 들려요.",
+      "레벨 테스트는 언제든 다시 볼 수 있어요. 실력이 늘면 한 번 더!"
+    ]
+  };
+  // learn.js가 '방금 틀린 개념'을 알려주면 여기에 보관 → 커서 말풍선 · 바탕화면 깡쌤이 같이 쓴다
+  let liveTip = null;
+  function pushTip(text, { show = true } = {}) {
+    if (!text) return;
+    liveTip = { text, at: Date.now(), shown: 0 };
+    refreshDesktop();
+    if (show && tipsEnabled()) setTimeout(() => showTip(false, true), 1200);
+  }
+  function focusedPaneId() {
+    const w = document.querySelector(".app-window.open.focused:not(.minimized)");
+    return w && w.dataset.app;
+  }
   const TIPS = [
-    "printf 끝에 \\n 을 안 넣으면 다음 출력이 같은 줄에 붙어요.",
-    "세미콜론(;) 하나가 컴파일러를 울려요. 줄 끝 확인!",
-    "if 안에 = 하나? 그건 비교가 아니라 대입이에요. == 로!",
-    "배열은 0번부터! 크기가 3이면 마지막 칸은 [2]예요.",
-    "%d는 정수, %s는 문자열, %c는 문자 하나. 짝을 맞춰줘요.",
-    "{ 를 열었으면 } 로 닫았는지 손가락으로 세어봐요.",
-    "에러 메시지는 첫 번째 것만 고쳐도 나머지가 사라질 때가 많아요.",
-    "for (int i = 0; i < n; i++) — 사이는 쉼표 말고 세미콜론!",
+    "if / for / while / def 줄 끝에는 콜론(:)! 그다음 줄은 4칸 들여쓰기.",
+    "리스트는 0번부터! 길이가 3이면 마지막 칸은 [2], 또는 [-1]이에요.",
+    "if 안에 = 하나? 그건 대입이에요. 같은지 비교는 == 로!",
+    "print는 보여주기만, return은 값을 돌려주기. 과제 함수는 return!",
+    "코드 쓰기 전에 흐름도부터. 말로 단계를 적으면 코드가 따라와요.",
+    "'이름으로 찾기'가 많으면 딕셔너리, '먼저 온 순서'면 큐예요.",
+    "중복을 없애고 싶다면? set() 한 번이면 끝!",
+    "이진 탐색은 정렬된 데이터에서만. 정렬부터 확인해요.",
+    "재귀 함수엔 멈추는 조건(base case)이 꼭 있어야 해요.",
     "막히면 힌트권 써도 돼요. 부끄러운 거 아니에요.",
-    "&x는 'x의 주소', *p는 'p가 가리키는 곳의 값'.",
-    "while문엔 꼭 탈출구(i++ 같은 증감식)를 만들어줘요.",
-    "scanf 쓸 때는 변수 앞에 & 를 붙여야 해요.",
-    "함수는 부르는 곳보다 위에 만들어둬야 C가 알아들어요.",
+    "while문엔 꼭 탈출구를 만들어줘요. 조건이 언젠가 거짓이 되게!",
+    "에러 메시지는 맨 아래 줄부터 읽으면 원인이 보여요.",
+    "함수 하나 = 일 하나. 길어지면 쪼개는 게 좋은 설계예요.",
     "같은 줄을 10분째 보고 있다면… 물 한 잔 마시고 오기!",
-    "return 0; 은 '잘 끝났어요'라는 뜻이에요.",
-    "정답을 맞혔으면 클린 코드 연구소에도 한번 넣어봐요."
+    "하루 3제만 해도 일주일이면 21문제예요. 꾸준함이 이겨요.",
+    "외운 단어는 1일 → 3일 → 7일 뒤에 다시 나와요. 잊기 전에 복습!"
   ];
   const TIPS_KEY = "cstep_cursor_tips";
   const MIN_GAP = 3 * 60 * 1000;
@@ -602,13 +1250,21 @@
     try { return localStorage.getItem(TIPS_KEY) !== "off"; } catch (e) { return true; }
   }
   function pickTip() {
-    // 지금 화면에 노란 오답 줄이 있으면 그 얘기부터
+    // 1) 방금 틀린 개념 (최근 10분, 최대 2번까지 다시 짚어준다)
+    if (liveTip && Date.now() - liveTip.at < 10 * 60 * 1000 && liveTip.shown < 2) {
+      liveTip.shown += 1;
+      return liveTip.text;
+    }
+    // 2) 지금 화면에 노란 오답 줄이 있으면 그 얘기부터
     const err = document.querySelector(".app-window.open:not(.minimized) .err-bubble-title");
     if (err && Math.random() < 0.6) return `노란 줄 보이죠? "${err.textContent}" — 거기부터 고쳐봐요.`;
-    let i;
-    do { i = Math.floor(Math.random() * TIPS.length); } while (i === lastTip && TIPS.length > 1);
-    lastTip = i;
-    return TIPS[i];
+    // 3) 지금 보고 있는 창에 맞는 훈수
+    const ctx = CONTEXT_TIPS[focusedPaneId()];
+    const pool = ctx && Math.random() < 0.7 ? ctx : TIPS;
+    let tip;
+    do { tip = pool[Math.floor(Math.random() * pool.length)]; } while (tip === lastTip && pool.length > 1);
+    lastTip = tip;
+    return tip;
   }
   function placeTip(tip) {
     const pad = 12;
@@ -620,12 +1276,16 @@
     if (y + h > window.innerHeight - 48) y = pointer.y - h - 16;
     tip.style.transform = `translate(${Math.max(pad, x)}px, ${Math.max(pad, y)}px)`;
   }
-  function showTip(force) {
+  function showTip(force, urgent) {
     const tip = document.getElementById("cursor-tip");
     if (!tip || (!force && (!tipsEnabled() || document.hidden))) return scheduleTip();
     // 최근 1분 동안 마우스를 안 움직였으면(자리 비움) 조금 있다가 다시 시도
-    if (!force && Date.now() - pointer.at > 60 * 1000) { tipTimer = setTimeout(() => showTip(false), 20 * 1000); return; }
-    document.getElementById("cursor-tip-text").textContent = pickTip();
+    if (!force && !urgent && Date.now() - pointer.at > 60 * 1000) { tipTimer = setTimeout(() => showTip(false), 20 * 1000); return; }
+    const text = pickTip();
+    document.getElementById("cursor-tip-text").textContent = text;
+    // 바탕화면 깡쌤 말풍선도 같은 훈수로 맞춘다
+    const deskMsg = document.getElementById("desk-coach-msg");
+    if (deskMsg) deskMsg.textContent = text;
     tip.hidden = false;
     placeTip(tip);
     tip.classList.remove("leaving");
@@ -694,10 +1354,14 @@
     });
   }
 
-  window.CcleCcleUI = { fx, markError, clearError, setEditorTheme, drawAllPixels, openWindow: openWin };
+  window.CcleCcleUI = { fx, markError, clearError, setEditorTheme, setSiteTheme, drawAllPixels, drawPixels, openWindow: openWin,
+                        setAppMode, isAppMode, updateShell,
+                        buddyNames: Object.keys(BUDDY_COLORS).map(n => `buddy_${n}`),
+                        refreshDesktop, pushTip };
 
   document.addEventListener("DOMContentLoaded", () => {
     setupWindows();
+    setupAppMode();
     drawAllPixels();
     watchCoachMood();
     setupThemeToggles();

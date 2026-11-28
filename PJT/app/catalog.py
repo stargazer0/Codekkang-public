@@ -1,5 +1,5 @@
 """
-게이미피케이션 카탈로그 (아바타 아이템 / 미니게임 소모품 / 호칭 / 일일 퀘스트 / 레벨)
+게이미피케이션 카탈로그 (아바타 아이템 / 학습 소모품 / 호칭 / 일일 퀘스트 / 레벨)
 
 벤치마킹 포인트
 - 듀오링고: 연속 학습(스트릭), 스트릭 보호권, 매일 바뀌는 퀘스트, 주간 리그, 상점의 소모품(아이템)
@@ -19,7 +19,7 @@ ITEMS: Dict[str, Dict[str, Any]] = {
     "hat_ribbon":   {"name": "리본 머리띠",    "category": "hat", "emoji": "🎀", "price": 60,  "rarity": "common"},
     "hat_grad":     {"name": "학사모",         "category": "hat", "emoji": "🎓", "price": 120, "rarity": "rare"},
     "hat_tophat":   {"name": "마법사 모자",    "category": "hat", "emoji": "🎩", "price": 150, "rarity": "rare"},
-    "hat_crown":    {"name": "C 마스터 왕관",    "category": "hat", "emoji": "👑", "price": 300, "rarity": "epic"},
+    "hat_crown":    {"name": "파이썬 마스터 왕관",  "category": "hat", "emoji": "👑", "price": 300, "rarity": "epic"},
     # 안경
     "glasses_round": {"name": "동그란 안경",   "category": "glasses", "emoji": "👓", "price": 60,  "rarity": "common"},
     "glasses_sun":   {"name": "선글라스",      "category": "glasses", "emoji": "🕶️", "price": 120, "rarity": "rare"},
@@ -51,17 +51,15 @@ LEGACY_ITEM_MAP: Dict[str, str] = {
 RARITY_WEIGHT = {"common": 60, "rare": 30, "epic": 10}
 
 # ---------------------------------------------------------------------------
-# 미니게임/학습 소모품: 힌트는 공짜가 아니라 출석·퀘스트·호칭으로 번 재화로 산다
+# 학습 소모품: 힌트는 공짜가 아니라 출석·퀘스트·호칭으로 번 재화로 산다
 # ---------------------------------------------------------------------------
 CONSUMABLES: Dict[str, Dict[str, Any]] = {
     "hint":      {"name": "힌트권",       "emoji": "💡", "price": 30,
-                  "desc": "문법 코스·미니게임의 단계별 힌트 1개를 열어요. 한 번 연 힌트는 다시 볼 때 무료예요."},
-    "time_plus": {"name": "시간 연장권",  "emoji": "⏱️", "price": 20,
-                  "desc": "스피드 버그 헌터에서 버그 찾기 제한 시간 +10초"},
+                  "desc": "코드 과제의 단계별 힌트 1개를 열어요. 한 번 연 힌트는 다시 볼 때 무료예요."},
     "fifty":     {"name": "반반 선택권",  "emoji": "✂️", "price": 25,
-                  "desc": "런타임 트레이서에서 틀린 선택지 2개를 지워요"},
+                  "desc": "하루 3제·퀴즈에서 틀린 선택지 2개를 지워요"},
     "booster":   {"name": "보상 부스터",  "emoji": "🚀", "price": 40,
-                  "desc": "켜두면 다음 미니게임 미션 첫 클리어 보상이 2배!"},
+                  "desc": "켜두면 다음 코드 과제 첫 통과 보상이 2배!"},
 }
 BUNDLES: Dict[str, Dict[str, Any]] = {
     "hint_pack3": {"name": "힌트권 3장 묶음", "emoji": "💡", "price": 80, "gives": {"hint": 3},
@@ -72,20 +70,24 @@ STARTING_CONSUMABLES: Dict[str, int] = {"hint": 3}
 
 STREAK_FREEZE_PRICE = 50
 STREAK_FREEZE_MAX = 2
+# 스트릭 복구권: 연속 출석이 끊긴 뒤에 사면, 끊기기 전 기록을 되살려 이어 붙인다
+STREAK_RESTORE_PRICE = 120
 
 # ---------------------------------------------------------------------------
 # 호칭 (업적) — 획득하면 닉네임 옆에 달 수 있고, 보상으로 힌트권과 코인을 받는다
 # ---------------------------------------------------------------------------
 BADGES: Dict[str, Dict[str, str]] = {
-    "first_solve":  {"name": "첫 정답",         "emoji": "🎯", "desc": "문법 문제를 처음으로 맞혔어요"},
-    "solve_5":      {"name": "문법 탐험가",     "emoji": "🧭", "desc": "서로 다른 문제 5개 해결"},
-    "solve_all":    {"name": "코스 정복자",     "emoji": "🏆", "desc": "문법 코스의 모든 문제 해결"},
-    "self_solver":  {"name": "자력 해결사",     "emoji": "🧠", "desc": "힌트 없이 문제 5개 해결"},
+    "first_task":   {"name": "첫 과제 통과",     "emoji": "🎯", "desc": "코드 과제를 처음으로 통과했어요"},
+    "self_solver":  {"name": "자력 해결사",     "emoji": "🧠", "desc": "힌트 없이 코드 과제 5개 통과"},
+    "daily_7":      {"name": "출근길 코더",     "emoji": "🚇", "desc": "하루 3제를 7번 완주"},
+    "vocab_20":     {"name": "단어장 마스터",   "emoji": "📇", "desc": "개념 단어 20개 외우기"},
+    "algo_all":     {"name": "알고리즘 탐험가", "emoji": "🧭", "desc": "알고리즘 모드의 모든 과제 통과"},
+    "ds_all":       {"name": "자료구조 건축가", "emoji": "🧱", "desc": "자료구조 모드의 모든 과제 통과"},
+    "designer_3":   {"name": "꼼꼼한 설계자",   "emoji": "📐", "desc": "설계 시뮬레이션 3개 합격"},
+    "project_1":    {"name": "첫 프로젝트 완성", "emoji": "🚀", "desc": "가상 프로젝트 하나의 과제를 모두 통과"},
+    "project_3":    {"name": "프로젝트 메이커", "emoji": "🏆", "desc": "가상 프로젝트 3개 완성"},
     "streak_3":     {"name": "3일 불꽃",        "emoji": "🔥", "desc": "3일 연속 출석"},
     "streak_7":     {"name": "일주일 개근",     "emoji": "📅", "desc": "7일 연속 출석"},
-    "gamer_5":      {"name": "미니게임 고수",   "emoji": "🎮", "desc": "미니게임 미션 5개 클리어"},
-    "pybot_master": {"name": "로봇 조종사",     "emoji": "🤖", "desc": "씨봇 월드 모든 스테이지 클리어"},
-    "bug_master":   {"name": "버그 사냥꾼",     "emoji": "🐞", "desc": "버그 헌터 모든 스테이지 클리어"},
     "quest_clear":  {"name": "퀘스트 완료",     "emoji": "📜", "desc": "일일 퀘스트 보상 상자 첫 개봉"},
     "collector_8":  {"name": "수집가",          "emoji": "🎒", "desc": "아바타 아이템 8개 보유"},
     "comeback":     {"name": "오답 극복",       "emoji": "💪", "desc": "오답 노트 문제를 다시 풀어 해결"},
@@ -93,23 +95,24 @@ BADGES: Dict[str, Dict[str, str]] = {
 BADGE_REWARD = {"coins": 30, "hint": 1}
 
 # ---------------------------------------------------------------------------
-# 일일 퀘스트: 출석·문법 문제는 고정, 나머지 1개는 날짜에 따라 바뀜 (매일 다른 목표 → 지루함 방지)
+# 일일 퀘스트: 출석·하루 3제는 고정, 나머지 1개는 날짜에 따라 바뀜 (매일 다른 목표 → 지루함 방지)
 # ---------------------------------------------------------------------------
 QUEST_POOL: Dict[str, Dict[str, Any]] = {
-    "attend":  {"title": "출석체크 하기",                      "target": 1},
-    "solve":   {"title": "문법 문제 2개 맞히기",               "target": 2},
-    "game":    {"title": "미니게임 미션 1개 클리어",           "target": 1},
-    "nohint":  {"title": "힌트 없이 문법 문제 1개 맞히기",     "target": 1},
-    "review":  {"title": "오답 노트 문제 1개 다시 맞히기",     "target": 1},
-    "clean":   {"title": "클린 코드 연구소에서 코드 분석받기", "target": 1},
+    "attend":  {"title": "출석체크 하기",                    "target": 1},
+    "daily":   {"title": "하루 3제 완주하기",                "target": 1},
+    "vocab":   {"title": "개념 단어 5개 복습하기",           "target": 5},
+    "task":    {"title": "코드 과제 1개 통과하기",           "target": 1},
+    "design":  {"title": "설계 시뮬레이션 1번 채점받기",     "target": 1},
+    "quiz":    {"title": "레슨 퀴즈 3개 맞히기",             "target": 3},
+    "review":  {"title": "오답 노트 문제 1개 다시 맞히기",   "target": 1},
 }
 QUEST_CHEST_REWARD = {"exp": 20, "coins": 30, "hint": 2}
 
 
 def quests_for_date(date_str: str) -> List[str]:
-    rotating = ["game", "nohint", "review", "clean"]
+    rotating = ["vocab", "task", "design", "quiz", "review"]
     seed = int(hashlib.md5(date_str.encode()).hexdigest(), 16)
-    return ["attend", "solve", rotating[seed % len(rotating)]]
+    return ["attend", "daily", rotating[seed % len(rotating)]]
 
 
 # ---------------------------------------------------------------------------
@@ -118,9 +121,9 @@ def quests_for_date(date_str: str) -> List[str]:
 TIERS = [
     (1, "새싹 탐험가", 0),
     (2, "꿈틀 코더", 100),
-    (3, "꼼꼼 컴파일러", 300),
-    (4, "포인터 탐험가", 600),
-    (5, "C언어 마스터", 1000),
+    (3, "꼼꼼 디버거", 300),
+    (4, "알고리즘 탐험가", 600),
+    (5, "자료구조 건축가", 1000),
     (6, "그랜드 아키텍트", 1500),
 ]
 
@@ -135,7 +138,11 @@ def tier_for_exp(exp: int) -> Dict[str, Any]:
     return {"level": level, "name": name, "curr_level_exp": start, "next_level_exp": next_exp}
 
 
-# 보상 기준표
-REWARD_PROBLEM_FIRST = {"coins": 10}                  # + 문제별 exp
-REWARD_GAME_FIRST = {"exp": 15, "coins": 8}
+# 보상 기준표 (모두 '처음 한 번'만 지급 → 같은 문제 반복으로 보상이 쌓이지 않음)
+REWARD_TASK_FIRST = {"coins": 10}                     # + 과제별 exp
+REWARD_QUIZ_FIRST = {"exp": 5, "coins": 2}            # 레슨·설계 퀴즈 첫 정답
+REWARD_VOCAB_MASTER = {"exp": 3, "coins": 1}          # 단어가 '외운 단어' 상자에 처음 들어갈 때
+REWARD_DESIGN_PASS = {"exp": 30, "coins": 15}         # 설계 시뮬레이션 첫 합격
+REWARD_PROJECT_DONE = {"exp": 50, "coins": 30, "hint": 1}   # 프로젝트 과제 모두 통과
+REWARD_DAILY_DONE = {"exp": 30, "coins": 20, "hint": 1}     # 하루 3제 완주 (하루 한 번)
 REWARD_ATTENDANCE = {"exp": 25, "coins": 20, "hint": 1}

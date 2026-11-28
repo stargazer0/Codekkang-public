@@ -4,23 +4,33 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CcleCcle | 초·중·고 및 입문자를 위한 C언어 문법 특화 AI 학습 플랫폼</title>
+  <title>코드깡 | 출근길 하루 3제, 설계 중심 파이썬 코딩 학습</title>
   <meta name="description"
-    content="백준보다 쉬운 C언어 문법 집중 코칭! 단계별 AI 힌트, 오답 노트, 클린 코드 리팩토링, RUR-PLE형 그리드 미니게임으로 C언어를 마스터하세요.">
+    content="학원 갈 시간이 없어도 괜찮아요. 개념 단어장, 가상 프로젝트, 알고리즘·자료구조 모드, 설계 시뮬레이터로 휴대폰에서 하루 3문제씩 설계 중심으로 코딩을 익혀요.">
   <!-- 상대 경로: 서버(/)에서도, 파일을 직접 열어도 CSS/JS가 로드되도록 -->
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Nanum+Gothic:wght@400;700;800&family=Nanum+Gothic+Coding:wght@400;700&display=swap">
+  <meta name="theme-color" content="#2a62d2">
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Press+Start+2P&family=Nanum+Gothic+Coding:wght@400;700&display=swap">
+  <!-- 발표자료와 같은 픽셀 한글 글꼴 (제목용, SIL OFL) -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
   <link rel="stylesheet" href="css/style.css">
   <!-- XP 픽셀 테마: 이 줄을 지우면 예전 다크 화면으로 돌아가요 -->
   <link rel="stylesheet" href="css/theme-xp.css">
+  <!-- 코드깡 추가 화면(깡쌤 코치 · 레벨 테스트 · 밤 테마) -->
+  <link rel="stylesheet" href="css/kkang.css">
+  <!-- 기획 발표자료 디자인 + 가독성 개선 (맨 마지막에 덮어쓰기) -->
+  <link rel="stylesheet" href="css/deck.css">
 </head>
 
-<body data-editor="light">
+<body data-editor="light" data-theme="day">
 
   <!-- 파일(index.html)을 더블클릭해서 열었을 때 안내 -->
   <div class="file-protocol-overlay" id="file-protocol-overlay" style="display:none;">
     <div class="file-protocol-card">
       <div class="file-protocol-icon"><svg data-px="bot" width="56" height="56"></svg></div>
-      <h2>CcleCcle은 서버를 켜고 접속해야 해요</h2>
+      <h2>코드깡은 서버를 켜고 접속해야 해요</h2>
       <p id="file-protocol-status">index.html 파일을 직접 열면 로그인·채점·저장 기능이 동작하지 않아요.</p>
       <ol>
         <li>프로젝트 폴더의 <code>start.bat</code>을 더블클릭해 서버를 켜세요.</li>
@@ -33,7 +43,7 @@
   <!-- 로그인 / 회원가입 -->
   <div class="modal-overlay" id="auth-modal">
     <div class="modal-content auth-modal-content">
-      <div class="auth-brand"><svg data-px="bot" width="40" height="40"></svg><strong class="pixel-word">CcleCcle</strong></div>
+      <div class="auth-brand"><svg data-px="bot" width="40" height="40"></svg><strong class="brand-word">코드깡</strong></div>
       <div class="auth-tabs" role="tablist">
         <button class="auth-tab active" id="auth-tab-login" type="button" role="tab">로그인</button>
         <button class="auth-tab" id="auth-tab-register" type="button" role="tab">회원가입</button>
@@ -70,9 +80,27 @@
         <div class="profile-avatar-actions">
           <label class="btn btn-run" for="profile-avatar-file">사진 바꾸기</label>
           <input type="file" id="profile-avatar-file" accept="image/png,image/jpeg,image/webp" hidden>
-          <button class="btn btn-secondary" id="btn-remove-avatar" type="button">기본 캐릭터로</button>
+          <button class="btn btn-secondary" id="btn-remove-avatar" type="button">기본 캐릭터(깡냥이)로</button>
           <small class="text-dim">PNG/JPG/WEBP · 자동으로 256px로 줄여서 올려요</small>
         </div>
+      </div>
+      <div class="profile-section">
+        <label class="form-label">🐱 깡냥이 색 고르기 <small>(프로필 사진이 없을 때 보여요)</small></label>
+        <div class="buddy-picker" id="profile-buddy-picker"></div>
+      </div>
+      <div class="form-error" id="profile-error" role="alert"></div>
+      <button class="btn btn-submit btn-modal-full" id="btn-open-account" type="button">🔑 정보 변경 (닉네임 · 비밀번호)</button>
+      <a class="btn btn-run btn-modal-full" id="btn-admin-page" href="admin.html" style="display:none;">🛠️ 관리자 페이지</a>
+      <button class="btn btn-secondary btn-modal-full btn-logout" id="btn-logout" type="button">로그아웃</button>
+    </div>
+  </div>
+
+  <!-- 정보 변경: 닉네임 · 비밀번호 (프로필 창에서 따로 띄움) -->
+  <div class="modal-overlay" id="account-modal">
+    <div class="modal-content profile-modal-content">
+      <div class="daily-modal-header">
+        <h2 class="daily-modal-title">정보 변경</h2>
+        <button class="btn-close-modal" id="btn-close-account" type="button" aria-label="닫기">✕</button>
       </div>
       <form id="profile-nickname-form" class="profile-section">
         <div class="form-hint" id="profile-title-hint"></div>
@@ -84,14 +112,53 @@
         <div class="form-hint" id="profile-username-hint"></div>
       </form>
       <form id="profile-password-form" class="profile-section">
-        <label class="form-label">비밀번호 변경</label>
+        <label class="form-label" for="profile-current-pw">비밀번호 변경</label>
         <input class="form-input" id="profile-current-pw" type="password" autocomplete="current-password" placeholder="현재 비밀번호" required>
         <input class="form-input" id="profile-new-pw" type="password" autocomplete="new-password" placeholder="새 비밀번호 (6자 이상)" minlength="6" required>
+        <input class="form-input" id="profile-new-pw2" type="password" autocomplete="new-password" placeholder="새 비밀번호 한 번 더" minlength="6" required>
         <button class="btn btn-secondary" type="submit">비밀번호 변경</button>
       </form>
-      <div class="form-error" id="profile-error" role="alert"></div>
-      <a class="btn btn-run btn-modal-full" id="btn-admin-page" href="admin.html" style="display:none;">🛠️ 관리자 페이지</a>
-      <button class="btn btn-secondary btn-modal-full btn-logout" id="btn-logout" type="button">로그아웃</button>
+      <div class="form-error" id="account-error" role="alert"></div>
+      <button class="btn btn-secondary btn-modal-full" id="btn-account-back" type="button">← 프로필로 돌아가기</button>
+    </div>
+  </div>
+
+  <!-- 가입 레벨 테스트: 사용자 수준(하/중/상) 확인 -->
+  <div class="modal-overlay" id="placement-modal">
+    <div class="modal-content placement-modal-content">
+      <div class="daily-modal-header">
+        <div class="daily-header-left">
+          <div class="daily-avatar-badge"><svg data-px="bot" width="38" height="38"></svg></div>
+          <div>
+            <h2 class="daily-modal-title">깡쌤의 레벨 테스트</h2>
+            <div class="daily-modal-sub">9문제 · 약 3분 · 결과로 난이도(하/중/상)와 학습법을 맞춰드려요</div>
+          </div>
+        </div>
+        <button class="btn-close-modal" id="btn-close-placement" type="button" aria-label="나중에 하기">✕</button>
+      </div>
+      <div id="placement-body"></div>
+    </div>
+  </div>
+
+  <!-- 모르는 개념 단어장에 추가 -->
+  <div class="modal-overlay" id="addword-modal">
+    <div class="modal-content addword-modal-content">
+      <div class="daily-modal-header">
+        <h2 class="daily-modal-title">📇 내 단어장에 추가</h2>
+        <button class="btn-close-modal" id="btn-close-addword" type="button" aria-label="닫기">✕</button>
+      </div>
+      <form id="addword-form" class="auth-form">
+        <label class="form-label" for="addword-term">모르는 단어 · 명령어</label>
+        <input class="form-input" id="addword-term" maxlength="40" required placeholder="예: popleft, 해시, 재귀">
+        <div class="addword-match" id="addword-match" hidden></div>
+        <label class="form-label" for="addword-meaning">뜻 (한 줄)</label>
+        <input class="form-input" id="addword-meaning" maxlength="200" required placeholder="예: 큐의 맨 앞에서 하나를 꺼낸다">
+        <label class="form-label" for="addword-note">메모 <small>(선택)</small></label>
+        <textarea class="form-input" id="addword-note" maxlength="500" rows="3" placeholder="어디서 나왔는지, 헷갈린 점"></textarea>
+        <div class="form-hint" id="addword-source"></div>
+        <div class="form-error" id="addword-error" role="alert"></div>
+        <button class="btn btn-submit btn-modal-full" type="submit">단어장에 넣기</button>
+      </form>
     </div>
   </div>
 
@@ -101,37 +168,55 @@
   <!-- 바탕화면: 아이콘 · 위젯 · AI 코치 (처음 접속하면 이 화면이 보여요) -->
   <div class="desktop" id="desktop">
     <nav class="desk-icons" id="desk-icons" aria-label="바탕화면 아이콘">
-      <button class="desk-icon" type="button" data-open="tab-nav-course"><svg data-px="book" aria-hidden="true"></svg><span>문법 코스</span></button>
+      <button class="desk-icon desk-icon-core" type="button" data-open="tab-nav-project"><svg data-px="folder" aria-hidden="true"></svg><span>가상 프로젝트</span></button>
+      <button class="desk-icon" type="button" data-open="tab-nav-vocab"><svg data-px="cards" aria-hidden="true"></svg><span>개념 단어장</span></button>
+      <button class="desk-icon" type="button" data-open="tab-nav-algo"><svg data-px="chart" aria-hidden="true"></svg><span>알고리즘</span></button>
+      <button class="desk-icon" type="button" data-open="tab-nav-ds"><svg data-px="blocks" aria-hidden="true"></svg><span>자료구조</span></button>
+      <button class="desk-icon" type="button" data-open="tab-nav-design"><svg data-px="blueprint" aria-hidden="true"></svg><span>설계 시뮬레이터</span></button>
       <button class="desk-icon" type="button" data-open="tab-nav-notes"><svg data-px="note" aria-hidden="true"></svg><span>오답 노트</span></button>
-      <button class="desk-icon" type="button" data-open="tab-nav-games"><svg data-px="game" aria-hidden="true"></svg><span>미니게임</span></button>
+      <button class="desk-icon" type="button" data-open="tab-nav-coach"><svg data-px="mic" aria-hidden="true"></svg><span>깡쌤 코치</span></button>
       <button class="desk-icon" type="button" data-open="tab-nav-room"><svg data-px="house" aria-hidden="true"></svg><span>마이 룸</span></button>
-      <button class="desk-icon" type="button" data-open="tab-nav-clean"><svg data-px="lab" aria-hidden="true"></svg><span>클린 코드</span></button>
     </nav>
 
     <div class="desk-widgets">
       <section class="mini-window" id="w-today" aria-labelledby="w-today-title">
-        <div class="xp-titlebar">
+        <div class="xp-titlebar w-today-bar" title="끌어서 옮기고, 오른쪽 아래 모서리로 크기를 바꿔요">
           <svg data-px="bot" width="18" height="18" aria-hidden="true"></svg>
           <span class="xp-title-text" id="w-today-title">오늘의 학습</span>
+          <span class="xp-title-btns">
+            <button type="button" id="w-today-fold" aria-pressed="false" aria-label="간략히 보기" title="간략히 보기">▴</button>          </span>
         </div>
         <div class="mini-window-body">
+          <div class="w-account" id="w-account">
+            <span class="avatar" id="w-account-avatar"></span>
+            <span class="w-account-info"><strong id="w-account-name">-</strong><small id="w-account-tier">-</small></span>
+            <button class="btn btn-secondary" id="w-btn-profile" type="button" title="닉네임·사진·비밀번호 변경">프로필</button>
+            <button class="btn btn-secondary" id="w-btn-logout" type="button">로그아웃</button>
+          </div>
           <div class="w-chips">
             <span class="w-chip streak">🔥 <span id="w-streak">0일 연속</span></span>
             <span class="w-chip coin">🪙 <span id="w-coins">0</span></span>
             <span class="w-chip hint">💡 <span id="w-hints">0</span></span>
           </div>
           <div class="w-level" id="w-level">새싹 탐험가 Lv.1</div>
+          <button class="w-skill" id="w-skill" type="button" data-open="tab-nav-coach">내 수준: 레벨 테스트 전</button>
           <div class="w-exp"><i id="w-exp-fill"></i></div>
+          <button class="w-project" id="w-project" type="button">
+            <span class="w-tag core">핵심 · 가상 프로젝트</span>
+            <strong id="w-project-title">Top-down 프로젝트 시작하기</strong>
+            <small id="w-project-sub">완성된 프로그램부터 보고 거꾸로 배우는 코드깡의 핵심 학습이에요.</small>
+            <span class="w-project-dots" id="w-project-dots"></span>
+          </button>
           <div class="w-continue">
-            <span class="w-tag">이어서 하기</span>
-            <strong id="w-continue-title">문법 코스 · 문제 1 / 16</strong>
-            <small id="w-continue-sub">Hello, C! 출력하기</small>
+            <span class="w-tag">하루 3제</span>
+            <strong id="w-continue-title">오늘의 3문제 · 0 / 3</strong>
+            <small id="w-continue-sub">출근길 5분이면 끝나요. 단어 1 · 알고리즘 1 · 설계 1</small>
           </div>
-          <button class="btn btn-submit w-open" type="button" data-open="tab-nav-course">▶ CcleCcle 열기</button>
+          <button class="btn btn-submit w-open" type="button" data-open="tab-nav-daily">▶ 하루 3제 풀기</button>
         </div>
       </section>
 
-      <section class="sticky-note" id="w-notes" role="button" tabindex="0" data-open="tab-nav-notes" aria-label="오답 노트 열기">
+      <section class="sticky-note" id="w-notes" role="button" tabindex="0" data-open="tab-nav-notes" aria-label="오답 노트 열기" title="누르면 오답 노트가 열리고, 끌면 옮길 수 있어요">
         <span class="sticky-pin" aria-hidden="true"></span>
         <strong id="w-notes-title">복습할 오답 0개</strong>
         <ul id="w-notes-list"><li>아직 틀린 문제가 없어요. 좋아요!</li></ul>
@@ -140,84 +225,69 @@
 
     <div class="desk-coach" id="desk-coach">
       <div class="desk-coach-bubble" id="desk-coach-bubble" role="status">
-        <span class="desk-coach-name">AI COACH C</span>
-        <p id="desk-coach-msg">어서 와요! 바탕화면 아이콘을 두 번 누르면 창이 열려요. 창은 여러 개 동시에 띄울 수 있어요.</p>
+        <span class="desk-coach-name">AI 코치 깡쌤</span>
+        <p id="desk-coach-msg">어서 와요! 바탕화면 아이콘을 두 번 누르면 창이 열리고, 끌어서 원하는 자리로 옮길 수도 있어요.</p>
       </div>
       <button class="desk-coach-bot" id="desk-coach-bot" type="button" aria-label="AI 코치 말풍선 보이기/숨기기"><svg data-px="bot" aria-hidden="true"></svg></button>
     </div>
   </div>
 
+  <!-- AI 깡쌤 학습 멘토: 공부 중 질문 · 오답/과제 실패 때 먼저 도와주기 (mentor.js) -->
+  <div class="mentor" id="mentor">
+    <div class="mentor-peek" id="mentor-peek" role="status" hidden></div>
+    <section class="mentor-panel" id="mentor-panel" aria-label="AI 깡쌤 멘토" hidden>
+      <header class="mentor-head">
+        <svg data-px="bot" width="22" height="22" aria-hidden="true"></svg>
+        <span class="mentor-title">AI 깡쌤 멘토</span>
+        <small class="mentor-pane" id="mentor-pane"></small>
+        <button type="button" class="mentor-auto" id="mentor-auto" aria-pressed="true" title="틀리거나 막혔을 때 깡쌤이 먼저 도와주기">자동 도움 ON</button>
+        <button type="button" class="mentor-x" id="mentor-close" aria-label="멘토 창 닫기">✕</button>
+      </header>
+      <div class="mentor-log" id="mentor-log" role="log" aria-live="polite"></div>
+      <div class="mentor-chips" id="mentor-chips"></div>
+      <form class="mentor-form" id="mentor-form">
+        <input class="form-input" id="mentor-input" maxlength="500" autocomplete="off" placeholder="모르는 개념·오류 메시지를 물어보세요 (예: 큐랑 스택 차이?)">
+        <button class="btn btn-submit" type="submit">보내기</button>
+      </form>
+    </section>
+    <button type="button" class="mentor-btn" id="mentor-btn" aria-expanded="false" aria-controls="mentor-panel">
+      <svg data-px="bot" width="30" height="30" aria-hidden="true"></svg><span>깡쌤 멘토</span><i class="mentor-dot" id="mentor-dot" hidden></i>
+    </button>
+  </div>
+
   <!-- 마우스 포인터 훈수 말풍선 -->
   <div class="cursor-tip" id="cursor-tip" role="status" aria-live="polite" hidden>
-    <span class="cursor-tip-head">💬 씨(C)의 훈수</span>
+    <span class="cursor-tip-head">💬 깡쌤의 훈수</span>
     <span id="cursor-tip-text"></span>
   </div>
 
   <!-- 앱 창들은 xp-ui.js가 아래 각 탭(section)을 XP 창으로 감싸서 만든다. 상단 메뉴는 숨기고 탭 전환용으로만 쓴다 -->
   <!-- Top Navigation Header -->
   <header class="navbar" id="site-header">
-    <div class="nav-brand" id="nav-brand-logo" role="button" tabindex="0" title="홈으로 이동 (문법 코스 처음으로)">
+    <div class="nav-brand" id="nav-brand-logo" role="button" tabindex="0" title="홈으로 이동 (하루 3제)">
       <div class="brand-icon" id="brand-avatar-icon" aria-hidden="true">
         <svg class="brand-mascot-svg" data-px="bot" width="36" height="36"></svg>
       </div>
       <div>
-        <div class="brand-title pixel-word" id="brand-title-text">CcleCcle</div>
-        <div class="brand-subtitle">C언어 문법 특화 AI 코치 플랫폼</div>
+        <div class="brand-title brand-word" id="brand-title-text">코드깡</div>
+        <div class="brand-subtitle">설계 중심 파이썬 코딩 학습</div>
       </div>
     </div>
 
     <!-- Navigation Tabs -->
     <nav class="nav-tabs" id="main-nav-tabs" aria-label="메인 내비게이션">
-      <button class="tab-btn active" id="tab-nav-course" data-tab="pane-course">
-        <svg class="tab-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-          <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-        </svg>
-        <span>문법 코스</span>
-      </button>
-
+      <button class="tab-btn active" id="tab-nav-daily" data-tab="pane-daily"><span>하루 3제</span></button>
+      <button class="tab-btn" id="tab-nav-vocab" data-tab="pane-vocab"><span>개념 단어장</span></button>
+      <button class="tab-btn" id="tab-nav-project" data-tab="pane-project"><span>가상 프로젝트</span></button>
+      <button class="tab-btn" id="tab-nav-algo" data-tab="pane-algo"><span>알고리즘</span></button>
+      <button class="tab-btn" id="tab-nav-ds" data-tab="pane-ds"><span>자료구조</span></button>
+      <button class="tab-btn" id="tab-nav-design" data-tab="pane-design"><span>설계 시뮬레이터</span></button>
       <button class="tab-btn" id="tab-nav-notes" data-tab="pane-notes">
-        <svg class="tab-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-          <polyline points="14 2 14 8 20 8"></polyline>
-          <line x1="16" y1="13" x2="8" y2="13"></line>
-          <line x1="16" y1="17" x2="8" y2="17"></line>
-          <polyline points="10 9 9 9 8 9"></polyline>
-        </svg>
         <span>오답 노트</span>
         <span id="wrong-note-count" class="counter-badge">0</span>
       </button>
-
-      <button class="tab-btn" id="tab-nav-clean" data-tab="pane-clean">
-        <svg class="tab-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path
-            d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z">
-          </path>
-        </svg>
-        <span>클린 코드 연구소</span>
-      </button>
-
-      <button class="tab-btn" id="tab-nav-games" data-tab="pane-games">
-        <svg class="tab-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <line x1="6" y1="12" x2="10" y2="12"></line>
-          <line x1="8" y1="10" x2="8" y2="14"></line>
-          <line x1="15" y1="13" x2="15.01" y2="13"></line>
-          <line x1="18" y1="11" x2="18.01" y2="11"></line>
-          <rect x="2" y="6" width="20" height="12" rx="2"></rect>
-        </svg>
-        <span>미니게임</span>
-      </button>
-
+      <button class="tab-btn" id="tab-nav-coach" data-tab="pane-coach"><span>깡쌤 코치</span></button>
       <button class="tab-btn" id="tab-nav-room" data-tab="pane-room">
-        <svg class="tab-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-          stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 9.5 12 3l9 6.5V20a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"></path>
-          <path d="M9 21v-6h6v6"></path>
-        </svg>
         <span>마이 룸</span>
         <span id="room-alert-dot" class="room-alert-dot" style="display:none;"></span>
       </button>
@@ -235,8 +305,8 @@
       </div>
 
       <div class="currency-pills">
-        <span class="currency-pill coin" title="코인: 마이 룸 상점에서 힌트권·미니게임 아이템·꾸미기 아이템 구매">🪙 <span id="user-coins-display">0</span></span>
-        <span class="currency-pill hint" title="힌트권: 문법 코스·미니게임 힌트를 1개 열 때 1장 사용">💡 <span id="user-hint-display">0</span></span>
+        <span class="currency-pill coin" title="코인: 마이 룸 상점에서 힌트권·학습 아이템 구매">🪙 <span id="user-coins-display">0</span></span>
+        <span class="currency-pill hint" title="힌트권: 코드 과제 힌트를 1개 열 때 1장 사용">💡 <span id="user-hint-display">0</span></span>
       </div>
 
       <div class="tier-profile" id="user-tier-profile">
@@ -264,235 +334,90 @@
     </div>
   </header>
 
-  <!-- Main App Body -->
+  <!-- Main App Body: 각 창의 내용은 learn.js / app.js가 채운다 -->
   <main class="main-content window-layer" id="main-content-container">
 
-    <!-- ========================================================
-         TAB 1: 문법 코스 (Learning Workspace)
-         ======================================================== -->
-    <section class="tab-pane active" id="pane-course" aria-labelledby="tab-nav-course">
-      <h1 class="visually-hidden">CcleCcle C언어 문법 학습 워크스페이스</h1>
-
-      <!-- Course & Category Controls -->
-      <div class="course-header" id="course-header-bar">
-        <div class="course-header-left">
-          <div class="category-selector">
-            <label for="category-select" class="selector-label">단계 선택:</label>
-            <select id="category-select" class="select-custom">
-              <!-- Dynamically populated -->
-            </select>
-          </div>
-
-          <!-- Prominent Arrow Navigation for Stages -->
-          <div class="stage-arrow-nav" id="stage-arrow-nav-group">
-            <button class="nav-arrow-btn" id="btn-prev-problem" type="button" title="이전 단계로 이동 (단축키: Alt + ←)">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="15 18 9 12 15 6"></polyline>
-              </svg>
-              <span>이전 단계</span>
-            </button>
-            <div class="stage-step-badge" id="stage-step-badge" title="전체 16단계 중 현재 단계">
-              <span class="stage-step-curr" id="stage-curr-num">1</span>
-              <span class="stage-step-sep">/</span>
-              <span class="stage-step-total" id="stage-total-num">16</span>
-            </div>
-            <button class="nav-arrow-btn nav-arrow-btn-next" id="btn-next-problem" type="button" title="다음 단계로 이동 (단축키: Alt + →)">
-              <span>다음 단계</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                <polyline points="9 18 15 12 9 6"></polyline>
-              </svg>
-            </button>
-          </div>
+    <!-- 하루 3제: 단어 1 · 알고리즘/자료구조 1 · 설계 1 -->
+    <section class="tab-pane active" id="pane-daily" aria-labelledby="tab-nav-daily">
+      <h1 class="visually-hidden">코드깡 하루 3제</h1>
+      <div class="notes-header">
+        <div>
+          <h2 class="section-title">하루 3제</h2>
+          <p class="section-desc" id="daily3-desc">출근길·등굣길 5분! 개념 단어 1 · 알고리즘/자료구조 1 · 설계 1 문제예요.</p>
         </div>
-
-        <div class="problem-nav-pills" id="problem-pills-list">
-          <!-- Dynamically populated -->
+        <div class="game-item-bar compact-bag">
+          <span class="game-item-chip" title="틀린 선택지 2개를 지워요">✂️ 반반 <strong data-bag="fifty">0</strong></span>
         </div>
       </div>
-
-      <!-- Workspace Split Layout -->
-      <div class="workspace-grid" id="workspace-split-view">
-
-        <!-- Left Column: Problem & AI Tutor -->
-        <article class="left-panel" id="panel-problem-ai">
-          <div class="card problem-card" id="card-problem-view">
-            <div class="problem-meta">
-              <span class="type-tag tag-fill_blank" id="problem-type-badge">빈칸 채우기</span>
-              <div class="problem-meta-right">
-                <span class="exp-pill" id="problem-exp-badge">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-                    <polygon
-                      points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2">
-                    </polygon>
-                  </svg>
-                  <span>20 EXP</span>
-                </span>
-                <div class="quick-nav-arrows">
-                  <button class="quick-arrow-btn" id="btn-quick-prev" type="button" title="이전 단계 (Alt + ←)">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 18 9 12 15 6"></polyline></svg>
-                  </button>
-                  <button class="quick-arrow-btn" id="btn-quick-next" type="button" title="다음 단계 (Alt + →)">
-                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="9 18 15 12 9 6"></polyline></svg>
-                  </button>
-                </div>
-              </div>
-            </div>
-            <h2 class="problem-title" id="problem-title-display">문제 제목 불러오는 중...</h2>
-            <div class="problem-desc" id="problem-desc-display">문제 설명이 표시됩니다.</div>
-
-            <!-- Concept Cheat-Sheet Drawer -->
-            <button class="concept-toggle-btn" id="btn-toggle-concept" type="button">
-              <span class="btn-icon-label">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"></path>
-                  <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"></path>
-                </svg>
-                <span>핵심 문법 개념 쏙쏙 가이드</span>
-              </span>
-              <span class="drawer-arrow" id="concept-arrow-icon">▼</span>
-            </button>
-            <div class="concept-box" id="concept-guide-drawer">
-              <!-- Dynamically populated -->
-            </div>
-          </div>
-
-          <!-- AI Coach Feedback Card (Character & Readable Bubble) -->
-          <div class="card ai-coach-card" id="card-ai-coach">
-            <div class="coach-header">
-              <div class="coach-profile-meta">
-                <!-- AI Coach Character SVG Mascot -->
-                <div class="coach-avatar-wrapper state-idle" id="coach-avatar-character">
-                  <svg class="coach-mascot-svg" data-px="bot" width="52" height="52"></svg>
-                  <span class="coach-live-dot" title="온라인 분석 중"></span>
-                </div>
-                <div>
-                  <div class="coach-title-row">
-                    <span class="coach-name">AI 코치 씨(C)</span>
-                    <span class="coach-status-tag" id="coach-mood-status">학습 준비 완료</span>
-                  </div>
-                  <div class="coach-sub">실시간 문법 코칭 & 스캐폴딩 멘토</div>
-                </div>
-              </div>
-
-              <!-- 보유 힌트권 (힌트는 소모품) -->
-              <div class="hint-stock-box" title="힌트권은 출석·일일 퀘스트·호칭 보상으로 얻거나 마이 룸 상점에서 살 수 있어요">
-                <span class="hint-stock-emoji">💡</span>
-                <div class="hint-toggle-text-group">
-                  <span class="hint-toggle-title">보유 힌트권</span>
-                  <span class="hint-stock-count"><span id="coach-hint-count">0</span>장</span>
-                </div>
-              </div>
-            </div>
-
-            <!-- Readable Speech Bubble with structured layout -->
-            <div class="coach-bubble" id="coach-bubble-msg">
-              <div class="bubble-header-label">코칭 메시지</div>
-              <p>문제를 꼼꼼히 읽고 코드를 작성한 뒤 <strong>[코드 실행]</strong> 또는 <strong>[제출 및 채점]</strong>을 눌러보세요. 막히는 부분이 생기면 친절한 힌트로
-                함께 해결해 드릴게요!</p>
-            </div>
-
-            <div class="coach-hint-actions" id="coach-hint-actions-row">
-              <button class="hint-req-btn" id="btn-req-hint-1" type="button">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <circle cx="12" cy="12" r="10"></circle>
-                  <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"></path>
-                  <line x1="12" y1="17" x2="12.01" y2="17"></line>
-                </svg>
-                <span id="btn-req-hint-1-label">1단계 힌트: 방향 잡기 (💡1)</span>
-              </button>
-              <button class="hint-req-btn" id="btn-req-hint-2" type="button">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polyline points="16 18 22 12 16 6"></polyline>
-                  <polyline points="8 6 2 12 8 18"></polyline>
-                </svg>
-                <span id="btn-req-hint-2-label">2단계 템플릿: 문법 뼈대 (💡1)</span>
-              </button>
-            </div>
-            <p class="hint-cost-note">힌트를 열 때 힌트권 1장을 써요. 한 번 연 힌트는 다시 볼 때 무료예요.</p>
-          </div>
-        </article>
-
-        <!-- Right Column: Code Editor & Terminal -->
-        <article class="right-panel" id="panel-editor-terminal">
-          <div class="editor-card" id="card-code-editor">
-            <div class="editor-header">
-              <div class="editor-title">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#58a6ff" stroke-width="2">
-                  <polyline points="16 18 22 12 16 6"></polyline>
-                  <polyline points="8 6 2 12 8 18"></polyline>
-                </svg>
-                <span>main.c</span>
-              </div>
-              <div class="editor-actions">
-              <div class="editor-theme-toggle" role="group" aria-label="코드 화면 색상">
-                <button type="button" data-editor-mode="light" aria-pressed="true">☀ 밝게</button>
-                <button type="button" data-editor-mode="dark" aria-pressed="false">☾ 어둡게</button>
-              </div>
-                <button class="btn btn-secondary" id="btn-reset-code" type="button">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-                    <path d="M3 3v5h5"></path>
-                  </svg>
-                  <span>코드 초기화</span>
-                </button>
-              </div>
-            </div>
-
-            <div class="editor-container" id="editor-wrapper">
-              <div class="line-numbers" id="editor-line-numbers">1</div>
-              <textarea class="code-textarea" id="user-code-input" spellcheck="false"
-                placeholder="// 여기에 C 코드를 작성하세요"></textarea>
-            </div>
-
-            <!-- Action Bar -->
-            <div class="action-bar" id="editor-action-bar">
-              <div class="editor-status" id="editor-status-text">준비 완료</div>
-              <div class="action-btn-group">
-                <button class="btn btn-run" id="btn-run-code" type="button">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" stroke="none">
-                    <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                  </svg>
-                  <span>실행 (Run)</span>
-                </button>
-                <button class="btn btn-submit" id="btn-submit-code" type="button">
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
-                    stroke-linecap="round" stroke-linejoin="round">
-                    <polyline points="20 6 9 17 4 12"></polyline>
-                  </svg>
-                  <span>제출 및 채점</span>
-                </button>
-                <button class="btn btn-next-stage-action" id="btn-editor-next-stage" type="button" title="다음 단계로 이동 (Alt + →)">
-                  <span>다음 단계</span>
-                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-                    <polyline points="9 18 15 12 9 6"></polyline>
-                  </svg>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Terminal Output Console -->
-          <div class="terminal-card" id="card-terminal-console">
-            <div class="terminal-header">
-              <span class="terminal-tag">실행 결과 콘솔 (TERMINAL)</span>
-              <button id="btn-clear-terminal" class="btn-clear">지우기</button>
-            </div>
-            <div class="terminal-content" id="terminal-output-text">
-              &gt; 코드를 실행하면 여기에 출력 결과가 나타납니다.
-            </div>
-          </div>
-        </article>
-      </div>
+      <div class="daily3-progress" id="daily3-progress"></div>
+      <div class="daily3-list" id="daily3-list"><div class="room-note">불러오는 중...</div></div>
     </section>
 
-    <!-- ========================================================
-         TAB 2: 오답 노트 (Wrong Notes)
-         ======================================================== -->
+    <!-- 1. 개념 단어장 -->
+    <section class="tab-pane" id="pane-vocab" aria-labelledby="tab-nav-vocab">
+      <div class="notes-header">
+        <div>
+          <h2 class="section-title">개념 단어장</h2>
+          <p class="section-desc">영단어장처럼 명령어·함수와 개념을 외워요. '알았어요'를 누를수록 복습 간격이 1일 → 3일 → 7일로 늘어나요. 퀴즈·과제에서 모르는 단어는 📇로 '내 단어'에 추가!</p>
+        </div>
+        <div class="vocab-stats" id="vocab-stats"></div>
+      </div>
+      <div class="games-subnav" id="vocab-mode-nav">
+        <button class="game-subtab-btn active" type="button" data-vmode="card">🃏 카드 외우기</button>
+        <button class="game-subtab-btn" type="button" data-vmode="quiz">❓ 뜻 보고 고르기</button>
+        <button class="game-subtab-btn" type="button" data-vmode="list">📋 전체 목록</button>
+      </div>
+      <div class="stage-nav-bar" id="vocab-filter-pills"></div>
+      <div class="game-area-box" id="vocab-view"></div>
+    </section>
+
+    <!-- 2. 가상 프로젝트 생성 모드 (Top-down) -->
+    <section class="tab-pane" id="pane-project" aria-labelledby="tab-nav-project">
+      <div class="game-area-box" id="project-view"><div class="room-note">불러오는 중...</div></div>
+    </section>
+
+    <!-- 3. 알고리즘 모드 -->
+    <section class="tab-pane" id="pane-algo" aria-labelledby="tab-nav-algo">
+      <div class="notes-header">
+        <div>
+          <h2 class="section-title">알고리즘 모드</h2>
+          <p class="section-desc">개념 → 흐름도 → 한 단계씩 따라가기 → 핵심 코드 → 퀴즈 → 직접 만드는 과제 순서로 익혀요.</p>
+        </div>
+      </div>
+      <div class="stage-nav-bar" id="algo-lesson-pills"></div>
+      <div id="algo-lesson-view"><div class="room-note">불러오는 중...</div></div>
+    </section>
+
+    <!-- 4. 자료구조 모드 -->
+    <section class="tab-pane" id="pane-ds" aria-labelledby="tab-nav-ds">
+      <div class="notes-header">
+        <div>
+          <h2 class="section-title">자료구조 모드</h2>
+          <p class="section-desc">데이터를 담는 '그릇'을 직접 넣고 빼보며 고르는 기준을 익혀요. 무엇을 자주 하는지가 그릇을 정해요.</p>
+        </div>
+      </div>
+      <div class="stage-nav-bar" id="ds-lesson-pills"></div>
+      <div id="ds-lesson-view"><div class="room-note">불러오는 중...</div></div>
+    </section>
+
+    <!-- 5. 설계 시뮬레이터 -->
+    <section class="tab-pane" id="pane-design" aria-labelledby="tab-nav-design">
+      <div class="notes-header">
+        <div>
+          <h2 class="section-title">설계 시뮬레이터</h2>
+          <p class="section-desc">코드보다 설계 먼저! 의뢰를 읽고 자료구조와 함수의 책임을 정한 뒤, 흐름도를 실행 순서대로 배치해요.</p>
+        </div>
+      </div>
+      <div class="stage-nav-bar" id="design-pills"></div>
+      <div id="design-view"><div class="room-note">불러오는 중...</div></div>
+    </section>
+
+    <!-- 오답 노트 -->
     <section class="tab-pane" id="pane-notes" aria-labelledby="tab-nav-notes">
       <div class="notes-header">
         <div>
           <h2 class="section-title">스마트 오답 노트</h2>
-          <p class="section-desc">오류가 발생했던 코드와 개념을 체계적으로 복습하고 나만의 비법 메모를 남겨보세요.</p>
+          <p class="section-desc">틀린 퀴즈·과제·설계가 자동으로 모여요. 카드를 펼치면 내 답이 왜 틀렸는지 설명이 나와요.</p>
         </div>
         <button class="btn btn-secondary" id="btn-refresh-notes" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -504,365 +429,91 @@
         </button>
       </div>
 
-      <div class="notes-grid" id="wrong-notes-container">
+      <div class="notes-toolbar" id="notes-toolbar"></div>
+      <div class="notes-list" id="wrong-notes-container">
         <!-- Wrong note cards dynamically injected -->
       </div>
     </section>
 
-    <!-- ========================================================
-         TAB 3: 클린 코드 연구소 (Clean Code Lab)
-         ======================================================== -->
-    <section class="tab-pane" id="pane-clean" aria-labelledby="tab-nav-clean">
-      <div class="clean-header">
-        <h2 class="section-title">AI 클린 코드 연구소 (Refactoring Lab)</h2>
-        <p class="section-desc">동작하는 내 코드를 입력하면, 더 간결하고 안전한 C 코드로 리팩토링하는 모범 가이드를 단계별로 추천해줍니다.</p>
-      </div>
-
-      <div class="clean-container">
-        <!-- Input Area -->
-        <div class="card clean-input-box">
-          <div class="clean-input-header">
-            <label for="clean-code-input" class="clean-label">검사할 C 코드 입력</label>
-            <button class="btn btn-secondary" id="btn-load-clean-sample" type="button">
-              예시 코드 불러오기
-            </button>
-          </div>
-          <textarea id="clean-code-input" class="code-textarea clean-textarea"
-            placeholder="예: x = x + 1 같은 대입, for 조건 안의 strlen(), gets() 입력 코드 등을 넣어보세요."></textarea>
-          <div class="clean-submit-row">
-            <button class="btn btn-run btn-clean-gradient" id="btn-analyze-clean" type="button">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path
-                  d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3Z">
-                </path>
-              </svg>
-              <span>클린 코드 분석 요청</span>
-            </button>
-          </div>
+    <!-- 깡쌤 코치: 내 수준 · 맞춤 학습법 · 말로 설명하기 -->
+    <section class="tab-pane" id="pane-coach" aria-labelledby="tab-nav-coach">
+      <div class="notes-header">
+        <div>
+          <h2 class="section-title">깡쌤 코치</h2>
+          <p class="section-desc">레벨 테스트와 학습 기록(퀴즈·설계·코드 채점·스피치)으로 수준을 판단해서, 나에게 맞는 학습법을 추천해요.</p>
         </div>
-
-        <!-- AI Advice Area -->
-        <div class="clean-advice-box" id="clean-advice-result">
-          <h3 class="clean-advice-title">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#bc8cff" stroke-width="2">
-              <line x1="9" y1="18" x2="15" y2="18"></line>
-              <line x1="10" y1="22" x2="14" y2="22"></line>
-              <path
-                d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14">
-              </path>
-            </svg>
-            <span>AI 클린 코드 코칭 결과</span>
-          </h3>
-          <div id="clean-advice-body" class="clean-advice-content">
-            왼쪽에 코드를 작성하고 <strong>[클린 코드 분석 요청]</strong> 버튼을 누르면 추천 리팩토링 단계가 표시됩니다.
-          </div>
-        </div>
+        <span class="engine-tag" id="coach-engine-tag" title="지금은 규칙 기반으로 채점해요">규칙 기반 코치</span>
       </div>
+      <div class="games-subnav" id="coach-tabs">
+        <button class="game-subtab-btn active" type="button" data-ctab="plan">🧭 내 수준 & 학습법</button>
+        <button class="game-subtab-btn" type="button" data-ctab="speech">🎤 말로 설명하기</button>
+      </div>
+      <div id="coach-view"><div class="room-note">불러오는 중...</div></div>
     </section>
 
-    <!-- ========================================================
-         TAB 4: 미니게임 (Mini-Games Hub: RUR-PLE, Flow Tracer, Bug Hunter, Syntax Puzzle)
-         ======================================================== -->
-    <section class="tab-pane" id="pane-games" aria-labelledby="tab-nav-games">
-      <!-- 미니게임 아이템 가방 -->
-      <div class="game-item-bar" id="game-item-bar">
-        <span class="game-item-bar-title">🎒 내 미니게임 아이템</span>
-        <span class="game-item-chip" title="힌트권: 미션 힌트 1개 열기">💡 힌트권 <strong id="bag-hint">0</strong></span>
-        <span class="game-item-chip" title="버그 헌터에서 사용">⏱️ 시간 연장 <strong id="bag-time_plus">0</strong></span>
-        <span class="game-item-chip" title="런타임 트레이서에서 사용">✂️ 반반 <strong id="bag-fifty">0</strong></span>
-        <button class="btn btn-secondary game-item-booster" id="btn-use-booster" type="button" title="다음 미션 첫 클리어 보상 2배">🚀 부스터 켜기 (<span id="bag-booster">0</span>)</button>
-        <span class="booster-on" id="booster-active-tag" style="display:none;">🚀 부스터 ON · 다음 첫 클리어 보상 2배!</span>
-        <button class="btn-clear" id="btn-go-item-shop" type="button">아이템 사러 가기 ▶</button>
-      </div>
-
-      <div class="games-subnav" id="games-mode-nav">
-        <!-- Game 1: RUR-PLE Robot Explorer -->
-        <button class="game-subtab-btn active" id="btn-subgame-pybot" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="11" width="18" height="10" rx="2"></rect>
-            <circle cx="12" cy="5" r="2"></circle>
-            <path d="M12 7v4"></path>
-            <line x1="8" y1="16" x2="8" y2="16"></line>
-            <line x1="16" y1="16" x2="16" y2="16"></line>
-          </svg>
-          <span>1. 러플 씨봇 월드 (RUR-PLE)</span>
-        </button>
-
-        <!-- Game 2: C Flow & Memory Tracer -->
-        <button class="game-subtab-btn" id="btn-subgame-tracer" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"></polygon>
-          </svg>
-          <span>2. C 런타임 트레이서</span>
-        </button>
-
-        <!-- Game 3: Bug Hunter -->
-        <button class="game-subtab-btn" id="btn-subgame-bug" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="22" y1="12" x2="18" y2="12"></line>
-            <line x1="6" y1="12" x2="2" y2="12"></line>
-            <line x1="12" y1="6" x2="12" y2="2"></line>
-            <line x1="12" y1="22" x2="12" y2="18"></line>
-          </svg>
-          <span>3. 스피드 버그 헌터</span>
-        </button>
-
-        <!-- Game 4: Syntax Puzzle -->
-        <button class="game-subtab-btn" id="btn-subgame-puzzle" type="button">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path
-              d="M19.439 7.85c0-1.57-1.28-2.85-2.85-2.85h-1.59a3.5 3.5 0 0 0-7 0H6.41c-1.57 0-2.85 1.28-2.85 2.85v1.59a3.5 3.5 0 0 0 0 7v1.59c0 1.57 1.28 2.85 2.85 2.85h1.59a3.5 3.5 0 0 0 7 0h1.59c1.57 0 2.85-1.28 2.85-2.85v-1.59a3.5 3.5 0 0 0 0-7v-1.59z">
-            </path>
-          </svg>
-          <span>4. 신택스 블록 퍼즐</span>
-        </button>
-      </div>
-
-      <!-- ==============================================
-           GAME 1: RUR-PLE Style Robot Grid Explorer
-           ============================================== -->
-      <div class="game-area-box" id="game-view-pybot">
-        <!-- Stage selector pills -->
-        <div class="stage-nav-bar" id="pybot-stage-pills">
-          <!-- Populated in JS -->
-        </div>
-
-        <div class="pybot-layout">
-          <!-- Left: 2D Grid World Canvas / Board -->
-          <div class="pybot-grid-panel">
-            <div class="game-hud">
-              <div>
-                <span class="hud-stage-title" id="pybot-stage-title">스테이지 로딩 중...</span>
-                <div class="hud-stage-desc" id="pybot-stage-instruction">씨봇을 제어하여 목표를 달성하세요.</div>
-              </div>
-              <div class="pybot-live-stats" id="pybot-stats-bar">
-                <span class="stat-item" id="pybot-stat-pos">위치: (0, 0)</span>
-                <span class="stat-item" id="pybot-stat-dir">방향: 동쪽(E)</span>
-                <span class="stat-item stat-highlight" id="pybot-stat-beepers">보유 비퍼: 0</span>
-              </div>
-            </div>
-
-            <!-- The Grid World Board -->
-            <div class="grid-board-wrapper">
-              <div class="grid-board" id="pybot-grid-board">
-                <!-- Grid cells dynamically generated -->
-              </div>
-            </div>
-
-            <!-- Live Action Feedback / Log -->
-            <div class="pybot-feedback-box" id="pybot-feedback-box">
-              명령어를 작성한 뒤 <strong>[프로그램 실행]</strong> 또는 <strong>[한 스텝 실행]</strong>을 눌러보세요.
-            </div>
-          </div>
-
-          <!-- Right: 씨봇 Script Editor & Command Palette -->
-          <div class="pybot-editor-panel">
-            <div class="game-hint-row">
-              <button class="hint-req-btn" id="btn-pybot-hint-1" type="button">💡 1단계 힌트: 방향 잡기 (💡1)</button>
-              <button class="hint-req-btn" id="btn-pybot-hint-2" type="button">🧩 2단계 힌트: 구체적 순서 (💡1)</button>
-            </div>
-            <div class="game-hint-box" id="pybot-hint-box" style="display:none;"></div>
-            <div class="pybot-cmd-palette">
-              <div class="cmd-palette-title">사용 가능한 씨봇 명령어 (void 함수, for (int i = 0; i &lt; n; i++) { } 도 쓸 수 있어요):</div>
-              <div class="cmd-chips-row">
-                <button class="cmd-chip" type="button" data-cmd="move();">move();</button>
-                <button class="cmd-chip" type="button" data-cmd="turn_left();">turn_left();</button>
-                <button class="cmd-chip" type="button" data-cmd="pick_beeper();">pick_beeper();</button>
-                <button class="cmd-chip" type="button" data-cmd="put_beeper();">put_beeper();</button>
-              </div>
-            </div>
-
-            <div class="editor-container" style="height: 280px;">
-              <textarea class="code-textarea" id="pybot-code-input" spellcheck="false"
-                placeholder="// 씨봇 제어 코드를 작성하세요"></textarea>
-            </div>
-
-            <div class="pybot-action-controls">
-              <button class="btn btn-secondary" id="btn-pybot-reset" type="button">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"></path>
-                  <path d="M3 3v5h5"></path>
-                </svg>
-                <span>맵 초기화</span>
-              </button>
-              <button class="btn btn-secondary" id="btn-pybot-step" type="button">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                  <polygon points="5 4 15 12 5 20 5 4"></polygon>
-                  <line x1="19" y1="5" x2="19" y2="19"></line>
-                </svg>
-                <span>한 스텝 실행</span>
-              </button>
-              <button class="btn btn-run" id="btn-pybot-run" type="button">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                </svg>
-                <span>프로그램 전체 실행</span>
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ==============================================
-           GAME 2: C Runtime & Flow Tracer
-           ============================================== -->
-      <div class="game-area-box" id="game-view-tracer" style="display:none;">
-        <div class="stage-nav-bar" id="tracer-stage-pills">
-          <!-- Populated in JS -->
-        </div>
-
-        <div class="tracer-layout">
-          <!-- Left: Code & Question -->
-          <div class="card tracer-card">
-            <div class="game-hud">
-              <div>
-                <span class="hud-stage-title" id="ft-stage-title">런타임 트레이서 1</span>
-                <span class="concept-pill" id="ft-concept-badge">조건문 실행 흐름</span>
-              </div>
-            </div>
-
-            <div class="tracer-question-banner" id="ft-question-text">
-              코드가 실행될 때 프로그램의 동작을 예측해보세요.
-            </div>
-
-            <!-- Code Lines with Line Numbers -->
-            <div class="code-trace-viewer" id="ft-code-lines">
-              <!-- Code lines injected -->
-            </div>
-
-            <div class="game-hint-row">
-              <button class="hint-req-btn" id="btn-use-fifty" type="button">✂️ 반반 선택권 사용 (틀린 선택지 2개 지우기)</button>
-            </div>
-
-            <!-- 4 Options Cards -->
-            <div class="tracer-options-grid" id="ft-options-list">
-              <!-- Dynamically populated options -->
-            </div>
-
-            <!-- Interactive Explanation Box -->
-            <div class="tracer-explanation" id="ft-explanation-box" style="display:none;">
-              <div class="exp-title">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#7ee787" stroke-width="2">
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-                  <polyline points="22 4 12 14.01 9 11.01"></polyline>
-                </svg>
-                <span>C 프로그램 실행 원리 해설</span>
-              </div>
-              <div class="exp-body" id="ft-explanation-body"></div>
-            </div>
-
-            <!-- 직접 코딩 미션 (예측 문제를 푼 뒤 열림) -->
-            <div class="code-mission" id="ft-mission-box" style="display:none;"></div>
-            <div style="margin-top:1rem; text-align:right;">
-              <button class="btn btn-run" id="btn-next-ft-stage" type="button">다음 스테이지 ▶</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ==============================================
-           GAME 3: Bug Hunter (Modernized)
-           ============================================== -->
-      <div class="game-area-box" id="game-view-bug" style="display:none;">
-        <div class="stage-nav-bar" id="bh-stage-pills"></div>
-        <div class="bug-hunter-screen">
-          <div class="game-hud">
-            <div>
-              <span class="hud-stage-title" id="bh-stage-title">Stage 1: 세미콜론 실종 사건!</span>
-              <div class="hud-stage-desc">① 버그가 있는 줄을 빠르게 찾고 → ② 직접 코드를 고쳐서 실행하세요!</div>
-            </div>
-            <div class="time-bar-wrapper">
-              <div class="time-bar-fill" id="bh-timer-bar"></div>
-            </div>
-            <button class="hint-req-btn" id="btn-use-time-plus" type="button" title="시간 연장권 1장 사용">⏱️ +10초</button>
-            <div class="score-display" id="bh-score-display">점수: 0</div>
-          </div>
-
-          <div class="code-lines-interactive" id="bh-lines-container">
-            <!-- Dynamic code lines -->
-          </div>
-
-          <div id="bh-feedback-msg" class="game-feedback-banner">
-            준비가 되면 라인을 클릭하여 버그를 포획하세요!
-          </div>
-
-          <!-- 2단계: 직접 고치기 -->
-          <div class="code-mission" id="bh-mission-box" style="display:none;"></div>
-
-          <div style="text-align:right; margin-top:1rem;">
-            <button class="btn btn-run" id="btn-next-bh-stage" type="button">다음 스테이지 ▶</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- ==============================================
-           GAME 4: Syntax Puzzle (Modernized)
-           ============================================== -->
-      <div class="game-area-box" id="game-view-puzzle" style="display:none;">
-        <div class="stage-nav-bar" id="sp-stage-pills"></div>
-        <div style="display:flex; flex-direction:column; gap:1.2rem;">
-          <div class="game-hud">
-            <div>
-              <span class="hud-stage-title" id="sp-stage-title">퍼즐 1: 카운트다운 프로그램</span>
-              <div class="hud-stage-desc" id="sp-stage-instruction">코드 블록을 올바른 실행 순서로 정렬해보세요.</div>
-            </div>
-            <button class="btn btn-submit" id="btn-check-sp-puzzle" type="button">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor">
-                <polygon points="5 3 19 12 5 21 5 3"></polygon>
-              </svg>
-              <span>실행 및 순서 검증</span>
-            </button>
-          </div>
-
-          <div class="puzzle-list" id="sp-puzzle-items-list">
-            <!-- Draggable puzzle items -->
-          </div>
-
-          <div id="sp-feedback-msg" class="game-feedback-banner">
-            카드의 화살표를 눌러 올바른 순서로 맞추고 <strong>[실행 및 순서 검증]</strong>을 눌러보세요.
-          </div>
-
-          <!-- 2단계: 직접 타이핑해서 완성 -->
-          <div class="code-mission" id="sp-mission-box" style="display:none;"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- ========================================================
-         TAB 5: 마이 룸 (출석 · 퀘스트 · 아바타 · 텃밭 · 상점 · 리그)
-         ======================================================== -->
+    <!-- 마이 룸 (출석 · 퀘스트 · 아바타 · 상점 · 리그) -->
     <section class="tab-pane" id="pane-room" aria-labelledby="tab-nav-room">
       <div class="notes-header">
         <div>
           <h2 class="section-title">마이 룸</h2>
-          <p class="section-desc">출석·퀘스트·호칭으로 모은 코인으로 힌트권과 미니게임 아이템을 사고, 아바타를 꾸며보세요!</p>
+          <p class="section-desc">출석·퀘스트·호칭으로 모은 코인으로 힌트권과 학습 아이템을 사서 공부에 써보세요!</p>
         </div>
       </div>
 
       <div class="room-grid">
-        <!-- 왼쪽: 아바타 · 출석 · 퀘스트 · 배지 -->
+        <!-- 왼쪽: 프로필 · 출석 · 주간 리그 -->
         <div class="room-col">
-          <div class="card room-card">
+          <div class="card room-card room-profile">
             <div class="room-avatar-stage">
-              <div class="avatar avatar-xl" id="room-avatar-preview"></div>
+              <div class="avatar avatar-lg" id="room-avatar-preview"></div>
               <div class="room-avatar-meta">
                 <div class="room-nickname" id="room-nickname">-</div>
                 <div class="room-tier" id="room-tier">-</div>
-                <button class="btn btn-secondary" id="btn-room-edit-profile" type="button">프로필 편집</button>
+                <div class="room-profile-btns">
+                  <button class="btn btn-secondary" id="btn-room-edit-profile" type="button">프로필 편집</button>
+                  <button class="btn btn-secondary" id="btn-room-account" type="button">정보 변경</button>
+                </div>
               </div>
+            </div>
+            <!-- 내 기록 한눈에: 출석일 · 급수 · 코인 -->
+            <div class="room-stats" id="room-stats">
+              <div class="room-stat"><span>총 출석</span><strong id="room-stat-attend">0일</strong></div>
+              <div class="room-stat"><span>연속 출석</span><strong id="room-stat-streak">0일</strong></div>
+              <div class="room-stat"><span>급수</span><strong id="room-stat-grade">-</strong></div>
+              <div class="room-stat"><span>코인</span><strong id="room-stat-coins">🪙 0</strong></div>
+            </div>
+            <div class="room-buddy">
+              <div class="room-buddy-title">🐱 깡냥이 색</div>
+              <div class="buddy-picker" id="room-buddy-picker"></div>
             </div>
           </div>
 
           <div class="card room-card">
-            <div class="room-card-title">📅 출석 & 연속 학습</div>
+            <div class="room-card-title">📅 출석 & 연속 학습 <small class="text-dim">이번 주 (일 ~ 토)</small></div>
             <div class="streak-row">
               <div class="streak-big"><span id="room-streak">0</span>일 연속 🔥</div>
               <div class="streak-freeze" title="출석을 하루 놓쳐도 연속 기록을 지켜줘요">🧊 보호권 <span id="room-freezes">0</span>개</div>
             </div>
+            <div class="streak-restore" id="room-streak-restore" hidden>
+              <span id="room-streak-restore-msg">연속 출석이 끊겼어요.</span>
+              <button class="btn btn-run" id="btn-streak-restore" type="button">🔥 복구권으로 되살리기</button>
+            </div>
             <div class="week-dots" id="room-week-dots"></div>
-            <button class="btn btn-submit btn-modal-full" id="btn-room-attend" type="button">오늘 출석체크 (+25 EXP, 🪙20, 💡1)</button>
-            <p class="room-note">출석하면 매일 힌트권 1장! 7일 연속 출석할 때마다 랜덤 꾸미기 아이템도 받아요.</p>
+            <button class="btn btn-submit btn-modal-full" id="btn-room-attend" type="button">📚 하루 3제 풀고 출석하기</button>
+            <p class="room-note">출석은 <strong>학습을 해야</strong> 인정돼요. 퀴즈 · 코드 문제 · 단어 외우기 · 하루 3제 중 하나만 해도 자동으로 출석! (+25 EXP, 🪙20, 💡힌트권 1 · 7일 연속마다 힌트권 3장 더)</p>
+          </div>
+
+          <div class="card room-card">
+            <div class="room-card-title">🏆 주간 리그 <small class="text-dim">이번 주 월요일부터 모은 EXP</small></div>
+            <div class="league-list" id="room-league-list"></div>
+          </div>
+        </div>
+
+        <!-- 오른쪽: 학습 아이템 상점 · 오늘의 퀘스트 -->
+        <div class="room-col">
+          <div class="card room-card" id="room-item-shop">
+            <div class="room-card-title">🎒 아이템 상점 <small class="text-dim">힌트권과 학습 찬스 아이템</small></div>
+            <div class="shop-grid item-shop-grid" id="room-item-grid"></div>
           </div>
 
           <div class="card room-card">
@@ -870,36 +521,13 @@
             <div class="quest-list" id="room-quest-list"></div>
             <button class="btn btn-run btn-modal-full" id="btn-claim-chest" type="button" disabled>🎁 보상 상자 열기</button>
           </div>
-
-          <div class="card room-card">
-            <div class="room-card-title">🏅 호칭 <small class="text-dim" id="room-badge-count"></small></div>
-            <p class="room-note room-note-top">호칭을 얻을 때마다 🪙30 + 💡힌트권 1장! 얻은 호칭은 눌러서 닉네임 옆에 달 수 있어요.</p>
-            <div class="badge-grid" id="room-badge-grid"></div>
-          </div>
         </div>
 
-        <!-- 오른쪽: 미니게임 아이템 상점 · 옷장 · 리그 -->
-        <div class="room-col">
-          <div class="card room-card" id="room-item-shop">
-            <div class="room-card-title">🎮 아이템 상점 <small class="text-dim">힌트권과 미니게임 찬스 아이템</small></div>
-            <div class="shop-grid item-shop-grid" id="room-item-grid"></div>
-          </div>
-
-          <div class="card room-card">
-            <div class="room-card-title">👕 옷장 & 꾸미기 상점</div>
-            <div class="shop-tabs" id="room-shop-tabs">
-              <button class="stage-pill-btn active" data-cat="hat" type="button">모자</button>
-              <button class="stage-pill-btn" data-cat="glasses" type="button">안경</button>
-              <button class="stage-pill-btn" data-cat="pet" type="button">펫</button>
-              <button class="stage-pill-btn" data-cat="background" type="button">배경</button>
-            </div>
-            <div class="shop-grid" id="room-shop-grid"></div>
-          </div>
-
-          <div class="card room-card">
-            <div class="room-card-title">🏆 주간 리그 <small class="text-dim">이번 주 월요일부터 모은 EXP</small></div>
-            <div class="league-list" id="room-league-list"></div>
-          </div>
+        <!-- 호칭: 화면 아래에 가로 한 줄로 (좌우로 넘겨 보기) -->
+        <div class="card room-card room-badges">
+          <div class="room-card-title">🏅 호칭 <small class="text-dim" id="room-badge-count"></small>
+            <small class="text-dim room-badges-help">얻을 때마다 🪙30 + 💡1 · 눌러서 닉네임 옆에 달기 · 옆으로 넘겨 보기 ▶</small></div>
+          <div class="badge-grid badge-row" id="room-badge-grid"></div>
         </div>
       </div>
     </section>
@@ -911,48 +539,28 @@
     <button class="xp-start" id="xp-start-btn" type="button" title="오늘의 학습 열기"><svg data-px="bot" width="20" height="20" aria-hidden="true"></svg>시작</button>
     <div class="xp-tasks" id="xp-task-list" aria-label="열린 창"></div>
     <div class="xp-tray" id="xp-tray">
+      <button class="xp-tray-btn" id="btn-ui-mode" type="button" aria-pressed="false" aria-label="앱 모드(탭)와 창 모드 바꾸기" title="지금: 창 모드 · 눌러서 앱 모드(탭)로">▣</button>
+      <button class="xp-tray-btn" id="btn-reset-icons" type="button" title="아이콘 · 오답 메모지 · 깡쌤을 원래 자리로" aria-label="아이콘, 오답 메모지, 깡쌤을 원래 자리로">⊞</button>
       <button class="xp-tray-btn" id="btn-toggle-tips" type="button" aria-pressed="true" title="마우스 훈수 말풍선 켜기/끄기">💬</button>
-      <div class="editor-theme-toggle compact" role="group" aria-label="코드 화면 색상">
-        <button type="button" data-editor-mode="light" aria-pressed="true" title="코드 화면 밝게">☀</button>
-        <button type="button" data-editor-mode="dark" aria-pressed="false" title="코드 화면 어둡게">☾</button>
+      <div class="editor-theme-toggle compact" role="group" aria-label="화면 테마">
+        <button type="button" data-site-mode="day" aria-pressed="true" title="낮 테마 (일반 모드)">☀</button>
+        <button type="button" data-site-mode="night" aria-pressed="false" title="밤 테마 (다크 모드)">☾</button>
       </div>
       <span class="xp-clock" id="xp-clock">--:--</span>
     </div>
   </footer>
 
-  <!-- Modal for Celebrations / Level Up -->
+  <!-- Modal for Celebrations -->
   <div class="modal-overlay" id="celebrate-modal">
     <div class="modal-content">
       <div class="modal-icon-badge" id="modal-icon-container">
         <svg data-px="star" width="48" height="48"></svg>
       </div>
       <h2 class="modal-title" id="modal-title">축하합니다!</h2>
-      <div class="modal-desc" id="modal-desc">정답을 맞혀 25 EXP를 획득했습니다.</div>
-
-      <!-- Auto Advance Countdown Box -->
-      <div class="auto-advance-box" id="modal-auto-advance-box">
-        <div class="auto-advance-header">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.5">
-            <polyline points="13 17 18 12 13 7"></polyline>
-            <polyline points="6 17 11 12 6 7"></polyline>
-          </svg>
-          <span id="auto-advance-timer-text"><strong>2.5초</strong> 후 다음 단계로 자동 이동합니다...</span>
-        </div>
-        <div class="auto-advance-bar-track">
-          <div class="auto-advance-bar-fill" id="modal-auto-advance-bar"></div>
-        </div>
-      </div>
-
-      <!-- Modal Action Buttons -->
+      <div class="modal-desc" id="modal-desc"></div>
+      <div class="auto-advance-box" id="modal-auto-advance-box" style="display:none;"></div>
       <div class="modal-action-row">
-        <button class="btn btn-secondary btn-modal-stay" id="btn-modal-stay" type="button">현재 코드 머무르기</button>
-        <button class="btn btn-submit btn-modal-next" id="btn-modal-next-stage" type="button">
-          <span>다음 단계로 바로 이동</span>
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-            <polyline points="9 18 15 12 9 6"></polyline>
-          </svg>
-        </button>
-        <button class="btn btn-submit btn-modal-full" id="btn-modal-close" style="display:none;">계속 학습하기</button>
+        <button class="btn btn-submit btn-modal-full" id="btn-modal-close">확인</button>
       </div>
     </div>
   </div>
@@ -967,7 +575,7 @@
           </div>
           <div>
             <h2 class="daily-modal-title">오늘의 학습 & 진행도 리포트</h2>
-            <div class="daily-modal-sub" id="daily-modal-date-text">2026년 10월 29일 목요일</div>
+            <div class="daily-modal-sub" id="daily-modal-date-text"></div>
           </div>
         </div>
         <button class="btn-close-modal" id="btn-close-daily-x" type="button" aria-label="닫기">✕</button>
@@ -977,7 +585,7 @@
       <div class="daily-welcome-banner">
         <div class="daily-welcome-msg">
           <span class="daily-greeting">반가워요, <strong id="daily-user-name">코딩탐험가</strong>님!</span>
-          <p>오늘도 C언어 정복을 향해 한 걸음 더 나아갈 준비가 되셨나요?</p>
+          <p>각 잡지 않아도 괜찮아요. 오늘도 하루 3제로 가볍게 한 걸음!</p>
         </div>
         <div class="daily-streak-pill" id="daily-streak-pill">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="#f59e0b">
@@ -992,13 +600,13 @@
         <div class="daily-stat-card">
           <div class="daily-stat-label">현재 티어 & 레벨</div>
           <div class="daily-stat-val" id="daily-tier-val">새싹 탐험가 (Lv.1)</div>
-          <div class="daily-stat-sub" id="daily-exp-val">EXP: 25 / 100</div>
+          <div class="daily-stat-sub" id="daily-exp-val">EXP: 0 / 100</div>
         </div>
         <div class="daily-stat-card">
-          <div class="daily-stat-label">문법 코스 진도율</div>
-          <div class="daily-stat-val" id="daily-progress-val">1 / 16 완료 (6.2%)</div>
+          <div class="daily-stat-label">학습 진도 (과제·설계·단어)</div>
+          <div class="daily-stat-val" id="daily-progress-val">-</div>
           <div class="daily-progress-bar-track">
-            <div class="daily-progress-bar-fill" id="daily-progress-bar-fill" style="width: 6.25%;"></div>
+            <div class="daily-progress-bar-fill" id="daily-progress-bar-fill" style="width: 0%;"></div>
           </div>
         </div>
         <div class="daily-stat-card">
@@ -1024,32 +632,30 @@
         </div>
 
         <div class="recommend-cards-container">
-          <!-- Recommended Problem Card -->
           <div class="recommend-card primary-rec">
             <div class="rec-card-top">
-              <span class="rec-badge" id="daily-rec-badge">추천 1순위 문법</span>
-              <span class="rec-exp" id="daily-rec-exp">+20 EXP</span>
+              <span class="rec-badge" id="daily-rec-badge">출근길 루틴</span>
+              <span class="rec-exp" id="daily-rec-exp">+30 EXP</span>
             </div>
-            <h4 class="rec-title" id="daily-rec-prob-title">Hello, C! 출력하기</h4>
-            <p class="rec-desc" id="daily-rec-prob-desc">화면에 문장을 띄우는 printf() 함수의 기본 원리를 체득해 보세요.</p>
+            <h4 class="rec-title" id="daily-rec-prob-title">하루 3제</h4>
+            <p class="rec-desc" id="daily-rec-prob-desc">단어 1 · 알고리즘/자료구조 1 · 설계 1. 5분이면 끝나요.</p>
             <button class="btn btn-submit btn-rec-start" id="btn-start-daily-rec" type="button">
-              <span>추천 문제 바로 풀기</span>
+              <span id="btn-start-daily-rec-label">하루 3제 바로 풀기</span>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <polyline points="9 18 15 12 9 6"></polyline>
               </svg>
             </button>
           </div>
 
-          <!-- Recommended Warmup Card -->
           <div class="recommend-card secondary-rec" id="daily-secondary-rec-card">
             <div class="rec-card-top">
-              <span class="rec-badge purple">두뇌 워밍업</span>
-              <span class="rec-exp">체험형 미니게임</span>
+              <span class="rec-badge purple">Top-down 학습</span>
+              <span class="rec-exp">프로젝트 완성 +50 EXP</span>
             </div>
-            <h4 class="rec-title">러플(RUR-PLE) 씨봇 탐험</h4>
-            <p class="rec-desc">2D 격자 맵에서 로봇을 명령어로 제어하며 제어 흐름과 알고리즘을 감각적으로 익혀보세요.</p>
+            <h4 class="rec-title" id="daily-rec2-title">가상 프로젝트 만들기</h4>
+            <p class="rec-desc" id="daily-rec2-desc">완성된 프로그램의 큰 그림부터 보고, 필요한 개념을 거꾸로 채워가요.</p>
             <button class="btn btn-secondary btn-rec-sub" id="btn-start-daily-game" type="button">
-              <span>미니게임 플레이</span>
+              <span>프로젝트 열기</span>
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
                 <polyline points="9 18 15 12 9 6"></polyline>
               </svg>
@@ -1059,11 +665,7 @@
       </div>
 
       <!-- Modal Footer -->
-      <div class="daily-modal-footer">
-        <label class="daily-dont-show-toggle" for="cb-dont-show-today">
-          <input type="checkbox" id="cb-dont-show-today" checked>
-          <span>오늘 하루 동안 다시 열지 않기</span>
-        </label>
+      <div class="daily-modal-footer daily-modal-footer-end">
         <button class="btn btn-submit" id="btn-close-daily-dashboard" type="button">
           <span>학습 시작하기 🚀</span>
         </button>
@@ -1073,6 +675,9 @@
 
   <script src="js/xp-ui.js"></script>
   <script src="js/app.js"></script>
+  <script src="js/learn.js"></script>
+  <script src="js/coach.js"></script>
+  <script src="js/mentor.js"></script>
 </body>
 
 </html>

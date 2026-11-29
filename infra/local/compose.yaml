@@ -1,0 +1,51 @@
+name: codekkang
+
+services:
+  db:
+    image: mariadb:11.4
+    command: ["--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-codekkang}
+      MARIADB_USER: ${DB_USER:-codekkang_app}
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD in .env}
+      MARIADB_ROOT_HOST: localhost
+    volumes:
+      - db-data:/var/lib/mysql
+      - ../../backend/migrations/001_schema_migrations.sql:/docker-entrypoint-initdb.d/001_schema_migrations.sql:ro
+      - ../../backend/migrations/002_app_permissions.sh:/docker-entrypoint-initdb.d/002_app_permissions.sh:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 3s
+      start_period: 15s
+      retries: 12
+
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/local/Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: ${DB_NAME:-codekkang}
+      DB_USER: ${DB_USER:-codekkang_app}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=2).close()
+      interval: 5s
+      timeout: 3s
+      start_period: 10s
+      retries: 6
+
+volumes:
+  db-data:

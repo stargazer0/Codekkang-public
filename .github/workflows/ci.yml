@@ -11,7 +11,7 @@ permissions:
 jobs:
   backend:
     name: Backend tests and OpenAPI contract
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04 # setup-python publishes a Python 3.9.21 build for this runner.
     steps:
       - uses: actions/checkout@v7
         with:

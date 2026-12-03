@@ -20,7 +20,8 @@ def main() -> int:
         print("OpenAPI contract is up to date.")
     else:
         contract.parent.mkdir(parents=True, exist_ok=True)
-        contract.write_text(rendered, encoding="utf-8", newline="\n")
+        with contract.open("w", encoding="utf-8", newline="\n") as output:
+            output.write(rendered)
         print("Wrote contracts/openapi.json.")
     return 0
 

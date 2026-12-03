@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Union
 
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, JSONResponse
@@ -44,7 +44,7 @@ async def health() -> HealthStatus:
     response_model=ReadyStatus,
     responses={503: {"model": UnavailableStatus, "description": "Database unavailable"}},
 )
-def ready() -> ReadyStatus | JSONResponse:
+def ready() -> Union[ReadyStatus, JSONResponse]:
     if database_is_ready():
         return ReadyStatus(status="ok", database="ok")
 

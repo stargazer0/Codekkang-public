@@ -18,7 +18,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
-          python-version: '3.12'
+          python-version-file: '.python-version'
           cache: pip
           cache-dependency-path: backend/requirements*.txt
       - name: Install dependencies
@@ -26,7 +26,10 @@ jobs:
       - name: Run tests
         run: python -m pytest -q
       - name: Check generated OpenAPI contract
-        run: python -m backend.export_openapi --check
+        run: |
+          git ls-files --error-unmatch -- contracts/openapi.json
+          python -m backend.export_openapi
+          git diff --exit-code -- contracts/openapi.json
 
   compose:
     name: Local Compose smoke test
@@ -45,6 +48,7 @@ jobs:
         run: docker compose up --build --wait --wait-timeout 120
       - name: Check the web and API
         run: |
+          test "$(docker compose exec -T web python --version)" = "Python $(cat .python-version)"
           curl --fail --silent --show-error http://127.0.0.1:8000/ -o /dev/null
           curl --fail --silent --show-error http://127.0.0.1:8000/static/css/theme-xp.css -o /dev/null
           curl --fail --silent --show-error http://127.0.0.1:8000/api/health \

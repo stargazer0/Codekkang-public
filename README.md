@@ -13,15 +13,17 @@
 
 ## 웹·API만 실행
 
-저장소 루트에서 Python 3.12 이상과 가상 환경을 사용합니다. 팀의 CI 기준은 Python 3.12입니다.
+로컬 개발, Docker, CI에서 Python **3.9.21**을 사용합니다. 고정 버전은 `.python-version`에 기록되어 있습니다. `uv`가 설치되어 있다면 저장소 루트에서 다음 명령으로 가상 환경을 만듭니다.
 
 ```powershell
-python -m venv .venv
+uv python install 3.9.21
+uv venv --python 3.9.21 --seed
+.\.venv\Scripts\python.exe --version
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements-dev.txt
 .\.venv\Scripts\python.exe -m uvicorn backend.app.main:app --reload
 ```
 
-macOS·Linux에서는 `.\.venv\Scripts\python.exe` 대신 `./.venv/bin/python`을 사용합니다.
+macOS·Linux에서는 `.\.venv\Scripts\python.exe` 대신 `./.venv/bin/python`을 사용합니다. Python 3.9.21이 이미 설치되어 있다면 해당 인터프리터로 `python -m venv .venv`를 실행해도 됩니다.
 
 - [홈](http://127.0.0.1:8000/)에서 웹 셸을 엽니다.
 - [API 상태](http://127.0.0.1:8000/api/health)는 웹·API 프로세스 응답을 확인합니다.

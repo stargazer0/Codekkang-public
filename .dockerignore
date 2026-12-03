@@ -1,0 +1,16 @@
+**
+!backend/
+!backend/requirements.txt
+!backend/app/
+!backend/app/**
+!frontend/
+!frontend/**
+!infra/
+!infra/local/
+!infra/local/Dockerfile
+
+**/.env
+**/.env.*
+**/__pycache__/
+**/*.py[cod]
+**/node_modules/

@@ -15,6 +15,10 @@ IDENTIFIER = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*")
 class Catalog:
     form: dict
     projects: list[dict]
+    concepts: list[dict]
+    # (project slug, project version, step ID, quiz ID, principal concept ID).
+    mappings: list[tuple[str, int, str, str, str]]
+    candidates: list[tuple[str, str, int]]
 
 
 def canonical(document):
@@ -116,7 +120,11 @@ def _project(doc, where):
     _items(doc["steps"], f"{where}.steps")
     for index, step in enumerate(doc["steps"]):
         path = f"{where}.steps[{index}]"
-        _keys(step, "id title code concept hint quiz", path)
+        fields = "id title code concept hint quiz"
+        has_concept = isinstance(step, dict) and "conceptId" in step
+        _keys(step, fields + " conceptId" if has_concept else fields, path)
+        if has_concept:
+            _id(step["conceptId"], f"{path}.conceptId")
         _id(step["id"], f"{path}.id")
         _text(step["title"], f"{path}.title", 255)
         for field in ("code", "concept", "hint"):
@@ -153,7 +161,7 @@ def _form(doc, where):
         _id(band["projectSlug"], f"{path}.projectSlug")
         _number(band["projectVersion"], 1, MAX_VERSION, f"{path}.projectVersion")
     refs = [(band["projectSlug"], band["projectVersion"]) for band in bands]
-    _unique(refs, f"{where} project references")
+    _unique([slug for slug, version in refs], f"{where} placement project slugs")
     return set(refs)
 
 
@@ -169,31 +177,174 @@ def _document_path(root, relative):
     return path
 
 
+def _reference(value, where):
+    _id(value["projectSlug"], f"{where}.projectSlug")
+    _number(value["projectVersion"], 1, MAX_VERSION, f"{where}.projectVersion")
+    return value["projectSlug"], value["projectVersion"]
+
+
+def _concept_registry(path):
+    registry = _read(path)
+    _keys(registry, "concepts legacyMappings", str(path))
+    if not isinstance(registry["concepts"], list) or not registry["concepts"]:
+        raise ValueError("concepts must be a nonempty list.")
+    for entry in registry["concepts"]:
+        _keys(entry, "id title description", "concept")
+        _id(entry["id"], "concept.id")
+        _text(entry["title"], "concept.title", 255)
+        _text(entry["description"], "concept.description")
+    ids = [entry["id"] for entry in registry["concepts"]]
+    _unique(ids, "Concept IDs")
+    if not isinstance(registry["legacyMappings"], list):
+        raise ValueError("legacyMappings must be a list of historical project mappings.")
+    archived = {}
+    for project in registry["legacyMappings"]:
+        _keys(project, "projectSlug projectVersion steps", "legacyMappings entry")
+        ref = _reference(project, "legacyMappings entry")
+        if ref in archived:
+            raise ValueError(f"Duplicate legacy project mapping: {ref}")
+        _items(project["steps"], f"{ref} legacy steps")
+        entries = {}
+        for step in project["steps"]:
+            _keys(step, "stepId questionId conceptId", "legacy step")
+            for key in step:
+                _id(step[key], f"legacy step.{key}")
+            if step["conceptId"] not in ids:
+                raise ValueError(f"Unknown legacy concept: {step['conceptId']}")
+            if step["stepId"] in entries:
+                raise ValueError(f"Duplicate legacy step: {step['stepId']}")
+            entries[step["stepId"]] = step["questionId"], step["conceptId"]
+        _unique([item[0] for item in entries.values()], f"{ref} legacy quiz IDs")
+        archived[ref] = entries
+    return registry["concepts"], archived
+
+
 def load_catalog(manifest_path):
     manifest_path = Path(manifest_path).resolve()
     manifest = _read(manifest_path)
-    _keys(manifest, "placementForm projects", str(manifest_path))
+    _keys(manifest, "placementForm projects practiceProjects concepts candidates", str(manifest_path))
     _items(manifest["projects"], f"{manifest_path}.projects")
+    _items(manifest["practiceProjects"], f"{manifest_path}.practiceProjects", 0)
     root = manifest_path.parent
     form_path = _document_path(root, manifest["placementForm"])
     form = _read(form_path)
     references = _form(form, str(form_path))
+    concepts, mappings = _concept_registry(_document_path(root, manifest["concepts"]))
+    concept_ids = {entry["id"] for entry in concepts}
     projects = []
-    for relative in manifest["projects"]:
+    for relative in manifest["projects"] + manifest["practiceProjects"]:
         path = _document_path(root, relative)
         project = _read(path)
         _project(project, str(path))
+        ref = project["slug"], project["version"]
+        legacy = mappings.get(ref, {})
+        steps = {}
+        for step in project["steps"]:
+            step_id, quiz_id = step["id"], step["quiz"]["id"]
+            concept_id = step.get("conceptId")
+            if concept_id is None and step_id in legacy:
+                concept_id = legacy[step_id][1]
+            if concept_id not in concept_ids:
+                raise ValueError(f"{path}: missing or unknown concept for {step_id}.")
+            steps[step_id] = quiz_id, concept_id
+        if legacy and legacy != steps:
+            raise ValueError(f"{path}: step/quiz IDs or concepts disagree with legacyMappings.")
+        mappings[ref] = steps
         projects.append(project)
     supplied = [(project["slug"], project["version"]) for project in projects]
     _unique(supplied, "Manifest project versions")
-    if set(supplied) != references:
-        raise ValueError(f"Manifest projects and form references must match: {set(supplied) ^ references}")
-    return Catalog(form=form, projects=projects)
+    boundary = len(manifest["projects"])
+    if set(supplied[:boundary]) != references:
+        raise ValueError("Manifest projects and form references must match.")
+    _keys(manifest["candidates"], " ".join(LEVELS), "candidates")
+    levels_by_slug = {b["projectSlug"]: b["level"] for b in form["bands"]}
+    candidates = []
+    for level, group in manifest["candidates"].items():
+        _items(group, f"candidates.{level}", 0)
+        refs = []
+        for candidate in group:
+            _keys(candidate, "projectSlug projectVersion", "candidate")
+            refs.append(_reference(candidate, "candidate"))
+        _unique([slug for slug, version in refs], f"{level} candidate slugs")
+        if not set(refs).issubset(supplied):
+            raise ValueError(f"{level} candidates refer to unpublished projects.")
+        for slug, version in refs:
+            if levels_by_slug.setdefault(slug, level) != level:
+                raise ValueError(f"Project {slug} is assigned to conflicting levels in this release.")
+        candidates.extend((level, *ref) for ref in refs)
+    candidate_refs = {(slug, version) for level, slug, version in candidates}
+    if not set(supplied[boundary:]).issubset(candidate_refs):
+        raise ValueError("Each practice project must be reachable from the active candidates.")
+    rows = [(*ref, step_id, *item) for ref, steps in mappings.items() for step_id, item in steps.items()]
+    return Catalog(form, projects, concepts, rows, candidates)
 
 
 def sql_text(text):
     # No content characters reach the client's SQL tokenizer, even in code snippets.
     return f"CONVERT(UNHEX('{text.encode('utf-8').hex()}') USING utf8mb4)"
+
+
+def _publish_personalization(release):
+    concept_rows = ",\n".join(
+        "(" + ", ".join(sql_text(entry[key]) for key in ("id", "title", "description")) + ")"
+        for entry in release.concepts
+    )
+    mapping_rows = ",\n".join(
+        f"({sql_text(slug)}, {version}, {sql_text(step)}, {sql_text(quiz)}, {sql_text(concept)})"
+        for slug, version, step, quiz, concept in release.mappings
+    )
+    candidate_rows = ",\n".join(
+        f"({sql_text(level)}, {sql_text(slug)}, {version})" for level, slug, version in release.candidates
+    )
+    insert_candidates = (
+        f"INSERT INTO recommendation_candidates (level, project_slug, version) VALUES {candidate_rows};"
+        if candidate_rows else ""
+    )
+    return f"""
+INSERT INTO concepts (concept_id, title, description) VALUES {concept_rows}
+ON DUPLICATE KEY UPDATE title = VALUES(title), description = VALUES(description);
+
+-- Temporary-table DDL leaves the publication transaction open.
+CREATE TEMPORARY TABLE incoming_step_concepts LIKE step_concepts;
+INSERT INTO incoming_step_concepts (project_slug, version, step_id, question_id, concept_id)
+VALUES {mapping_rows};
+
+DELIMITER |
+IF EXISTS (
+    SELECT 1 FROM incoming_step_concepts m
+    JOIN project_versions p ON p.slug=m.project_slug AND p.version=m.version
+    LEFT JOIN questions q ON q.project_slug=m.project_slug AND q.version=m.version
+        AND q.step_id=m.step_id AND q.question_id=m.question_id
+    LEFT JOIN course_projects c ON c.slug=m.project_slug AND c.version=m.version
+    WHERE q.question_id IS NULL AND (c.slug IS NULL OR
+        JSON_CONTAINS(c.document, JSON_OBJECT('id', m.step_id, 'quiz', JSON_OBJECT('id', m.question_id)), '$.steps') = 0)
+) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Concept mapping does not match the stored step and quiz';
+END IF|
+IF EXISTS (
+    SELECT 1 FROM incoming_step_concepts m JOIN step_concepts old
+        USING (project_slug, version, step_id)
+    WHERE old.question_id <> m.question_id OR old.concept_id <> m.concept_id
+) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Published step concept changed; publish a new project version';
+END IF|
+DELIMITER ;
+INSERT INTO step_concepts (project_slug, version, step_id, question_id, concept_id)
+SELECT m.project_slug, m.version, m.step_id, m.question_id, m.concept_id
+FROM incoming_step_concepts m JOIN steps s USING (project_slug, version, step_id)
+LEFT JOIN step_concepts old USING (project_slug, version, step_id)
+WHERE old.step_id IS NULL;
+DELIMITER |
+IF EXISTS (
+    SELECT 1 FROM steps s LEFT JOIN step_concepts m USING (project_slug, version, step_id)
+    WHERE m.step_id IS NULL
+) THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Unmapped published steps; add their legacyMappings to the concept registry';
+END IF|
+DELIMITER ;
+DELETE FROM recommendation_candidates;
+{insert_candidates}
+"""
 
 
 def publication_sql(release):
@@ -240,4 +391,5 @@ DELIMITER ;
 INSERT INTO active_placement (singleton, version) VALUES (1, {version})
 ON DUPLICATE KEY UPDATE version = VALUES(version);
 """)
+    chunks.append(_publish_personalization(release))
     return "\n".join(chunks)

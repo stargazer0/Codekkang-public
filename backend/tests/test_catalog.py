@@ -15,12 +15,16 @@ MANIFEST = Path(__file__).resolve().parents[2] / "content" / "manifest.json"
 def sample(tmp_path):
     form = "placement/sample-v1.json"
     projects = [f"projects/sample-{name}-v1.json" for name in ("pocket-money", "market-list", "scoreboard")]
-    for relative in [form, *projects]:
+    for relative in [form, *projects, "concepts.json"]:
         destination = tmp_path / relative
         destination.parent.mkdir(exist_ok=True)
         shutil.copyfile(MANIFEST.parent / relative, destination)
     manifest = tmp_path / "manifest.json"
-    save(manifest, {"placementForm": form, "projects": projects})
+    bands = read(tmp_path / form)["bands"]
+    candidates = {b["level"]: [{"projectSlug": b["projectSlug"], "projectVersion": b["projectVersion"]}]
+                  for b in bands}
+    save(manifest, {"placementForm": form, "projects": projects, "practiceProjects": [],
+                    "concepts": "concepts.json", "candidates": candidates})
     return manifest
 
 
@@ -35,6 +39,139 @@ def save(path, document):
 def test_active_manifest_is_publishable():
     release = catalog.load_catalog(MANIFEST)
     assert release.form and release.projects
+
+
+@pytest.mark.parametrize("levels", [("basic",), catalog.LEVELS])
+def test_candidate_pools_may_be_empty(sample, levels):
+    manifest = read(sample)
+    for level in levels:
+        manifest["candidates"][level] = []
+    save(sample, manifest)
+    release = catalog.load_catalog(sample)
+    assert {level for level, slug, version in release.candidates} == set(catalog.LEVELS) - set(levels)
+    sql = catalog.publication_sql(release)
+    assert "DELETE FROM recommendation_candidates;" in sql
+    assert ("INSERT INTO recommendation_candidates" in sql) == bool(release.candidates)
+
+
+def test_distinct_versions_of_one_slug_cannot_start_two_levels(sample):
+    manifest = read(sample)
+    form_path = sample.parent / manifest["placementForm"]
+    form = read(form_path)
+    form["bands"][1]["projectSlug"] = form["bands"][0]["projectSlug"]
+    form["bands"][1]["projectVersion"] = 2
+    save(form_path, form)
+    with pytest.raises(ValueError, match="placement project slugs"):
+        catalog.load_catalog(sample)
+
+
+def test_candidate_and_placement_level_must_agree(sample):
+    manifest = read(sample)
+    manifest["candidates"]["intermediate"] = manifest["candidates"]["basic"]
+    manifest["candidates"]["basic"] = []
+    save(sample, manifest)
+    with pytest.raises(ValueError, match="conflicting levels"):
+        catalog.load_catalog(sample)
+
+
+def test_practice_candidate_cannot_appear_at_two_levels(sample):
+    manifest = read(sample)
+    project = read(sample.parent / manifest["projects"][0])
+    project["slug"] = "my-practice"
+    project["steps"][0]["conceptId"] = "arithmetic"
+    save(sample.parent / "practice.json", project)
+    manifest["practiceProjects"] = ["practice.json"]
+    for level in ("beginner", "basic"):
+        manifest["candidates"][level].append({"projectSlug": "my-practice", "projectVersion": 1})
+    save(sample, manifest)
+    with pytest.raises(ValueError, match="conflicting levels"):
+        catalog.load_catalog(sample)
+
+
+def test_reachable_sample_practice_and_pinned_historical_mappings(tmp_path):
+    # Keep this sample-specific acceptance scenario usable after the active
+    # manifest begins serving authored lessons with different IDs and levels.
+    root = tmp_path / "content"
+    shutil.copytree(MANIFEST.parent, root)
+    form_path = "placement/sample-v3.json"
+    form = read(root / form_path)
+    practice_names = {"beginner": ("snack-change", "name-tag"), "basic": ("playlist-add", "team-count"),
+                      "intermediate": ("walk-total", "ticket-rule")}
+    primary = []
+    practice = []
+    candidates = {}
+    for band in form["bands"]:
+        level, slug, version = band["level"], band["projectSlug"], band["projectVersion"]
+        primary.append(f"projects/{slug}-v{version}.json")
+        candidates[level] = [{"projectSlug": slug, "projectVersion": version}]
+        for name in practice_names[level]:
+            practice.append(f"projects/sample-{name}-v1.json")
+            candidates[level].append({"projectSlug": f"sample-{name}", "projectVersion": 1})
+    save(root / "sample-release.json", {"placementForm": form_path, "projects": primary,
+         "practiceProjects": practice, "concepts": "concepts.json", "candidates": candidates})
+    release = catalog.load_catalog(root / "sample-release.json")
+    projects = {(p["slug"], p["version"]): p for p in release.projects}
+    mappings = {(slug, version, quiz): concept for slug, version, step, quiz, concept in release.mappings}
+    assert mappings["lunch-total", 1, "total"] == "arithmetic"
+    for version in (1, 2):
+        assert mappings["sample-market-list", version, "append-item"] == "list-update"
+        assert mappings["sample-market-list", version, "count-in-order"] == "list-length"
+    for band in release.form["bands"]:
+        level = band["level"]
+        choices = {(slug, v) for rank, slug, v in release.candidates if rank == level}
+        start = band["projectSlug"], band["projectVersion"]
+        assert start in choices and len(choices - {start}) >= 2
+        assert sum(len(projects[ref]["steps"]) for ref in choices) >= 4
+    basic_ref = next((b["projectSlug"], b["projectVersion"]) for b in release.form["bands"] if b["level"] == "basic")
+    basic = [mappings[basic_ref + (s["quiz"]["id"],)] for s in projects[basic_ref]["steps"]]
+    assert basic.count("list-update") == basic.count("list-length") == 2
+    other_targets = [
+        {mappings[slug, version, s["quiz"]["id"]] for s in projects[slug, version]["steps"]}
+        for rank, slug, version in release.candidates if rank == "basic" and (slug, version) != basic_ref
+    ]
+    assert {"list-update"} in other_targets and {"list-length"} in other_targets
+
+
+@pytest.mark.parametrize("defect", [
+    "unknown candidate", "duplicate candidate", "unreachable practice", "missing level", "unknown concept",
+    "duplicate concept", "missing legacy mapping", "legacy quiz mismatch", "duplicate legacy mapping",
+    "conflicting inline concept",
+])
+def test_invalid_personalization_assets_fail_before_publication(sample, defect):
+    manifest = read(sample)
+    registry_path = sample.parent / manifest["concepts"]
+    registry = read(registry_path)
+    path = sample.parent / manifest["projects"][0]
+    project = read(path)
+    legacy = next(e for e in registry["legacyMappings"] if e["projectSlug"] == project["slug"])
+    if defect == "unknown candidate":
+        manifest["candidates"]["basic"][0]["projectVersion"] = 99
+    elif defect == "duplicate candidate":
+        manifest["candidates"]["basic"] *= 2
+    elif defect == "unreachable practice":
+        project["slug"] = "unknown-practice"
+        project["steps"][0]["conceptId"] = "variables"
+        save(sample.parent / "new.json", project)
+        manifest["practiceProjects"].append("new.json")
+    elif defect == "missing level":
+        del manifest["candidates"]["basic"]
+    elif defect == "unknown concept":
+        legacy["steps"][0]["conceptId"] = "unlisted"
+    elif defect == "duplicate concept":
+        registry["concepts"].append(registry["concepts"][0])
+    elif defect == "missing legacy mapping":
+        registry["legacyMappings"].remove(legacy)
+    elif defect == "legacy quiz mismatch":
+        legacy["steps"][0]["questionId"] = "other-quiz"
+    elif defect == "duplicate legacy mapping":
+        registry["legacyMappings"].append(legacy)
+    elif defect == "conflicting inline concept":
+        project["steps"][0]["conceptId"] = "variables"
+        save(path, project)
+    save(sample, manifest)
+    save(registry_path, registry)
+    with pytest.raises(ValueError):
+        catalog.load_catalog(sample)
 
 
 def test_sample_catalog_has_three_reachable_levels_and_all_question_kinds(sample):

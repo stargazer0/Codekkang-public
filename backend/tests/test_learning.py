@@ -128,16 +128,18 @@ def test_project_contains_only_public_quiz_fields_and_scoped_progress(client, cu
         LEARNER_ROW, None,
         ("Project", "first", "First step", "code", "concept", "hint", "quiz-one",
          "Question?", '["A", "B"]', 100),
+        ("my-term", "Term", "Definition"),
     ]
     response = client.get("/api/projects/demo")
     assert response.status_code == 200
     assert response.json() == {
         "slug": "demo", "version": 1, "title": "Project", "isSample": True, "stepNumber": 1,
-        "step": {"id": "first", "title": "First step", "code": "code", "concept": "concept", "hint": "hint"},
+        "step": {"id": "first", "title": "First step", "code": "code", "concept": "concept", "hint": "hint",
+                 "vocabulary": {"id": "my-term", "term": "Term", "definition": "Definition"}},
         "quiz": {"id": "quiz-one", "kind": "choice", "prompt": "Question?", "choices": ["A", "B"]},
         "progress": {"score": 100, "completed": 1, "total": 1},
     }
-    assert cursor.execute.call_args.args[1] == (7, "demo", 1)
+    assert cursor.execute.call_args_list[-2].args[1] == (7, "demo", 1)
 
 
 @pytest.mark.parametrize(("index", "old_score", "correct", "score"), [
@@ -200,7 +202,7 @@ COURSE = (json.dumps({
 ])
 def test_course_reads_pinned_document_and_resumes_first_incomplete(client, cursor, completed, step_number, correct_total):
     client.cookies.set(auth.SESSION_COOKIE, TOKEN)
-    cursor.fetchone.side_effect = [LEARNER_ROW, COURSE]
+    cursor.fetchone.side_effect = [LEARNER_ROW, COURSE, None]
     cursor.fetchall.return_value = [(s,) for s in completed]
     response = client.get("/api/projects/demo")
     assert response.status_code == 200
@@ -209,7 +211,7 @@ def test_course_reads_pinned_document_and_resumes_first_incomplete(client, curso
     quiz = QUIZZES[step_number - 1]
     assert data["quiz"] == {"kind": quiz["kind"], "id": quiz["id"], "prompt": quiz["prompt"],
                             "choices": quiz.get("choices", [])}
-    assert set(data["step"]) == {"id", "title", "code", "concept", "hint"}
+    assert set(data["step"]) == {"id", "title", "code", "concept", "hint", "vocabulary"}
     assert data["progress"] == {"score": correct_total, "completed": len(completed), "total": 3}
     assert cursor.execute.call_args_list[1].args[1] == ("demo", 1)
     assert cursor.execute.call_args_list[2].args[1] == (7, "demo", 1)

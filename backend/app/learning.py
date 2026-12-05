@@ -1,12 +1,14 @@
 import json
+from dataclasses import replace
 from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
-from .api.auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
+from .api.auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_learner, mutation, require_token
 from .database import transaction
+from .history import Concept, step_concept
 
 
 router = APIRouter(prefix="/api", responses={503: {"description": "Database unavailable"}})
@@ -24,6 +26,7 @@ class Step(BaseModel):
     code: str
     concept: str
     hint: str
+    vocabulary: Concept | None = None
 
 
 class Quiz(BaseModel):
@@ -101,23 +104,61 @@ def _course_progress(steps, completed) -> Progress:
     return Progress(score=100 * count // len(steps), completed=count, total=len(steps))
 
 
-@router.get("/projects/{slug}", responses=UNAUTHORIZED | {404: {"description": "Project not found"}})
-def project(slug: str, token: SessionToken) -> Project:
+class PastProject(BaseModel):
+    slug: str
+    version: int
+    title: str
+
+
+@router.get("/my-projects/previous", responses=UNAUTHORIZED)
+def previous_projects(token: SessionToken) -> list[PastProject]:
     digest = require_token(token)
     with transaction() as cursor:
         user = current_learner(cursor, digest)
-        if slug != user.slug:
-            raise HTTPException(404, "Project not found.")
+        cursor.execute(
+            """
+            SELECT p.slug, p.version, p.title FROM learner_projects AS e
+            JOIN project_versions AS p ON p.slug = e.project_slug AND p.version = e.version
+            WHERE e.user_id = %s AND (e.project_slug, e.version) <> (%s, %s)
+            ORDER BY p.title, p.version DESC
+            """,
+            (user.id, user.slug, user.version),
+        )
+        return [PastProject(slug=s, version=v, title=t) for s, v, t in cursor.fetchall()]
+
+
+def _enrolled_project(cursor, user: Learner, slug: str, version: int | None) -> Learner:
+    if slug == user.slug and version in (None, user.version):
+        return user
+    if version is not None:
+        cursor.execute(
+            "SELECT 1 FROM learner_projects WHERE user_id = %s AND project_slug = %s AND version = %s",
+            (user.id, slug, version),
+        )
+        if cursor.fetchone():
+            return replace(user, slug=slug, version=version)
+    raise HTTPException(404, "Project not found.")
+
+
+@router.get("/projects/{slug}", responses=UNAUTHORIZED | {404: {"description": "Project not found"}})
+def project(slug: str, token: SessionToken, version: int | None = None, stepId: str | None = None) -> Project:
+    digest = require_token(token)
+    with transaction() as cursor:
+        user = _enrolled_project(cursor, current_learner(cursor, digest), slug, version)
         document = _course_document(cursor, user)
         if document is not None:
             steps = document["steps"]
             completed = _completed_steps(cursor, user)
             index = _current_step(steps, completed)
+            if stepId is not None:
+                index = next((i for i, item in enumerate(steps[:index + 1]) if item["id"] == stepId), -1)
+                if index < 0:
+                    raise HTTPException(404, "Step not available.")
             step = steps[index]
             quiz = step["quiz"]
             return Project(
                 slug=user.slug, version=user.version, title=document["title"], isSample=document["isSample"],
-                stepNumber=index + 1, step=Step.model_validate(step),
+                stepNumber=index + 1, step=Step(**step, vocabulary=step_concept(cursor, slug, user.version, step["id"])),
                 quiz=Quiz(id=quiz["id"], kind=quiz["kind"], prompt=quiz["prompt"], choices=quiz.get("choices", [])),
                 progress=_course_progress(steps, completed),
             )
@@ -137,12 +178,13 @@ def project(slug: str, token: SessionToken) -> Project:
             (user.id, slug, user.version),
         )
         row = cursor.fetchone()
-    if row is None:
-        raise HTTPException(404, "Project not found.")
+        if row is None or stepId is not None and stepId != row[1]:
+            raise HTTPException(404, "Step not available.")
+        word = step_concept(cursor, slug, user.version, row[1])
     title, step_id, step_title, code, concept, hint, q_id, prompt, choices, score = row
     return Project(
         slug=slug, version=user.version, title=title, isSample=True, stepNumber=1,
-        step=Step(id=step_id, title=step_title, code=code, concept=concept, hint=hint),
+        step=Step(id=step_id, title=step_title, code=code, concept=concept, hint=hint, vocabulary=word),
         quiz=Quiz(id=q_id, prompt=prompt, choices=json.loads(choices)),
         progress=_progress(score),
     )
@@ -277,8 +319,7 @@ def submit_quiz(body: ChoiceSubmission | AnswerSubmission, token: SessionToken) 
     digest = require_token(token)
     with transaction() as cursor:
         user = current_learner(cursor, digest, lock=True)
-        if (body.projectSlug, body.version) != (user.slug, user.version):
-            raise HTTPException(404, "Quiz not found.")
+        user = _enrolled_project(cursor, user, body.projectSlug, body.version)
         document = _course_document(cursor, user)
         if document is not None:
             return _course_attempt(cursor, user, document, body)

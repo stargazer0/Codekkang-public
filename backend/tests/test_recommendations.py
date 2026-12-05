@@ -1,0 +1,226 @@
+from contextlib import nullcontext
+from datetime import datetime, timedelta, timezone
+import json
+from unittest.mock import Mock
+
+import pytest
+from fastapi.testclient import TestClient
+
+from backend.app.api import auth, recommendations as api
+from backend.app.history import Attempt, Concept
+from backend.app.main import app
+from backend.app.recommendation_rules import Candidate, Enrollment, decide
+
+
+NOW = datetime(2026, 5, 1, tzinfo=timezone.utc)
+CURRENT = Enrollment("market", 3, "장보기", "basic", [("s" + str(i), str(i), True) for i in range(4)])
+ADD = Candidate("playlist", 2, "재생 목록", "basic", ("list-update",))
+LENGTH = Candidate("count", 1, "팀 인원", "basic", ("list-length",))
+UP = Candidate("ticket", 5, "입장권", "intermediate", ("branch",))
+ORIGIN = "https://demo.test"
+HEADERS = {"Origin": ORIGIN, "X-Codekkang-Request": "1"}
+USER = (8, "learner", "market", 3)
+
+
+def attempt(index, concept, correct, *, question=None, slug="market", version=3, when=NOW):
+    return Attempt(
+        project_slug=slug, version=version, step_id="s" + str(index), question_id=question or "q" + str(index),
+        correct=correct, attempted_at=when + timedelta(seconds=index) if when else None,
+        submission_key=f"{index:032x}", concept=Concept(id=concept, term=concept, definition="설명"),
+        recovered=False, answer=None,
+    )
+
+
+def history(rows):
+    return sorted(rows, key=lambda a: (a.attempted_at or datetime.min.replace(tzinfo=timezone.utc),
+                                       a.submission_key), reverse=True)
+
+
+def outcome(rows, candidates=(ADD, LENGTH, UP), current=CURRENT, projects=None):
+    projects = projects or [current]
+    return decide("basic", current, projects, candidates, history(rows))
+
+
+def test_same_initial_level_and_completion_yield_distinct_next_projects():
+    concepts = ["list-update", "list-update", "list-length", "list-length"]
+    strong = outcome([attempt(i, c, True) for i, c in enumerate(concepts)])
+    assert (strong.reasonCode, strong.targetLevel, strong.projectSlug) == ("promote", "intermediate", "ticket")
+    assert strong.evidence.completedProjects == 1 and strong.evidence.correctConceptCount == 2
+    for weak, slug in (("list-update", "playlist"), ("list-length", "count")):
+        rows = [attempt(i, c, c != weak) for i, c in enumerate(concepts)]
+        result = outcome(rows)
+        assert (result.reasonCode, result.projectSlug, result.targetLevel) == ("practice_concept", slug, "basic")
+        assert result.evidence.recentQuestions == 4 and result.evidence.weakConceptMissBalance == 2
+        assert result.evidence.firstCorrect == 2 and weak in result.reason
+
+
+def test_independent_correct_answers_offset_older_errors_without_erasing_first_attempts():
+    rows = [attempt(0, "list-update", False), attempt(1, "list-update", False)]
+    assert outcome(rows).projectSlug == "playlist"
+    rows += [attempt(2, "list-update", True), attempt(3, "list-update", True)]
+    result = outcome(rows)
+    assert result.evidence.weakConceptId is None and result.evidence.recentQuestions == 4
+    assert result.evidence.firstCorrect == 2 and result.reasonCode == "same_level"
+
+
+def test_one_concept_sparse_evidence_and_unfinished_projects_hold_level():
+    assert outcome([attempt(i, "x", True) for i in range(4)]).reasonCode == "same_level"
+    assert outcome([attempt(0, "x", True), attempt(1, "y", True)]).reasonCode == "same_level"
+    incomplete = Enrollment("market", 3, "장보기", "basic", [("s0", "처음", True), ("s1", "다음", False)])
+    result = outcome([attempt(i, str(i), True) for i in range(4)], current=incomplete)
+    assert (result.reasonCode, result.action, result.stepId, result.targetLevel) == (
+        "continue_step", "continue", "s1", "basic",
+    )
+
+
+def test_excludes_seen_slugs_across_versions_and_prefers_focused_practice():
+    seen = Enrollment("playlist", 1, "이전 목록", "basic", [("old", "예전", True)])
+    comprehensive = Candidate("all", 1, "혼합", "basic", ("list-update", "list-length"))
+    rows = [attempt(i, "list-update", False) for i in range(2)]
+    assert outcome(rows, candidates=[comprehensive, ADD]).projectSlug == ADD.slug
+    held = outcome(rows, projects=[CURRENT, seen])
+    assert (held.action, held.stepId, held.projectVersion) == ("review", "s1", 3)
+    assert outcome([], candidates=[ADD], projects=[CURRENT, seen]).stepId == "s3"
+
+
+def test_started_targeted_practice_continues_before_recommending_more_projects():
+    practice = Enrollment("playlist", 2, "연습", "basic", [("apply", "적용하기", False)], "list-update")
+    rows = [attempt(0, "list-update", False), attempt(1, "list-update", False)]
+    another = Candidate("more", 1, "다른 연습", "basic", ("list-update",))
+    result = outcome(rows, candidates=[another], current=practice, projects=[CURRENT, practice])
+    assert (result.action, result.projectSlug, result.stepId) == ("continue", "playlist", "apply")
+    practice.steps = [("apply", "적용하기", True)]
+    result = outcome(rows, candidates=[], current=practice, projects=[CURRENT, practice])
+    assert (result.action, result.projectSlug, result.projectVersion, result.stepId) == ("review", "market", 3, "s1")
+
+
+def test_started_level_survives_catalog_retirement_and_does_not_reuse_lower_level_evidence():
+    cursor = Mock()
+    user = auth.Learner(8, "student", "ticket", 2)
+    saved = {**outcome([attempt(i, str(i), True) for i in range(4)]).model_dump(),
+             "projectSlug": "ticket", "projectVersion": 2}
+    cursor.fetchone.side_effect = [
+        ("basic", 7, "market", 3), (json.dumps({"steps": [{"id": "start"}]}),), (NOW.replace(tzinfo=None),),
+    ]
+    cursor.fetchall.side_effect = [
+        [(json.dumps(saved),)],
+        [("market", 3, "장보기", "s0", "장보기", 100, 1), ("ticket", 2, "승차권", "start", "첫 단계", 0, 0)],
+        [], [],
+    ]
+    result, evidence = api._decision(cursor, user)
+    assert (result.initialLevel, result.currentLevel, result.targetLevel) == ("basic", "intermediate", "intermediate")
+    assert result.evidence.completedProjects == 0 and result.action == "continue" and not evidence["candidates"]
+    assert result.isSample is False
+    history_args = cursor.execute.call_args.args[1]
+    assert history_args[2:4] == ("ticket", 2) and "market" not in history_args
+
+
+def test_legacy_demo_without_placement_reopens_pinned_sample_step():
+    cursor = Mock()
+    user = auth.Learner(4, "demo", "lunch-total", 1)
+    cursor.fetchone.side_effect = [None, None, (NOW.replace(tzinfo=None),)]
+    cursor.fetchall.side_effect = [[], [("lunch-total", 1, "점심", "sum", "합계", 0, 1)], [], []]
+    result, evidence = api._decision(cursor, user)
+    assert evidence["initialPlacement"] is None and result.evidence.recentQuestions == 0
+    assert (result.initialLevel, result.action, result.stepId, result.isSample) == ("beginner", "continue", "sum", True)
+
+
+@pytest.fixture
+def cursor(monkeypatch):
+    fake = Mock()
+    monkeypatch.setattr(api, "transaction", lambda: nullcontext(fake))
+    return fake
+
+
+@pytest.fixture
+def client():
+    with TestClient(app, base_url=ORIGIN) as c:
+        yield c
+
+
+def login(client):
+    client.cookies.set(auth.SESSION_COOKIE, "s" * 43)
+
+
+def arrange_decision(cursor, *, saved=False):
+    cursor.fetchone.side_effect = [
+        USER, ("basic", 4, "market", 3), (json.dumps({"steps": [{"id": "s1"}, {"id": "s0"}]}),),
+        (NOW.replace(tzinfo=None),), (1,) if saved else None,
+    ]
+    cursor.fetchall.side_effect = [
+        [],
+        [("market", 3, "장보기", "s0", "둘째", 100, 1), ("market", 3, "장보기", "s1", "첫째", 100, 1)],
+        [("basic", "count", 2, "인원", 0, "list-length")],
+        [("market", 3, "q1", "s1", "list-length", "길이", "설명", "key", 1,
+          NOW.replace(tzinfo=None), None, 0)],
+    ]
+
+
+def test_snapshot_repeated_reads_are_deterministic_and_scope_raw_evidence(client, cursor):
+    login(client)
+    arrange_decision(cursor)
+    first = client.get("/api/recommendations/next")
+    assert first.status_code == 200 and first.headers["cache-control"] == "no-store"
+    result = first.json()
+    assert result["reasonCode"] == "same_level" and result["projectVersion"] == 2
+    assert result["isSample"] is False
+    assert len(result["decisionKey"]) == 64 and result["evidence"]["firstCorrect"] == 1
+    sql, args = cursor.execute.call_args.args
+    assert "INSERT INTO recommendation_decisions" in sql
+    uid, key, rules, evidence, snapshot = args
+    assert (uid, key, rules) == (8, result["decisionKey"], result["rulesVersion"])
+    saved = json.loads(evidence)
+    assert json.loads(snapshot) == result and saved["firstAttempts"][0]["projectVersion"] == 3
+    assert "private learner answer" not in evidence and "private learner answer" not in first.text
+    assert "READ COMMITTED" in cursor.execute.call_args_list[0].args[0]
+    assert "FOR UPDATE" in cursor.execute.call_args_list[1].args[0]
+    assert saved["projects"][0]["steps"][0][0] == "s1"
+    cursor.reset_mock()
+    arrange_decision(cursor, saved=True)
+    assert client.get("/api/recommendations/next").json() == result
+    assert not any("INSERT" in c.args[0] for c in cursor.execute.call_args_list)
+
+
+def test_requests_require_own_session_placement_and_mutation_headers(client, cursor):
+    key = "a"*64
+    assert client.get("/api/recommendations/next").status_code == 401
+    assert client.post("/api/recommendations/start", headers=HEADERS, json={"decisionKey": key}).status_code == 401
+    login(client)
+    assert client.post("/api/recommendations/start", json={"decisionKey": key}).status_code == 403
+    assert client.post("/api/recommendations/start", headers=HEADERS, json={
+        "decisionKey": key, "userId": 123,
+    }).status_code == 422
+    cursor.execute.assert_not_called()
+    cursor.fetchone.return_value = (*USER[:2], None, None)
+    assert client.get("/api/recommendations/next").status_code == 409
+    cursor.fetchone.side_effect = [USER, None]
+    assert client.post("/api/recommendations/start", headers=HEADERS, json={"decisionKey": key}).status_code == 404
+    assert cursor.execute.call_args.args[1] == (USER[0], key)
+
+
+def test_start_atomic_pins_stale_check_and_idempotent_replay(client, cursor, monkeypatch):
+    login(client)
+    data = outcome([]).model_dump()
+    key = "a" * 64
+    saved = json.dumps({**data, "decisionKey": key})
+    latest = Mock(return_value=(api.Recommendation(**data, decisionKey="b"*64), {}))
+    monkeypatch.setattr(api, "_decision", latest)
+    cursor.fetchone.side_effect = [USER, (saved, None)]
+    body = {"decisionKey": key}
+    assert client.post("/api/recommendations/start", headers=HEADERS, json=body).status_code == 409
+    assert not any("UPDATE assignments" in c.args[0] for c in cursor.execute.call_args_list)
+    latest.return_value = (api.Recommendation(**data, decisionKey=key), {})
+    cursor.fetchone.side_effect = [USER, (saved, None)]
+    result = client.post("/api/recommendations/start", headers=HEADERS, json=body)
+    assert result.json() == {"projectSlug": data["projectSlug"], "projectVersion": data["projectVersion"]}
+    mutations = cursor.execute.call_args_list[-4:]
+    assert [m.args[1][:3] for m in mutations[:2]] == [
+        (8, "market", 3), (8, data["projectSlug"], data["projectVersion"]),
+    ]
+    assert "UPDATE assignments" in mutations[2].args[0] and mutations[3].args[1] == (8, key)
+    cursor.reset_mock()
+    latest.reset_mock()
+    cursor.fetchone.side_effect = [(*USER[:2], "subsequent", 10), (saved, key)]
+    assert client.post("/api/recommendations/start", headers=HEADERS, json=body).json() == result.json()
+    assert cursor.execute.call_count == 3
+    latest.assert_not_called()

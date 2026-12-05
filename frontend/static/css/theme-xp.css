@@ -99,3 +99,10 @@ legend, #progress { font-weight: 700; }
 pre { max-width: 100%; padding: 1rem; overflow: auto; color: #f0f5ff; background: #183256; font-family: var(--font-mono); }
 summary { width: fit-content; cursor: pointer; }
 #message:empty { display: none; }
+#study-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--xp-line-soft); }
+#study-nav button { padding: .35rem .65rem; background: white; color: var(--xp-blue-deep); }
+#past-projects button { display: block; }
+#word-list article, #review-list article { margin: 1rem 0; padding: .85rem 1rem; border: 1px solid var(--xp-line-soft); background: white; overflow-wrap: anywhere; }
+article h2, .review-entry h3 { margin-top: 0; }
+.review-entry { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--xp-line-soft); }
+.review-entry p { white-space: pre-wrap; }

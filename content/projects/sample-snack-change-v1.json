@@ -1,0 +1,41 @@
+{
+  "slug": "sample-snack-change",
+  "version": 1,
+  "title": "매점 거스름돈 계산하기",
+  "isSample": true,
+  "steps": [
+    {
+      "id": "change",
+      "title": "지불한 금액에서 가격 빼기",
+      "conceptId": "arithmetic",
+      "code": "paid = 2000\nprice = 1300\nprint(paid - price)",
+      "concept": "뺄셈으로 낸 금액과 가격의 차이를 구합니다.",
+      "hint": "2,000원에서 1,300원을 빼세요.",
+      "quiz": {
+        "id": "change-amount",
+        "kind": "blank",
+        "prompt": "돌려받는 금액을 숫자로 입력하세요.",
+        "answer": "700"
+      }
+    },
+    {
+      "id": "combine-coins",
+      "title": "두 동전의 금액 더하기",
+      "conceptId": "arithmetic",
+      "code": "coin_a = 500\ncoin_b = 100\nprint(coin_a + coin_b)",
+      "concept": "덧셈으로 두 금액을 합치면 가진 돈의 총액을 구할 수 있습니다.",
+      "hint": "500원에 100원을 더하세요.",
+      "quiz": {
+        "id": "coin-total",
+        "kind": "choice",
+        "prompt": "두 동전을 합한 금액은 얼마인가요?",
+        "choices": [
+          "400",
+          "500",
+          "600"
+        ],
+        "answer": 2
+      }
+    }
+  ]
+}

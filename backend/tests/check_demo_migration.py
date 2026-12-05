@@ -10,6 +10,7 @@ import subprocess
 import sys
 
 from backend.app.passwords import hash_password
+from backend.migrations.catalog import canonical, sql_text
 
 
 def require_test_project():
@@ -96,17 +97,56 @@ def check_v2_data():
     """) == ["lunch-total\t1\t100\t1"]
 
 
+def prepare_v3():
+    """Restore the M3 table layout with a learner halfway through market-list v2."""
+    prepare_v2()
+    database, app = query("SELECT DATABASE(), SUBSTRING_INDEX(CURRENT_USER(),'@',1)", app_user=True)[0].split("\t")
+    assert all(re.fullmatch(r"[A-Za-z0-9_]+", value) for value in (database, app))
+    schema = Path("backend/migrations/005_catalog_schema.sql").read_text(encoding="utf-8")
+    query(schema.replace("__M1_DB__", database).replace("__M1_USER__", app))
+    course = json.loads(Path("content/projects/sample-market-list-v2.json").read_text(encoding="utf-8"))
+    form = json.loads(Path("content/placement/sample-v2.json").read_text(encoding="utf-8"))
+    insert_steps = []
+    for step in course["steps"]:
+        fields = ", ".join(sql_text(step[k]) for k in ("id", "title", "code", "concept", "hint"))
+        insert_steps.append(f"INSERT INTO steps VALUES ('sample-market-list',2,{fields});")
+    query(f"""
+        START TRANSACTION;
+        INSERT INTO project_versions VALUES ('sample-market-list', 2, {sql_text(course["title"])});
+        INSERT INTO course_projects VALUES ('sample-market-list', 2, {sql_text(canonical(course))});
+        {chr(10).join(insert_steps)}
+        INSERT INTO placement_forms VALUES (2, {sql_text(canonical(form))});
+        INSERT INTO active_placement VALUES (1, 2);
+        INSERT INTO users (username, password_hash) SELECT 'v3_learner', password_hash FROM users WHERE username='demo';
+        SET @learner=LAST_INSERT_ID();
+        INSERT INTO assignments VALUES (@learner,'sample-market-list',2);
+        INSERT INTO placement_results VALUES (@learner,2,2,'basic','sample-market-list',2,UUID(),'{{"variables":1,"lists":0,"loops":0}}');
+        INSERT INTO step_progress VALUES (@learner,'sample-market-list',2,'add-item',100);
+        INSERT INTO project_responses VALUES (@learner,UUID(),'sample-market-list',2,'append-item','"add"',0,0,0,2);
+        INSERT INTO project_responses VALUES (@learner,UUID(),'sample-market-list',2,'append-item','"append"',1,50,1,2);
+        INSERT INTO schema_migrations (version) VALUES (3);
+        COMMIT;
+    """)
+
+
 def check_row_counts(mode):
     manifest_path = Path("content/manifest.json")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    projects = [json.loads((manifest_path.parent / p).read_text(encoding="utf-8")) for p in manifest["projects"]]
-    preserved = int(mode == "existing-v2")
+    projects = [json.loads((manifest_path.parent / p).read_text(encoding="utf-8"))
+                for p in manifest["projects"] + manifest["practiceProjects"]]
+    old_m3 = int(mode == "existing-v3")
+    if old_m3 and all((p["slug"], p["version"]) != ("sample-market-list", 2) for p in projects):
+        projects.append(json.loads(Path("content/projects/sample-market-list-v2.json").read_text(encoding="utf-8")))
+    preserved = int(mode in {"existing-v2", "existing-v3"})
+    users = 1 + preserved + old_m3
     expected = {
-        "users": 1 + preserved, "assignments": 1 + preserved, "project_versions": 1 + len(projects),
+        "users": users, "assignments": users, "project_versions": 1 + len(projects),
         "steps": 1 + sum(len(p["steps"]) for p in projects), "questions": 1,
-        "sessions": 0, "quiz_attempts": preserved, "step_progress": preserved,
-        "course_projects": len(projects), "placement_forms": 1, "active_placement": 1,
-        "placement_drafts": 0, "placement_results": 0, "project_responses": 0,
+        "sessions": 0, "quiz_attempts": preserved, "step_progress": preserved + old_m3,
+        "course_projects": len(projects), "placement_forms": 1 + old_m3, "active_placement": 1,
+        "placement_drafts": 0, "placement_results": old_m3, "project_responses": 2 * old_m3,
+        "user_vocabulary": 0, "recommendation_decisions": 0, "learner_projects": users,
+        "recommendation_candidates": sum(len(pool) for pool in manifest["candidates"].values()),
     }
     counts = query(" UNION ALL ".join(f"SELECT '{table}', COUNT(*) FROM {table}" for table in expected))
     assert counts == [f"{table}\t{count}" for table, count in expected.items()], counts
@@ -119,32 +159,39 @@ def check_runtime_grants():
     for grant in grants:
         privileges, delimiter, _ = grant.upper().removeprefix("GRANT ").partition(" ON ")
         # The rest of SHOW GRANTS can contain credential metadata. Exclude it from failure messages.
+        privileges = re.sub(r"UPDATE\s*\((?:`?(?:PROJECT_SLUG|VERSION)`?(?:, )?)+\)", "UPDATE", privileges)
         assert delimiter and set(privileges.split(", ")).issubset(allowed), "Unexpected runtime privileges"
         assert "WITH GRANT OPTION" not in grant.upper(), "Runtime account can grant privileges"
-    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2", "3"]
+    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2", "3", "4"]
 
 
 def verify(mode):
-    assert query("SELECT MAX(version) FROM schema_migrations") == ["2" if mode == "existing-v2" else "1"]
+    assert query("SELECT MAX(version) FROM schema_migrations") == [{"existing-v3": "3", "existing-v2": "2"}.get(mode, "1")]
     provision(os.environ["DEMO_TEST_PASSWORD"])
     check_row_counts(mode)
     provision(secrets.token_urlsafe(32))
     check_row_counts(mode)
     check_runtime_grants()
-    if mode in {"existing-v1", "existing-v2"}:
+    if mode != "fresh":
         check_v1_data()
-    if mode == "existing-v2":
+    if mode in {"existing-v2", "existing-v3"}:
         check_v2_data()
+    if mode == "existing-v3":
+        assert query("SELECT COUNT(*) FROM project_responses WHERE attempted_at IS NULL") == ["2"]
+        assert query("""SELECT s.concept_id, p.score FROM step_progress p JOIN step_concepts s
+                     USING(project_slug,version,step_id) WHERE p.project_slug='sample-market-list'""") == ["list-update\t100"]
     print(f"{mode}: provisioning and reapplication passed; migration versions, counts and grants verified.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prepare-v1", "prepare-v2", "fresh", "existing-v1", "existing-v2"])
+    parser.add_argument("mode", choices=["prepare-v1", "prepare-v2", "prepare-v3", "fresh", "existing-v1", "existing-v2", "existing-v3"])
     mode = parser.parse_args().mode
     if mode == "prepare-v1":
         prepare_v1()
     elif mode == "prepare-v2":
         prepare_v2()
+    elif mode == "prepare-v3":
+        prepare_v3()
     else:
         verify(mode)

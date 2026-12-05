@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+from shutil import copytree
 import subprocess
 from tempfile import TemporaryDirectory
 from threading import Barrier
@@ -77,6 +78,9 @@ def complete_step(client, course, step):
 
 
 def publish_revision(directory, form, projects, selected):
+    copytree("content", directory, dirs_exist_ok=True)
+    path = directory / "manifest.json"
+    manifest = read(path)
     new_form = deepcopy(form)
     new_form["version"] = int(query("SELECT MAX(version) FROM placement_forms")[0]) + 1
     new_course = deepcopy(selected)
@@ -85,16 +89,21 @@ def publish_revision(directory, form, projects, selected):
     for band in new_form["bands"]:
         if (band["projectSlug"], band["projectVersion"]) == (selected["slug"], selected["version"]):
             band["projectVersion"] = new_course["version"]
-    filenames = []
-    for idx, doc in enumerate(projects):
+    write(directory / manifest["placementForm"], new_form)
+    for filename, doc in zip(manifest["projects"], projects, strict=True):
         if (doc["slug"], doc["version"]) == (selected["slug"], selected["version"]):
-            doc = new_course
-        filename = f"course-{idx}.json"
-        write(directory / filename, doc)
-        filenames.append(filename)
-    write(directory / "form.json", new_form)
-    path = directory / "manifest.json"
-    write(path, {"placementForm": "form.json", "projects": filenames})
+            write(directory / filename, new_course)
+    for candidates in manifest["candidates"].values():
+        for candidate in candidates:
+            if (candidate["projectSlug"], candidate["projectVersion"]) == (selected["slug"], selected["version"]):
+                candidate["projectVersion"] = new_course["version"]
+    # Copy the stable concept links for a project authored before conceptId existed.
+    registry = read(directory / manifest["concepts"])
+    for mapping in list(registry["legacyMappings"]):
+        if (mapping["projectSlug"], mapping["projectVersion"]) == (selected["slug"], selected["version"]):
+            registry["legacyMappings"].append({**mapping, "projectVersion": new_course["version"]})
+    write(directory / manifest["concepts"], registry)
+    write(path, manifest)
     provision(os.environ["DEMO_TEST_PASSWORD"], path)
     return new_form, new_course
 

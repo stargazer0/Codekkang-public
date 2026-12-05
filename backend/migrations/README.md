@@ -10,7 +10,7 @@ Run these commands from the repository root. Use the same Compose project, crede
 docker compose --env-file .env -f infra/local/compose.yaml up -d --wait db
 ```
 
-For an existing v1, v2 or v3 volume with a running database, start with the following step. Supply the hash in the provisioner's process environment. On a local machine with Python 3.12, use the password prompt to generate the hash. For a deployment, load the generated hash from the deployment's secret store.
+For an existing v1–v4 volume with a running database, start with the following step. Supply the hash in the provisioner's process environment. On a local machine with Python 3.12, use the password prompt to generate the hash. For a deployment, load the generated hash from the deployment's secret store.
 
 ```sh
 export DEMO_PASSWORD_HASH="$(python3 -c 'from getpass import getpass; from backend.app.passwords import hash_password; print(hash_password(getpass("Demo password: ")))')"
@@ -36,7 +36,9 @@ The provisioner uses Python's standard library, streams the repository SQL files
 
 A named lock serializes provisioners for the database. While version 2 is pending, `003_learning_schema.sql` creates the legacy learning tables. While version 3 is pending, `005_catalog_schema.sql` creates the course, placement, and response tables and grants table-level runtime access. MariaDB commits DDL and grants implicitly. These operations are repeatable after interruption.
 
-The data transaction installs the demo if needed, verifies or inserts the immutable project and placement documents, switches the active placement, and records schema versions 2 and 3. Every deployment applies its manifest, including deployments to existing v3 volumes. A failed publication rolls back the entire data transaction. Reapplying preserves the existing demo password, assignments, attempts and progress. Previous placements and projects remain available by version.
+While version 4 is pending, `006_personalization_schema.sql` adds the concept registry and step mappings, recommendation candidates and decision records, learner project history, and vocabulary. It adds nullable UTC attempt timestamps to both quiz stores. Attempts recorded before the upgrade retain an unknown time.
+
+The data transaction installs the demo if needed, verifies the immutable project and placement documents and step-concept mappings, and records schema versions 2 through 4. The same commit activates the diagnosis and recommendation pool and enrolls existing learners in their current project versions. A failed publication rolls back the entire data transaction. Reapplying preserves the demo password, assignments, attempts and progress. Prior versions and their concept mappings remain available for the mistake notebook and recommendation evidence.
 
 When a learner opens the diagnosis, `placement_drafts` pins its version to that user until submission. The runtime account can read, insert and delete drafts. Publishing a new manifest changes the form for learners starting a diagnosis. Learners who already opened it finish the version they started.
 

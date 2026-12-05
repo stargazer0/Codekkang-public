@@ -126,6 +126,101 @@
         "title": "ChoiceSubmission",
         "type": "object"
       },
+      "Concept": {
+        "properties": {
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "term": {
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "term",
+          "definition"
+        ],
+        "title": "Concept",
+        "type": "object"
+      },
+      "Evidence": {
+        "properties": {
+          "completedProjects": {
+            "title": "Completedprojects",
+            "type": "integer"
+          },
+          "conceptCount": {
+            "title": "Conceptcount",
+            "type": "integer"
+          },
+          "correctConceptCount": {
+            "title": "Correctconceptcount",
+            "type": "integer"
+          },
+          "currentCompletedSteps": {
+            "title": "Currentcompletedsteps",
+            "type": "integer"
+          },
+          "currentTotalSteps": {
+            "title": "Currenttotalsteps",
+            "type": "integer"
+          },
+          "firstCorrect": {
+            "title": "Firstcorrect",
+            "type": "integer"
+          },
+          "recentQuestions": {
+            "title": "Recentquestions",
+            "type": "integer"
+          },
+          "weakConceptId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weakconceptid"
+          },
+          "weakConceptMissBalance": {
+            "title": "Weakconceptmissbalance",
+            "type": "integer"
+          },
+          "weakConceptTerm": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Weakconceptterm"
+          }
+        },
+        "required": [
+          "recentQuestions",
+          "firstCorrect",
+          "conceptCount",
+          "correctConceptCount",
+          "completedProjects",
+          "currentCompletedSteps",
+          "currentTotalSteps",
+          "weakConceptId",
+          "weakConceptTerm",
+          "weakConceptMissBalance"
+        ],
+        "title": "Evidence",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -174,6 +269,29 @@
           "password"
         ],
         "title": "LoginRequest",
+        "type": "object"
+      },
+      "PastProject": {
+        "properties": {
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slug",
+          "version",
+          "title"
+        ],
+        "title": "PastProject",
         "type": "object"
       },
       "PlacementForm": {
@@ -453,6 +571,130 @@
         "title": "ReadyStatus",
         "type": "object"
       },
+      "Recommendation": {
+        "properties": {
+          "action": {
+            "enum": [
+              "start",
+              "continue",
+              "review"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "currentLevel": {
+            "enum": [
+              "beginner",
+              "basic",
+              "intermediate"
+            ],
+            "title": "Currentlevel",
+            "type": "string"
+          },
+          "decisionKey": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Decisionkey",
+            "type": "string"
+          },
+          "evidence": {
+            "$ref": "#/components/schemas/Evidence"
+          },
+          "initialLevel": {
+            "enum": [
+              "beginner",
+              "basic",
+              "intermediate"
+            ],
+            "title": "Initiallevel",
+            "type": "string"
+          },
+          "isSample": {
+            "title": "Issample",
+            "type": "boolean"
+          },
+          "projectSlug": {
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "projectTitle": {
+            "title": "Projecttitle",
+            "type": "string"
+          },
+          "projectVersion": {
+            "title": "Projectversion",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "reasonCode": {
+            "enum": [
+              "promote",
+              "practice_concept",
+              "same_level",
+              "continue_step",
+              "review_step"
+            ],
+            "title": "Reasoncode",
+            "type": "string"
+          },
+          "rulesVersion": {
+            "title": "Rulesversion",
+            "type": "string"
+          },
+          "stepId": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stepid"
+          },
+          "stepTitle": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steptitle"
+          },
+          "targetLevel": {
+            "enum": [
+              "beginner",
+              "basic",
+              "intermediate"
+            ],
+            "title": "Targetlevel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rulesVersion",
+          "initialLevel",
+          "currentLevel",
+          "targetLevel",
+          "action",
+          "reasonCode",
+          "reason",
+          "projectSlug",
+          "projectVersion",
+          "projectTitle",
+          "isSample",
+          "stepId",
+          "stepTitle",
+          "evidence",
+          "decisionKey"
+        ],
+        "title": "Recommendation",
+        "type": "object"
+      },
       "RegisterRequest": {
         "additionalProperties": false,
         "properties": {
@@ -477,6 +719,157 @@
         "title": "RegisterRequest",
         "type": "object"
       },
+      "Review": {
+        "properties": {
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewGroup"
+            },
+            "title": "Groups",
+            "type": "array"
+          }
+        },
+        "required": [
+          "groups"
+        ],
+        "title": "Review",
+        "type": "object"
+      },
+      "ReviewGroup": {
+        "properties": {
+          "concept": {
+            "$ref": "#/components/schemas/Concept"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReviewItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "wrongCount": {
+            "title": "Wrongcount",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "concept",
+          "wrongCount",
+          "items"
+        ],
+        "title": "ReviewGroup",
+        "type": "object"
+      },
+      "ReviewItem": {
+        "properties": {
+          "attemptedAt": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attemptedat"
+          },
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "projectSlug": {
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "projectTitle": {
+            "title": "Projecttitle",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "questionId": {
+            "title": "Questionid",
+            "type": "string"
+          },
+          "recovered": {
+            "title": "Recovered",
+            "type": "boolean"
+          },
+          "stepId": {
+            "title": "Stepid",
+            "type": "string"
+          },
+          "stepTitle": {
+            "title": "Steptitle",
+            "type": "string"
+          },
+          "submittedAnswer": {
+            "title": "Submittedanswer",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectSlug",
+          "version",
+          "projectTitle",
+          "stepId",
+          "stepTitle",
+          "questionId",
+          "prompt",
+          "hint",
+          "submittedAnswer",
+          "attemptedAt",
+          "recovered"
+        ],
+        "title": "ReviewItem",
+        "type": "object"
+      },
+      "SaveVocabulary": {
+        "additionalProperties": false,
+        "properties": {},
+        "title": "SaveVocabulary",
+        "type": "object"
+      },
+      "StartRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "decisionKey": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Decisionkey",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decisionKey"
+        ],
+        "title": "StartRequest",
+        "type": "object"
+      },
+      "StartedProject": {
+        "properties": {
+          "projectSlug": {
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "projectVersion": {
+            "title": "Projectversion",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectSlug",
+          "projectVersion"
+        ],
+        "title": "StartedProject",
+        "type": "object"
+      },
       "Step": {
         "properties": {
           "code": {
@@ -498,6 +891,16 @@
           "title": {
             "title": "Title",
             "type": "string"
+          },
+          "vocabulary": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Concept"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -568,6 +971,22 @@
           "type"
         ],
         "title": "ValidationError",
+        "type": "object"
+      },
+      "Vocabulary": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Concept"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "Vocabulary",
         "type": "object"
       }
     },
@@ -821,6 +1240,39 @@
         "summary": "Health"
       }
     },
+    "/api/my-projects/previous": {
+      "get": {
+        "operationId": "previous_projects_api_my_projects_previous_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PastProject"
+                  },
+                  "title": "Response Previous Projects Api My Projects Previous Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Previous Projects"
+      }
+    },
     "/api/placement": {
       "get": {
         "operationId": "active_form_api_placement_get",
@@ -943,6 +1395,38 @@
             "schema": {
               "title": "Slug",
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Version"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stepId",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stepid"
             }
           }
         ],
@@ -1098,6 +1582,264 @@
           }
         },
         "summary": "Ready"
+      }
+    },
+    "/api/recommendations/next": {
+      "get": {
+        "operationId": "next_recommendation_api_recommendations_next_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recommendation"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "409": {
+            "description": "Placement required"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Next Recommendation"
+      }
+    },
+    "/api/recommendations/start": {
+      "post": {
+        "operationId": "start_recommendation_api_recommendations_start_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedProject"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Recommendation not found for this learner"
+          },
+          "409": {
+            "description": "Placement required, recommendation changed, or project already current"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Start Recommendation"
+      }
+    },
+    "/api/review": {
+      "get": {
+        "description": "Group the learner's 20 latest incorrect submissions, including their subsequent recovery.",
+        "operationId": "review_api_review_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Review"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Review"
+      }
+    },
+    "/api/vocabulary": {
+      "get": {
+        "operationId": "vocabulary_api_vocabulary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Vocabulary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Vocabulary"
+      }
+    },
+    "/api/vocabulary/{conceptId}": {
+      "put": {
+        "operationId": "save_vocabulary_api_vocabulary__conceptId__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conceptId",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "title": "Conceptid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveVocabulary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Concept"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Concept not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Save Vocabulary"
       }
     }
   }

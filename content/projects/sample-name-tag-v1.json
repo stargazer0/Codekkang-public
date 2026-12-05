@@ -1,0 +1,26 @@
+{
+  "slug": "sample-name-tag",
+  "version": 1,
+  "title": "이름표 바꾸기",
+  "isSample": true,
+  "steps": [
+    {
+      "id": "rename",
+      "title": "변수에 새 이름 대입하기",
+      "conceptId": "variables",
+      "code": "name = '민수'\nname = '유리'\nprint(name)",
+      "concept": "같은 변수에 새 값을 대입하면 다음에 읽는 값이 바뀝니다.",
+      "hint": "출력하기 직전 마지막 대입을 확인하세요.",
+      "quiz": {
+        "id": "printed-name",
+        "kind": "choice",
+        "prompt": "마지막에 출력하는 이름은 무엇인가요?",
+        "choices": [
+          "민수",
+          "유리"
+        ],
+        "answer": 1
+      }
+    }
+  ]
+}

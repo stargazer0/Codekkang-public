@@ -1,0 +1,74 @@
+{
+  "slug": "sample-market-list",
+  "version": 3,
+  "title": "장보기 목록 만들기",
+  "isSample": true,
+  "steps": [
+    {
+      "id": "add-item",
+      "title": "살 재료를 목록에 추가하기",
+      "conceptId": "list-update",
+      "code": "items = ['우유']\nitems.append('달걀')\nprint(items)",
+      "concept": "append는 기존 재료를 두고 새 재료 하나를 목록 끝에 추가합니다.",
+      "hint": "점 다음에 쓸 메서드 이름을 입력하세요.",
+      "quiz": {
+        "id": "append-item",
+        "kind": "blank",
+        "prompt": "items.____('사과')로 사과를 목록 끝에 추가하세요.",
+        "answer": "append"
+      }
+    },
+    {
+      "id": "record-order",
+      "title": "재료가 추가되는 순서 확인하기",
+      "conceptId": "list-update",
+      "code": "items = ['무']\nitems.append('콩')\nitems.append('파')\nprint(items[-1])",
+      "concept": "목록 끝에 항목을 차례로 붙이면 마지막으로 추가한 재료가 맨 끝에 옵니다.",
+      "hint": "콩을 넣은 다음에 무엇을 넣었는지 보세요.",
+      "quiz": {
+        "id": "last-added",
+        "kind": "choice",
+        "prompt": "이 코드가 마지막 줄에서 출력하는 재료는 무엇인가요?",
+        "choices": [
+          "무",
+          "콩",
+          "파"
+        ],
+        "answer": 2
+      }
+    },
+    {
+      "id": "count-items",
+      "title": "필요한 재료 수 세기",
+      "conceptId": "list-length",
+      "code": "items = ['우유', '달걀', '무']\nprint(len(items))",
+      "concept": "len은 현재 목록에 들어 있는 항목을 하나씩 세어 개수를 반환합니다.",
+      "hint": "따옴표로 감싼 재료 하나가 항목 하나입니다.",
+      "quiz": {
+        "id": "basket-length",
+        "kind": "choice",
+        "prompt": "이 장보기 목록으로 사야 할 재료는 몇 개인가요?",
+        "choices": [
+          "2",
+          "3",
+          "4"
+        ],
+        "answer": 1
+      }
+    },
+    {
+      "id": "measure-before",
+      "title": "재료를 담기 전 목록 길이 기록하기",
+      "conceptId": "list-length",
+      "code": "items = []\nbefore = len(items)\nitems.append('쌀')\nprint(before)",
+      "concept": "len을 호출한 그 시점의 길이가 저장됩니다. 그 뒤에 목록을 바꿔도 이미 저장한 숫자는 그대로입니다.",
+      "hint": "before에 대입하는 줄에서 목록이 비어 있는지 살펴보세요.",
+      "quiz": {
+        "id": "initial-length",
+        "kind": "blank",
+        "prompt": "마지막 줄이 출력하는 숫자를 입력하세요.",
+        "answer": "0"
+      }
+    }
+  ]
+}

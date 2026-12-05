@@ -1,0 +1,47 @@
+{
+  "slug": "sample-walk-total",
+  "version": 1,
+  "title": "일주일 걸음 수 합치기",
+  "isSample": true,
+  "steps": [
+    {
+      "id": "sum-walk",
+      "title": "매일의 걸음 수 더하기",
+      "conceptId": "accumulation",
+      "code": "total = 0\nfor n in [1200, 800, 500]:\n    total += n\nprint(total)",
+      "concept": "누적 합계를 반복문 바깥에서 0으로 만들면 매일의 기록이 이전 합계에 더해집니다.",
+      "hint": "합계 초기화는 한 번, 걸음 수 더하기는 매일 한 번 실행해야 합니다.",
+      "quiz": {
+        "id": "walk-lines",
+        "kind": "order",
+        "prompt": "사흘의 총 걸음 수를 출력하도록 코드 줄을 배치하세요.",
+        "choices": [
+          "    total += n",
+          "print(total)",
+          "total = 0",
+          "for n in [1200, 800, 500]:"
+        ],
+        "answer": [
+          2,
+          3,
+          0,
+          1
+        ]
+      }
+    },
+    {
+      "id": "continue-walk",
+      "title": "전날까지의 합계에서 이어 세기",
+      "conceptId": "accumulation",
+      "code": "total = 3000\nfor n in [1000, 500]:\n    total += n\nprint(total)",
+      "concept": "0 대신 이전 합계에서 누적을 시작하면 새 걸음 수도 기존 기록에 더해집니다.",
+      "hint": "기존 3,000걸음에 이틀 동안의 기록을 더하세요.",
+      "quiz": {
+        "id": "next-total",
+        "kind": "blank",
+        "prompt": "마지막에 출력할 합계를 숫자로 입력하세요.",
+        "answer": "4500"
+      }
+    }
+  ]
+}

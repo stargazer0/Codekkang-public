@@ -1,14 +1,15 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const sections = ["welcome", "registration", "placement", "assignment", "lesson"];
+const sections = ["welcome", "registration", "placement", "assignment", "lesson", "words", "review", "recommendation"];
 const levels = {beginner: "입문", basic: "기초", intermediate: "중급"};
-let learner, project, placement, pendingAnswer, pendingPlacement;
+let learner, project, placement, pendingAnswer, pendingPlacement, recommendation;
 let busy = false;
 
 function show(section) {
   for (const id of sections) byId(id).hidden = id !== section;
   byId("logout").hidden = section === "welcome" || section === "registration";
+  byId("study-nav").hidden = !learner?.projectSlug || byId("logout").hidden;
   byId("message").textContent = "";
   const heading = byId(section).querySelector("h1");
   heading.tabIndex = -1;
@@ -16,15 +17,16 @@ function show(section) {
 }
 
 function clearAccount() {
-  learner = project = placement = pendingAnswer = pendingPlacement = null;
+  learner = project = placement = pendingAnswer = pendingPlacement = recommendation = null;
+  for (const id of ["past-projects", "word-list", "review-list", "recommended-reason"]) byId(id).replaceChildren();
   byId("register-form").reset();
   byId("login-form").reset();
 }
 
-async function request(path, body) {
+async function request(path, body, method = "POST") {
   const options = {cache: "no-store", credentials: "same-origin"};
   if (body !== undefined) {
-    options.method = "POST";
+    options.method = method;
     options.headers = {"Content-Type": "application/json", "X-Codekkang-Request": "1"};
     options.body = JSON.stringify(body);
   }
@@ -53,8 +55,8 @@ function setBusy(value) {
   for (const button of document.querySelectorAll("button")) button.disabled = value;
 }
 
-function action(id, eventName, handler) {
-  byId(id).addEventListener(eventName, async (event) => {
+function listen(element, eventName, handler) {
+  element.addEventListener(eventName, async (event) => {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
@@ -68,6 +70,24 @@ function action(id, eventName, handler) {
       setBusy(false);
     }
   });
+}
+
+function action(id, eventName, handler) {
+  listen(byId(id), eventName, handler);
+}
+
+function element(tag, text) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return node;
+}
+
+function button(text, handler) {
+  const node = element("button", text);
+  node.type = "button";
+  node.className = "secondary";
+  listen(node, "click", handler);
+  return node;
 }
 
 function submissionKey() {
@@ -90,7 +110,7 @@ function metadata(isSample, version) {
   return (isSample ? "임시 샘플 · " : "") + "버전 " + version;
 }
 
-function showAssignment(user, result) {
+async function showAssignment(user, result) {
   learner = user;
   byId("assignment-title").textContent = user.projectSlug ? "내 프로젝트" : "수준 평가";
   byId("learner").textContent = user.username + (user.projectSlug
@@ -102,10 +122,19 @@ function showAssignment(user, result) {
       + "점 · " + levels[result.level] + " 수준 · 배정 프로젝트 버전 " + result.projectVersion;
   }
   show("assignment");
+  const past = byId("past-projects");
+  past.replaceChildren();
+  if (user.projectSlug) {
+    const previous = await request("/api/my-projects/previous");
+    if (previous.length) {
+      past.append(element("h2", "이전에 학습한 프로젝트"));
+      for (const p of previous) past.append(button(p.title + " · 버전 " + p.version, () => openProject(p.slug, p.version)));
+    }
+  }
 }
 
 async function enterAccount(user) {
-  showAssignment(user);
+  await showAssignment(user);
   if (!user.projectSlug) await openPlacement();
 }
 
@@ -169,7 +198,7 @@ action("placement-form", "submit", async () => {
     return;
   }
   pendingPlacement = null;
-  showAssignment({...learner, projectSlug: result.projectSlug}, result);
+  await showAssignment({...learner, projectSlug: result.projectSlug}, result);
 });
 
 action("logout", "click", async () => {
@@ -216,8 +245,11 @@ function renderQuiz(quiz) {
   }
 }
 
-async function openProject() {
-  project = await request("/api/projects/" + encodeURIComponent(learner.projectSlug));
+async function openProject(slug = learner.projectSlug, version, stepId) {
+  const params = new URLSearchParams();
+  if (version != null) params.set("version", version);
+  if (stepId) params.set("stepId", stepId);
+  project = await request("/api/projects/" + encodeURIComponent(slug) + (params.size ? "?" + params : ""));
   pendingAnswer = null;
   byId("project-title").textContent = project.title;
   byId("project-meta").textContent = metadata(project.isSample, project.version);
@@ -225,6 +257,9 @@ async function openProject() {
   byId("step-title").textContent = project.step.title;
   byId("step-code").textContent = project.step.code;
   byId("step-concept").textContent = project.step.concept;
+  const word = project.step.vocabulary;
+  byId("save-word").hidden = !word;
+  if (word) byId("save-word").textContent = "단어장에 저장 · " + word.term;
   byId("hint").textContent = project.step.hint;
   byId("lesson").querySelector("details").open = false;
   renderQuiz(project.quiz);
@@ -235,7 +270,81 @@ async function openProject() {
 }
 
 action("open-project", "click", () => learner.projectSlug ? openProject() : openPlacement());
-action("next-step", "click", openProject);
+action("next-step", "click", () => openProject(project.slug, project.version));
+
+async function saveWord(word) {
+  await request("/api/vocabulary/" + encodeURIComponent(word.id), {}, "PUT");
+  byId("message").textContent = "단어장에 저장했습니다. " + word.term;
+}
+
+action("save-word", "click", () => saveWord(project.step.vocabulary));
+action("nav-home", "click", async () => showAssignment(await request("/api/auth/me")));
+
+action("nav-words", "click", async () => {
+  const {items} = await request("/api/vocabulary");
+  const list = byId("word-list");
+  list.replaceChildren();
+  if (!items.length) list.append(element("p", "저장한 개념이 없습니다. 학습 중에 단어장에 저장할 수 있어요."));
+  for (const word of items) {
+    const card = document.createElement("article");
+    card.append(element("h2", word.term), element("p", word.definition));
+    list.append(card);
+  }
+  show("words");
+});
+
+action("nav-review", "click", async () => {
+  const {groups} = await request("/api/review");
+  const list = byId("review-list");
+  list.replaceChildren();
+  if (!groups.length) list.append(element("p", "아직 복습할 오답이 없습니다."));
+  for (const group of groups) {
+    const card = document.createElement("article");
+    card.append(element("h2", group.concept.term), element("p", group.concept.definition),
+      button("단어장에 저장", () => saveWord(group.concept)));
+    for (const item of group.items) {
+      const entry = document.createElement("div");
+      entry.className = "review-entry";
+      entry.append(element("h3", item.stepTitle), element("small", item.projectTitle + " · 버전 " + item.version),
+        element("p", item.prompt), element("p", "내 답 · " + item.submittedAnswer),
+        element("p", "힌트 · " + item.hint));
+      if (item.recovered) entry.append(element("p", "이후 정답을 제출한 문항입니다."));
+      entry.append(button("이 문항 다시 풀기", () => openProject(item.projectSlug, item.version, item.stepId)));
+      card.append(entry);
+    }
+    list.append(card);
+  }
+  show("review");
+});
+
+async function openRecommendation() {
+  recommendation = await request("/api/recommendations/next");
+  const r = recommendation;
+  byId("recommended-title").textContent = r.projectTitle;
+  byId("recommended-meta").textContent = levels[r.targetLevel] + " · " + metadata(r.isSample, r.projectVersion)
+    + (r.stepTitle ? " · " + r.stepTitle : "");
+  byId("recommended-reason").textContent = r.reason;
+  byId("follow-recommendation").textContent = {start: "추천 프로젝트 시작", continue: "이어서 학습", review: "추천 단계 복습"}[r.action];
+  show("recommendation");
+}
+
+action("nav-next", "click", openRecommendation);
+action("follow-recommendation", "click", async () => {
+  const r = recommendation;
+  if (r.action === "start") {
+    try {
+      const started = await request("/api/recommendations/start", {decisionKey: r.decisionKey});
+      learner = await request("/api/auth/me");
+      await openProject(started.projectSlug, started.projectVersion);
+    } catch (error) {
+      if (error.status !== 409) throw error;
+      await openRecommendation();
+      byId("message").textContent = "학습 기록이 바뀌어 최신 추천을 불러왔습니다.";
+    }
+  } else {
+    await openProject(r.projectSlug, r.projectVersion, r.stepId);
+  }
+});
 
 function quizAnswer() {
   const form = new FormData(byId("quiz-form"));

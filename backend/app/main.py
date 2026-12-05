@@ -9,7 +9,9 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .api.auth import router as auth_router
+from .api.insights import router as insights_router
 from .api.placement import router as placement_router
+from .api.recommendations import router as recommendation_router
 from .database import DatabaseUnavailable, database_is_ready
 from .learning import router as learning_router
 
@@ -20,6 +22,8 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 app.include_router(auth_router)
 app.include_router(placement_router)
 app.include_router(learning_router)
+app.include_router(insights_router)
+app.include_router(recommendation_router)
 
 
 @app.middleware("http")

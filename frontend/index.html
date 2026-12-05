@@ -15,6 +15,12 @@
         <button id="logout" type="button" hidden>로그아웃</button>
       </header>
       <main class="learning">
+        <nav id="study-nav" aria-label="학습 메뉴" hidden>
+          <button id="nav-home" type="button">내 프로젝트</button>
+          <button id="nav-words" type="button">단어장</button>
+          <button id="nav-review" type="button">오답 복습</button>
+          <button id="nav-next" type="button">다음 프로젝트 추천</button>
+        </nav>
         <section id="welcome">
           <h1>파이썬 프로젝트 학습</h1>
           <p>로그인하면 마지막으로 학습한 단계에서 이어갈 수 있습니다.</p>
@@ -50,6 +56,7 @@
           <p id="learner"></p>
           <p id="placement-result" hidden></p>
           <button id="open-project" type="button">배정된 프로젝트 열기</button>
+          <div id="past-projects"></div>
         </section>
         <section id="lesson" hidden>
           <h1 id="project-title"></h1>
@@ -59,12 +66,28 @@
           <h2 id="step-title"></h2>
           <pre><code id="step-code"></code></pre>
           <p id="step-concept"></p>
+          <button id="save-word" class="secondary" type="button" hidden></button>
           <details><summary>힌트 보기</summary><p id="hint"></p></details>
           <form id="quiz-form">
             <fieldset><legend id="prompt"></legend><div id="choices"></div></fieldset>
             <button>답 제출</button>
           </form>
           <button id="next-step" type="button" hidden>다음 단계 열기</button>
+        </section>
+        <section id="words" hidden>
+          <h1>내 단어장</h1>
+          <div id="word-list"></div>
+        </section>
+        <section id="review" hidden>
+          <h1>오답 복습</h1>
+          <div id="review-list"></div>
+        </section>
+        <section id="recommendation" hidden>
+          <h1>다음 프로젝트 추천</h1>
+          <h2 id="recommended-title"></h2>
+          <p id="recommended-meta" class="metadata"></p>
+          <p id="recommended-reason"></p>
+          <button id="follow-recommendation" type="button"></button>
         </section>
         <p id="message" role="status" aria-live="polite"></p>
       </main>

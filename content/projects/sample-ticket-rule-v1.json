@@ -1,0 +1,26 @@
+{
+  "slug": "sample-ticket-rule",
+  "version": 1,
+  "title": "놀이공원 입장권 판정하기",
+  "isSample": true,
+  "steps": [
+    {
+      "id": "check-age",
+      "title": "나이 조건 따라 요금 고르기",
+      "conceptId": "branching",
+      "code": "age = 12\nif age < 13:\n    print('어린이')\nelse:\n    print('일반')",
+      "concept": "조건 age < 13이 참이면 if의 본문을 실행합니다. 거짓이면 else의 본문을 실행합니다.",
+      "hint": "나이 12가 13보다 작은지 확인하세요.",
+      "quiz": {
+        "id": "ticket-type",
+        "kind": "choice",
+        "prompt": "이 손님에게 적용되는 요금 종류는 무엇인가요?",
+        "choices": [
+          "일반",
+          "어린이"
+        ],
+        "answer": 1
+      }
+    }
+  ]
+}

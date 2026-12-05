@@ -1,0 +1,207 @@
+import hashlib
+import json
+from collections import defaultdict
+from dataclasses import asdict
+from datetime import timedelta, timezone
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict, Field
+
+from ..database import transaction
+from ..history import load_recent_first_attempts
+from ..learning import _course_document
+from ..recommendation_rules import (
+    RULES_VERSION, WINDOW_DAYS, WINDOW_SIZE, Candidate, Decision, Enrollment, decide,
+)
+from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
+
+
+router = APIRouter(prefix="/api/recommendations", responses={
+    **UNAUTHORIZED, 503: {"description": "Database unavailable"},
+})
+DecisionKey = Annotated[str, Field(pattern="^[0-9a-f]{64}$")]
+
+
+class Recommendation(Decision):
+    decisionKey: DecisionKey
+
+
+class StartRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    decisionKey: DecisionKey
+
+
+class StartedProject(BaseModel):
+    projectSlug: str
+    projectVersion: int
+
+
+def _canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+
+
+def _learner(cursor, digest):
+    # The user lock serializes starts. Avoid taking gap locks for other users'
+    # missing enrollment rows when inserting two pins in the same transaction.
+    cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+    user = current_learner(cursor, digest, lock=True)
+    if user.slug is None:
+        raise HTTPException(409, "Complete placement before requesting a recommendation.")
+    return user
+
+
+def _candidates(cursor):
+    cursor.execute("""
+        SELECT c.level, c.project_slug, c.version, p.title,
+               JSON_UNQUOTE(JSON_EXTRACT(course.document, '$.isSample')) = 'true', sc.concept_id
+        FROM recommendation_candidates AS c
+        JOIN project_versions AS p ON (p.slug, p.version) = (c.project_slug, c.version)
+        JOIN course_projects AS course ON (course.slug, course.version) = (c.project_slug, c.version)
+        LEFT JOIN step_concepts AS sc ON (sc.project_slug, sc.version) = (c.project_slug, c.version)
+        ORDER BY c.level, c.project_slug, c.version, sc.concept_id
+    """)
+    concepts = defaultdict(set)
+    for level, slug, version, title, is_sample, concept in cursor.fetchall():
+        group = concepts[(level, slug, version, title, bool(is_sample))]
+        if concept:
+            group.add(concept)
+    return [Candidate(slug, version, title, level, tuple(sorted(ids)), is_sample)
+            for (level, slug, version, title, is_sample), ids in concepts.items()]
+
+
+def _enrollments(cursor, user, initial_level):
+    # Recover levels at the time the learner actually started each pin, even if
+    # the active release has since retired that version or changed its level.
+    cursor.execute("""
+        SELECT d.result_json FROM recommendation_starts AS started
+        JOIN recommendation_decisions AS d USING (user_id, decision_key)
+        WHERE started.user_id = %s
+    """, (user.id,))
+    started_projects = {}
+    for (raw,) in cursor.fetchall():
+        result = json.loads(raw)
+        focus = result["evidence"]["weakConceptId"] if result["reasonCode"] == "practice_concept" else None
+        started_projects[(result["projectSlug"], result["projectVersion"])] = (result["targetLevel"], focus)
+    cursor.execute("""
+        SELECT p.slug, p.version, p.title, s.step_id, s.title, COALESCE(sp.score, 0),
+               COALESCE(JSON_UNQUOTE(JSON_EXTRACT(course.document, '$.isSample')) = 'true', 1)
+        FROM project_versions AS p
+        LEFT JOIN course_projects AS course ON (course.slug, course.version) = (p.slug, p.version)
+        JOIN steps AS s ON (s.project_slug, s.version) = (p.slug, p.version)
+        LEFT JOIN step_progress AS sp ON sp.user_id = %s AND
+            (sp.project_slug, sp.version, sp.step_id) = (p.slug, p.version, s.step_id)
+        WHERE (p.slug, p.version) = (%s, %s) OR EXISTS (
+            SELECT 1 FROM learner_projects AS lp WHERE lp.user_id = %s AND
+                (lp.project_slug, lp.version) = (p.slug, p.version)
+        )
+        ORDER BY p.slug, p.version, s.step_id
+    """, (user.id, user.slug, user.version, user.id))
+    pins = {}
+    for slug, version, title, step_id, step_title, score, is_sample in cursor.fetchall():
+        key = (slug, version)
+        if key not in pins:
+            level, focus = started_projects.get(key, (initial_level, None))
+            pins[key] = Enrollment(slug, version, title, level, [], focus, bool(is_sample))
+        pins[key].steps.append((step_id, step_title, score == 100))
+    current = pins[(user.slug, user.version)]
+    document = _course_document(cursor, user)
+    if document:
+        steps = {step[0]: step for step in current.steps}
+        current.steps = [steps[s["id"]] for s in document["steps"]]
+    return current, list(pins.values())
+
+
+def _decision(cursor, user):
+    cursor.execute("""
+        SELECT level, form_version, project_slug, project_version FROM placement_results WHERE user_id = %s
+    """, (user.id,))
+    placement = cursor.fetchone()
+    initial_level = placement[0] if placement else "beginner"
+    current, projects = _enrollments(cursor, user, initial_level)
+    candidates = _candidates(cursor)
+    cursor.execute("SELECT UTC_TIMESTAMP(6)")
+    now = cursor.fetchone()[0].replace(tzinfo=timezone.utc)
+    recent = load_recent_first_attempts(
+        cursor, user.id, {(p.slug, p.version) for p in projects if p.level == current.level},
+        now - timedelta(days=WINDOW_DAYS), now, WINDOW_SIZE,
+    )
+    decision = decide(initial_level, current, projects, candidates, recent)
+    # Store the complete inputs used by this rule version, without submitted answers.
+    evidence = {
+        "initialPlacement": list(placement) if placement else None,
+        "currentPin": [current.slug, current.version],
+        "projects": [asdict(p) for p in projects], "candidates": [asdict(p) for p in candidates],
+        "windowDays": WINDOW_DAYS, "windowQuestions": WINDOW_SIZE,
+        "firstAttempts": [{
+            "projectSlug": a.project_slug, "projectVersion": a.version, "questionId": a.question_id,
+            "stepId": a.step_id, "conceptId": a.concept.id if a.concept else None,
+            "conceptTerm": a.concept.term if a.concept else None,
+            "correct": a.correct, "attemptedAt": a.attempted_at.isoformat(), "submissionKey": a.submission_key,
+        } for a in recent],
+    }
+    result = decision.model_dump()
+    key = hashlib.sha256(_canonical([user.id, RULES_VERSION, evidence, result]).encode()).hexdigest()
+    return Recommendation(**result, decisionKey=key), evidence
+
+
+@router.get("/next", responses={409: {"description": "Placement required"}})
+def next_recommendation(token: SessionToken) -> Recommendation:
+    digest = require_token(token)
+    with transaction() as cursor:
+        user = _learner(cursor, digest)
+        result, evidence = _decision(cursor, user)
+        # The learner lock serializes decision reads and starts across sessions.
+        cursor.execute("""
+            SELECT 1 FROM recommendation_decisions WHERE user_id = %s AND decision_key = %s
+        """, (user.id, result.decisionKey))
+        if not cursor.fetchone():
+            cursor.execute("""
+                INSERT INTO recommendation_decisions(user_id, decision_key, rules_version, evidence_json, result_json)
+                VALUES (%s, %s, %s, %s, %s)
+            """, (user.id, result.decisionKey, RULES_VERSION, _canonical(evidence), _canonical(result.model_dump())))
+    return result
+
+
+@router.post("/start", dependencies=mutation, responses=MUTATION_ERRORS | {
+    404: {"description": "Recommendation not found for this learner"},
+    409: {"description": "Placement required, recommendation changed, or project already current"},
+})
+def start_recommendation(body: StartRequest, token: SessionToken) -> StartedProject:
+    digest = require_token(token)
+    with transaction() as cursor:
+        user = _learner(cursor, digest)
+        cursor.execute("""
+            SELECT d.result_json, started.decision_key FROM recommendation_decisions AS d
+            LEFT JOIN recommendation_starts AS started USING (user_id, decision_key)
+            WHERE d.user_id = %s AND d.decision_key = %s
+        """, (user.id, body.decisionKey))
+        record = cursor.fetchone()
+        if record is None:
+            raise HTTPException(404, "Recommendation not found.")
+        saved = json.loads(record[0])
+        started = StartedProject(projectSlug=saved["projectSlug"], projectVersion=saved["projectVersion"])
+        if record[1]:
+            return started
+        if saved["action"] != "start":
+            raise HTTPException(409, "Open the current project step.")
+        latest, _ = _decision(cursor, user)
+        if latest.decisionKey != body.decisionKey:
+            raise HTTPException(409, "The recommendation has changed. Refresh before starting.")
+        # Record the outgoing pin too. New placement assignments and the legacy
+        # demo can exist before this learner's first recommendation start.
+        for slug, version in ((user.slug, user.version), (started.projectSlug, started.projectVersion)):
+            pin = (user.id, slug, version)
+            cursor.execute("""
+                INSERT INTO learner_projects (user_id, project_slug, version)
+                SELECT %s, %s, %s FROM DUAL WHERE NOT EXISTS (
+                    SELECT 1 FROM learner_projects WHERE user_id = %s AND project_slug = %s AND version = %s
+                )
+            """, (*pin, *pin))
+        cursor.execute("""
+            UPDATE assignments SET project_slug = %s, version = %s WHERE user_id = %s
+        """, (started.projectSlug, started.projectVersion, user.id))
+        cursor.execute("""
+            INSERT INTO recommendation_starts (user_id, decision_key) VALUES (%s, %s)
+        """, (user.id, body.decisionKey))
+    return started

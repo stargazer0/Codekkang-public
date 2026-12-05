@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        baseline: [fresh, existing-v1, existing-v2]
+        baseline: [fresh, existing-v1, existing-v2, existing-v3]
     env:
       COMPOSE_FILE: infra/local/compose.yaml
       COMPOSE_PROJECT_NAME: codekkang-ci-${{ matrix.baseline }}
@@ -63,6 +63,7 @@ jobs:
           case "${{ matrix.baseline }}" in
             existing-v1) python -m backend.tests.check_demo_migration prepare-v1 ;;
             existing-v2) python -m backend.tests.check_demo_migration prepare-v2 ;;
+            existing-v3) python -m backend.tests.check_demo_migration prepare-v3 ;;
           esac
           docker compose stop db
           docker compose up -d --wait --wait-timeout 120 db
@@ -82,6 +83,10 @@ jobs:
         run: python -m backend.tests.demo_flow
       - name: Verify placement, publication and version-pinned learning
         run: python -m backend.tests.placement_flow
+      - name: Verify vocabulary, review, recommendations and catalog publication
+        run: |
+          python -m backend.tests.personalization_flow
+          python -m backend.tests.catalog_publication
       - name: Print service logs on failure
         if: failure()
         run: docker compose logs --no-color

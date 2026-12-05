@@ -1,0 +1,101 @@
+{
+  "concepts": [
+    {
+      "id": "arithmetic",
+      "title": "산술 연산",
+      "description": "수의 합, 차 등을 계산하는 연산입니다. 예를 들어 5000 - 1200은 남은 금액 3800을 구합니다."
+    },
+    {
+      "id": "variables",
+      "title": "변수와 대입",
+      "description": "변수는 값에 붙인 이름입니다. 이름에 다시 대입하면 그다음 줄부터 새 값을 읽습니다."
+    },
+    {
+      "id": "list-update",
+      "title": "리스트 항목 추가",
+      "description": "리스트에 append(값)를 호출하면 기존 항목 다음에 값 하나를 넣습니다."
+    },
+    {
+      "id": "list-length",
+      "title": "리스트 길이",
+      "description": "len(리스트)는 호출한 시점에 리스트에 들어 있는 항목 수를 반환합니다. 빈 리스트의 길이는 0입니다."
+    },
+    {
+      "id": "accumulation",
+      "title": "반복과 누적",
+      "description": "반복 전에 합계를 초기화하고 본문에서 현재 값을 더하면 지금까지 처리한 값의 합이 남습니다."
+    },
+    {
+      "id": "branching",
+      "title": "조건에 따른 선택",
+      "description": "if는 조건의 참·거짓에 따라 실행할 코드 블록을 고릅니다. else는 조건이 거짓일 때 실행됩니다."
+    }
+  ],
+  "legacyMappings": [
+    {
+      "projectSlug": "lunch-total",
+      "projectVersion": 1,
+      "steps": [
+        {
+          "stepId": "sum-prices",
+          "questionId": "total",
+          "conceptId": "arithmetic"
+        }
+      ]
+    },
+    {
+      "projectSlug": "sample-pocket-money",
+      "projectVersion": 1,
+      "steps": [
+        {
+          "stepId": "balance",
+          "questionId": "remaining-money",
+          "conceptId": "arithmetic"
+        }
+      ]
+    },
+    {
+      "projectSlug": "sample-market-list",
+      "projectVersion": 1,
+      "steps": [
+        {
+          "stepId": "add-item",
+          "questionId": "append-item",
+          "conceptId": "list-update"
+        },
+        {
+          "stepId": "count-items",
+          "questionId": "count-in-order",
+          "conceptId": "list-length"
+        }
+      ]
+    },
+    {
+      "projectSlug": "sample-market-list",
+      "projectVersion": 2,
+      "steps": [
+        {
+          "stepId": "add-item",
+          "questionId": "append-item",
+          "conceptId": "list-update"
+        },
+        {
+          "stepId": "count-items",
+          "questionId": "count-in-order",
+          "conceptId": "list-length"
+        }
+      ]
+    },
+    {
+      "projectSlug": "sample-scoreboard",
+      "projectVersion": 1,
+      "steps": [
+        {
+          "stepId": "running-total",
+          "questionId": "sum-rounds",
+          "conceptId": "accumulation"
+        }
+      ]
+    }
+  ]
+}

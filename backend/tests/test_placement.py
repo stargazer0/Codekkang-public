@@ -1,0 +1,209 @@
+import json
+from contextlib import nullcontext
+from hashlib import sha256
+from unittest.mock import Mock
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+from pymysql.err import IntegrityError
+
+from backend.app import passwords
+from backend.app.api import auth, placement
+from backend.app.main import app
+
+
+ORIGIN = "https://demo.test"
+HEADERS = {"Origin": ORIGIN, "X-Codekkang-Request": "1"}
+CREDENTIALS = {"username": "New-learner_1", "password": "new password"}
+UNASSIGNED = (18, CREDENTIALS["username"], None, None)
+FORM = {
+    "version": 5, "title": "Sample placement", "isSample": True,
+    "questions": [
+        {"id": "a", "prompt": "First?", "choices": ["A", "B"], "correctIndex": 1},
+        {"id": "b", "prompt": "Second?", "choices": ["A", "B", "C"], "correctIndex": 2},
+    ],
+    "bands": [
+        {"minScore": 2, "level": "intermediate", "projectSlug": "hard", "projectVersion": 8},
+        {"minScore": 0, "level": "beginner", "projectSlug": "easy", "projectVersion": 3},
+        {"minScore": 1, "level": "basic", "projectSlug": "medium", "projectVersion": 2},
+    ],
+}
+BODY = {"version": 5, "answers": {"a": 0, "b": 2}, "submissionKey": str(uuid4())}
+
+
+@pytest.fixture
+def client():
+    with TestClient(app, base_url=ORIGIN) as test_client:
+        yield test_client
+
+
+@pytest.fixture
+def cursor(monkeypatch):
+    cursor = Mock()
+    for module in (auth, placement):
+        monkeypatch.setattr(module, "transaction", lambda: nullcontext(cursor))
+    return cursor
+
+
+@pytest.fixture
+def signed_in(client):
+    client.cookies.set(auth.SESSION_COOKIE, "x" * 43)
+    return client
+
+
+def test_register_creates_account_and_hashed_session_then_allows_login(client, cursor):
+    cursor.lastrowid = UNASSIGNED[0]
+    response = client.post("/api/auth/register", json=CREDENTIALS, headers=HEADERS)
+    expected = {"username": CREDENTIALS["username"], "projectSlug": None}
+    assert response.status_code == 201 and response.json() == expected
+    assert response.headers["cache-control"] == "no-store"
+    credential_write, session_write = cursor.execute.call_args_list
+    username, encoded = credential_write.args[1]
+    assert username == CREDENTIALS["username"]
+    assert passwords.verify_password(CREDENTIALS["password"], encoded)
+    token = response.cookies[auth.SESSION_COOKIE]
+    assert session_write.args[1] == (sha256(token.encode()).hexdigest(), UNASSIGNED[0], auth.SESSION_SECONDS)
+    assert all(flag in response.headers["set-cookie"].lower() for flag in ("secure", "httponly", "samesite=lax"))
+    cursor.fetchone.side_effect = [UNASSIGNED, (*UNASSIGNED[:2], encoded, None)]
+    assert client.get("/api/auth/me").json() == expected
+    assert client.post("/api/auth/login", json=CREDENTIALS, headers=HEADERS).json() == expected
+
+
+@pytest.mark.parametrize("patch", [
+    {"username": "ab"}, {"username": "x" * 33}, {"username": "사용자"}, {"username": "user.name"},
+    {"username": "ok\n"}, {"password": "short"}, {"password": "z" * 129}, {"projectSlug": "hard"},
+])
+def test_invalid_register_does_not_echo_credentials_or_write(client, cursor, patch):
+    value = {**CREDENTIALS, **patch}
+    response = client.post("/api/auth/register", json=value, headers=HEADERS)
+    assert response.status_code == 422
+    assert value["password"] not in response.text
+    cursor.execute.assert_not_called()
+
+
+def test_duplicate_registration_never_starts_session(client, cursor):
+    cursor.execute.side_effect = IntegrityError(1062, "duplicate test account")
+    response = client.post("/api/auth/register", json=CREDENTIALS, headers=HEADERS)
+    assert response.status_code == 409 and "set-cookie" not in response.headers
+    assert "duplicate test account" not in response.text and CREDENTIALS["password"] not in response.text
+    assert cursor.execute.call_count == 1
+
+
+@pytest.mark.parametrize(("route", "body"), [
+    ("/api/auth/register", CREDENTIALS), ("/api/placement/attempts", BODY),
+])
+def test_new_mutations_require_same_origin_marker_and_json(client, cursor, route, body):
+    assert client.post(route, json=body).status_code == 403
+    assert client.post(route, json=body, headers={**HEADERS, "Origin": "null"}).status_code == 403
+    assert client.post(route, content="{}", headers={**HEADERS, "Content-Type": "text/plain"}).status_code == 415
+    cursor.execute.assert_not_called()
+
+
+def test_placement_requires_session(client, cursor):
+    assert client.get("/api/placement").status_code == 401
+    assert client.post("/api/placement/attempts", json=BODY, headers=HEADERS).status_code == 401
+    cursor.execute.assert_not_called()
+
+
+def test_active_form_exposes_only_public_fields(signed_in, cursor):
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM),)]
+    response = signed_in.get("/api/placement")
+    assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
+    assert response.json() == {
+        "version": 5, "title": "Sample placement", "isSample": True,
+        "questions": [{k: q[k] for k in ("id", "prompt", "choices")} for q in FORM["questions"]],
+    }
+    isolation, learner, draft, active, pin = cursor.execute.call_args_list
+    assert "READ COMMITTED" in isolation.args[0] and "FOR UPDATE" in learner.args[0]
+    assert draft.args[1] == (UNASSIGNED[0],)
+    assert "active_placement" in active.args[0]
+    assert pin.args[1] == (UNASSIGNED[0], FORM["version"])
+
+
+def test_returning_learner_reopens_pinned_form_without_reading_active_version(signed_in, cursor):
+    cursor.fetchone.side_effect = [UNASSIGNED, (json.dumps(FORM),)]
+    assert signed_in.get("/api/placement").json()["version"] == FORM["version"]
+    assert "placement_drafts" in cursor.execute.call_args.args[0]
+    assert cursor.execute.call_args.args[1] == (UNASSIGNED[0],)
+    assert not any("active_placement" in call.args[0] for call in cursor.execute.call_args_list)
+
+
+def test_assigned_learner_can_read_active_form_without_creating_a_draft(signed_in, cursor):
+    cursor.fetchone.side_effect = [(*UNASSIGNED[:2], "demo", 1), (json.dumps(FORM),)]
+    assert signed_in.get("/api/placement").json()["version"] == FORM["version"]
+    assert "active_placement" in cursor.execute.call_args.args[0]
+    assert not any("placement_drafts" in call.args[0] for call in cursor.execute.call_args_list)
+
+
+@pytest.mark.parametrize(("answers", "score", "level", "slug", "project_version"), [
+    ({"a": 0, "b": 0}, 0, "beginner", "easy", 3),
+    ({"a": 0, "b": 2}, 1, "basic", "medium", 2),
+    ({"a": 1, "b": 2}, 2, "intermediate", "hard", 8),
+])
+def test_attempt_grades_the_requested_version_and_pins_assignment(
+    signed_in, cursor, answers, score, level, slug, project_version,
+):
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"])]
+    response = signed_in.post("/api/placement/attempts", json={**BODY, "answers": answers}, headers=HEADERS)
+    assert response.status_code == 200
+    assert response.json() == {
+        "score": score, "maxScore": 2, "level": level, "projectSlug": slug,
+        "projectVersion": project_version, "formVersion": 5,
+    }
+    isolation, learner, previous, selected, assignment, result, cleanup = cursor.execute.call_args_list
+    assert "READ COMMITTED" in isolation.args[0] and "FOR UPDATE" in learner.args[0]
+    assert previous.args[1] == (UNASSIGNED[0],)
+    assert selected.args[1] == (UNASSIGNED[0], 5)
+    assert assignment.args[1] == (UNASSIGNED[0], slug, project_version)
+    assert result.args[1][:-1] == (UNASSIGNED[0], 5, score, level, slug, project_version, BODY["submissionKey"])
+    assert json.loads(result.args[1][-1]) == answers
+    assert "DELETE FROM placement_drafts" in cleanup.args[0] and cleanup.args[1] == (UNASSIGNED[0],)
+
+
+def test_cannot_submit_version_other_than_draft_or_current_undrafted_version(signed_in, cursor):
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 6)]
+    assert signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).status_code == 409
+    assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
+
+
+@pytest.mark.parametrize(("patch", "status"), [
+    ({"answers": {"b": 2, "a": 0}}, 200), ({"answers": {"a": 1, "b": 2}}, 409),
+    ({"version": 6}, 409), ({"submissionKey": str(uuid4())}, 409),
+])
+def test_recorded_result_replays_only_for_identical_intent(signed_in, cursor, patch, status):
+    cursor.fetchone.side_effect = [
+        (*UNASSIGNED[:2], "medium", 2), (5, 1, "basic", "medium", 2, BODY["submissionKey"], '{"a":0,"b":2}'),
+    ]
+    response = signed_in.post("/api/placement/attempts", json={**BODY, **patch}, headers=HEADERS)
+    assert response.status_code == status
+    assert cursor.execute.call_count == 3
+    if status == 200:
+        assert response.json() == {
+            "score": 1, "maxScore": 2, "level": "basic", "projectSlug": "medium",
+            "projectVersion": 2, "formVersion": 5,
+        }
+
+
+def test_assigned_legacy_account_cannot_replace_assignment(signed_in, cursor):
+    cursor.fetchone.side_effect = [(*UNASSIGNED[:2], "demo", 1), None]
+    assert signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).status_code == 409
+    assert cursor.execute.call_count == 3
+
+
+@pytest.mark.parametrize("patch", [
+    {"answers": {"a": 0}}, {"answers": {"a": 0, "c": 1}}, {"answers": {"a": 2, "b": 0}},
+    {"answers": {"a": 0, "b": -1}}, {"answers": {"a": True, "b": 0}}, {"answers": {"a": "0", "b": 0}},
+    {"answers": {}}, {"version": True}, {"version": 0}, {"submissionKey": "bad"}, {"userId": 33},
+])
+def test_invalid_answers_or_spoofed_identity_cannot_assign(signed_in, cursor, patch):
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"])]
+    assert signed_in.post("/api/placement/attempts", json={**BODY, **patch}, headers=HEADERS).status_code == 422
+    assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
+
+
+def test_missing_form_returns_404_without_writing(signed_in, cursor):
+    cursor.fetchone.side_effect = [UNASSIGNED, None, None, UNASSIGNED, None, None]
+    assert signed_in.get("/api/placement").status_code == 404
+    assert signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).status_code == 404
+    assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)

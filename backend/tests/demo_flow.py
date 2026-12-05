@@ -31,7 +31,9 @@ class Client:
         with closing(HTTPConnection("127.0.0.1", self.port, timeout=10)) as connection:
             connection.request(method, path, json.dumps(data) if data is not None else None, headers)
             response = connection.getresponse()
-            assert response.status == status, f"{method} {path}: expected {status}, received {response.status}"
+            self.last_status = response.status
+            accepted = status if isinstance(status, tuple) else (status,)
+            assert response.status in accepted, f"{method} {path}: expected {status}, received {response.status}"
             if cookie := response.getheader("Set-Cookie"):
                 self.cookie = "; ".join(f"{name}={item.value}" for name, item in SimpleCookie(cookie).items())
             body = response.read()
@@ -57,6 +59,11 @@ def attempt(index, key=None):
 def check_grade(response, *, correct, progress):
     assert response["correct"] is correct, "Unexpected grading result"
     assert response["progress"] == progress, response["progress"]
+
+
+def attempt_count():
+    return int(query("""SELECT COUNT(*) FROM quiz_attempts q JOIN users u ON u.id=q.user_id
+                        WHERE u.username IN ('demo','ci_second')""")[0])
 
 
 def run():
@@ -95,7 +102,7 @@ def run():
     check_grade(student.request("POST", ATTEMPTS, wrong), correct=False, progress=EMPTY)
     check_grade(student.request("POST", ATTEMPTS, attempt(0)), correct=False, progress=COMPLETE)
     assert student.request("GET", PROJECT)["progress"] == COMPLETE
-    assert query("SELECT COUNT(*) FROM quiz_attempts") == ["3"], "Retries inserted extra attempts"
+    assert attempt_count() == 3, "Retries inserted extra attempts"
 
     # Seed a second assigned learner only in this test project. Reuse the same key across accounts.
     query("""
@@ -108,7 +115,7 @@ def run():
     second.login("ci_second")
     assert second.request("GET", PROJECT)["progress"] == EMPTY
     check_grade(second.request("POST", ATTEMPTS, dict(right, choiceIndex=0)), correct=False, progress=EMPTY)
-    assert query("SELECT COUNT(*) FROM quiz_attempts") == ["4"], "The second learner's attempt was lost"
+    assert attempt_count() == 4, "The second learner's attempt was lost"
     assert student.request("GET", PROJECT)["progress"] == COMPLETE
 
     stale = Client(port)
@@ -128,7 +135,7 @@ def run():
     """)
     second.request("GET", "/api/auth/me", status=401)
     assert returning.request("GET", PROJECT)["progress"] == COMPLETE
-    assert query("SELECT COUNT(*) FROM quiz_attempts") == ["4"]
+    assert attempt_count() == 4
     print("Learner flow passed: concurrent replay, account isolation, logout and persisted progress verified.")
 
 

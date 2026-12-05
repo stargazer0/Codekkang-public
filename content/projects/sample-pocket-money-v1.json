@@ -1,0 +1,22 @@
+{
+  "slug": "sample-pocket-money",
+  "version": 1,
+  "title": "용돈 잔액 계산기",
+  "isSample": true,
+  "steps": [
+    {
+      "id": "balance",
+      "title": "간식값을 빼고 잔액 구하기",
+      "code": "allowance = 5000\nsnack = 1200\nbalance = allowance - snack\nprint(balance)",
+      "concept": "변수에는 이름을 붙여 값을 보관할 수 있습니다. 이 계산기는 처음 받은 용돈에서 쓴 돈을 빼고 결과를 balance에 저장합니다.",
+      "hint": "처음 받은 5,000원에서 간식값 1,200원을 빼 보세요.",
+      "quiz": {
+        "id": "remaining-money",
+        "kind": "choice",
+        "prompt": "마지막 줄에서 출력하는 잔액은 얼마일까요?",
+        "choices": ["1200", "3800", "6200"],
+        "answer": 1
+      }
+    }
+  ]
+}

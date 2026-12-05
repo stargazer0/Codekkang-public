@@ -1,4 +1,4 @@
-"""Apply schema version 2 and provision the assigned demo in the running Compose db."""
+"""Validate or publish the learning catalog and provision the running Compose db."""
 
 import argparse
 import os
@@ -6,9 +6,15 @@ from pathlib import Path
 import subprocess
 import sys
 
+if __package__:
+    from .catalog import load_catalog, publication_sql
+else:
+    from catalog import load_catalog, publication_sql
+
 
 MIGRATIONS = Path(__file__).resolve().parent
 PROJECT = MIGRATIONS.parents[1] / "content" / "projects" / "lunch-total-v1.sql"
+DEFAULT_MANIFEST = MIGRATIONS.parents[1] / "content" / "manifest.json"
 DEFAULT_COMPOSE = MIGRATIONS.parents[1] / "infra" / "local" / "compose.yaml"
 
 # Read names and the socket password from the running container. Version 1's
@@ -24,6 +30,10 @@ sed -e "s/__M1_DB__/$MARIADB_DATABASE/g" -e "s/__M1_USER__/$MARIADB_USER/g" |
 
 
 def provision(args: argparse.Namespace, password_hash: str) -> int:
+    release = load_catalog(args.manifest)
+    if args.check:
+        print(f"Catalog valid: placement v{release.form['version']}, {len(release.projects)} projects.")
+        return 0
     if not (
         32 <= len(password_hash) <= 255
         and password_hash.isascii()
@@ -36,11 +46,16 @@ def provision(args: argparse.Namespace, password_hash: str) -> int:
     encoded = password_hash.encode("ascii").hex()
     sql = "\n".join([
         (MIGRATIONS / "003_learning_schema.sql").read_text(encoding="utf-8"),
+        (MIGRATIONS / "005_catalog_schema.sql").read_text(encoding="utf-8"),
         "START TRANSACTION;",
         f"SET @demo_password_hash = UNHEX('{encoded}');",
         PROJECT.read_text(encoding="utf-8"),
         (MIGRATIONS / "004_demo_seed.sql").read_text(encoding="utf-8"),
-        "SELECT 'ccle_m1_committed';",
+        publication_sql(release),
+        "INSERT INTO schema_migrations (version) VALUES (3) ON DUPLICATE KEY UPDATE version = VALUES(version);",
+        "COMMIT;",
+        "DO RELEASE_LOCK(@migration_lock);",
+        "SELECT 'ccle_catalog_committed';",
     ])
     command = ["sudo", "-n", "/usr/bin/docker"] if args.sudo else ["docker"]
     command.append("compose")
@@ -59,14 +74,14 @@ def provision(args: argparse.Namespace, password_hash: str) -> int:
     child_env = os.environ.copy()
     child_env.pop("DEMO_PASSWORD_HASH", None)
     result = subprocess.run(command, input=sql.encode("utf-8"), capture_output=True, env=child_env)
-    if result.returncode or result.stdout.splitlines()[-1:] != [b"ccle_m1_committed"]:
+    if result.returncode or result.stdout.splitlines()[-1:] != [b"ccle_catalog_committed"]:
         # The client can include the failing statement in its diagnostics.
         error = result.stderr.decode("utf-8", errors="replace")
         for secret in (encoded, password_hash):
             error = error.replace(secret, "[redacted]")
-        print(error.strip() or "MariaDB did not confirm the committed demo seed.", file=sys.stderr)
+        print(error.strip() or "MariaDB did not confirm the committed catalog.", file=sys.stderr)
         return result.returncode or 1
-    print("MariaDB schema version 2 and demo assignment are ready.")
+    print(f"MariaDB schema version 3 and placement v{release.form['version']} are ready.")
     return 0
 
 
@@ -78,6 +93,8 @@ def main() -> int:
     )
     parser.add_argument("--sudo", action="store_true", help="run Docker through sudo -n /usr/bin/docker")
     parser.add_argument("--env-file", help="Compose environment file path")
+    parser.add_argument("--check", action="store_true", help="validate the catalog offline and exit")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST, help="catalog manifest JSON path")
     parser.add_argument(
         "-f", "--file", action="append",
         help="Compose file, repeatable (default: infra/local/compose.yaml)",

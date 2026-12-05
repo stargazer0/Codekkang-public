@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        baseline: [fresh, existing-v1]
+        baseline: [fresh, existing-v1, existing-v2]
     env:
       COMPOSE_FILE: infra/local/compose.yaml
       COMPOSE_PROJECT_NAME: codekkang-ci-${{ matrix.baseline }}
@@ -57,10 +57,13 @@ jobs:
                   print(f"{key}={value}", file=env)
       - name: Initialize the database volume
         run: docker compose up -d --wait --wait-timeout 120 db
-      - name: Preserve an existing v1 volume across a database restart
-        if: matrix.baseline == 'existing-v1'
+      - name: Preserve an existing volume across a database restart
+        if: matrix.baseline != 'fresh'
         run: |
-          python -m backend.tests.check_demo_migration prepare-v1
+          case "${{ matrix.baseline }}" in
+            existing-v1) python -m backend.tests.check_demo_migration prepare-v1 ;;
+            existing-v2) python -m backend.tests.check_demo_migration prepare-v2 ;;
+          esac
           docker compose stop db
           docker compose up -d --wait --wait-timeout 120 db
       - name: Check provisioning, reapplication and runtime privileges
@@ -77,6 +80,8 @@ jobs:
             | python3 -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok", "database": "ok"}'
       - name: Check the learner flow, concurrent retries and persisted progress
         run: python -m backend.tests.demo_flow
+      - name: Verify placement, publication and version-pinned learning
+        run: python -m backend.tests.placement_flow
       - name: Print service logs on failure
         if: failure()
         run: docker compose logs --no-color

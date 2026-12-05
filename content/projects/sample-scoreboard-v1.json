@@ -1,0 +1,22 @@
+{
+  "slug": "sample-scoreboard",
+  "version": 1,
+  "title": "경기 점수 집계기",
+  "isSample": true,
+  "steps": [
+    {
+      "id": "running-total",
+      "title": "라운드별 점수 누적하기",
+      "code": "total = 0\nfor points in [3, 1, 4]:\n    total += points\nprint(total)",
+      "concept": "누적 변수는 반복문을 한 번 돌 때마다 값을 갱신합니다. total을 반복문 밖에서 초기화해야 지난 라운드의 점수를 보존할 수 있습니다.",
+      "hint": "누적값을 먼저 0으로 놓고, 반복문 본문에서 점수를 더한 뒤 마지막에 출력하세요.",
+      "quiz": {
+        "id": "sum-rounds",
+        "kind": "order",
+        "prompt": "세 라운드가 끝난 뒤 합계 8을 한 번 출력하도록 네 줄을 배치하세요.",
+        "choices": ["    total += points", "print(total)", "total = 0", "for points in [3, 1, 4]:"],
+        "answer": [2, 3, 0, 1]
+      }
+    }
+  ]
+}

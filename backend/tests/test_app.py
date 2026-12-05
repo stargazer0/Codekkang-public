@@ -68,6 +68,22 @@ def test_openapi_documents_health_and_both_readiness_responses(client):
     assert set(paths["/api/ready"]["get"]["responses"]) == {"200", "503"}
 
 
+def test_openapi_documents_registration_and_authenticated_placement(client):
+    schema = client.get("/openapi.json").json()
+    paths = schema["paths"]
+    assert {"201", "403", "409", "415", "422", "503"} <= set(
+        paths["/api/auth/register"]["post"]["responses"]
+    )
+    form = paths["/api/placement"]["get"]
+    attempts = paths["/api/placement/attempts"]["post"]
+    assert form["security"] == attempts["security"] == [{"APIKeyCookie": []}]
+    assert {"200", "401", "404", "503"} <= set(form["responses"])
+    assert {"200", "401", "403", "404", "409", "415", "422", "503"} <= set(attempts["responses"])
+    models = schema["components"]["schemas"]
+    assert set(models["PlacementForm"]["properties"]) == {"version", "title", "isSample", "questions"}
+    assert set(models["PlacementQuestion"]["properties"]) == {"id", "prompt", "choices"}
+
+
 def test_health_is_ok_without_database_configuration(client):
     response = client.get("/api/health")
 

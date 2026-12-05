@@ -51,6 +51,12 @@ python -m backend.export_openapi --check
 
 API를 변경한 뒤 `python -m backend.export_openapi`로 `contracts/openapi.json`을 갱신합니다. 구체적인 이관 기준은 [아키텍처와 이관 범위](docs/architecture/foundation.md)를 참고하세요.
 
-## 첫 학습 시연
+## 회원가입과 수준별 학습
+
+홈에서 **새 계정 만들기**를 선택하고 수준 평가를 제출합니다. 서버가 점수에 맞는 프로젝트와 버전을 배정합니다. 프로젝트를 개정해도 기존 학습자는 배정된 버전의 첫 미완료 단계에서 계속합니다.
+
+현재 진단과 프로젝트는 화면에 **임시 샘플**로 표시합니다. 검수된 실제 자료를 도입할 때는 [콘텐츠 발행 안내](content/README.md)에 따라 진단지, 프로젝트 JSON과 발행 목록을 바꾸고 `python backend/migrations/provision_demo.py --check`로 검사합니다. 로컬에서 학습 기능을 실행할 때는 [마이그레이션 안내](backend/migrations/README.md)에 따라 DB에 카탈로그를 먼저 적용합니다.
+
+## 기존 시연 계정
 
 웹을 열어 시연 계정 `demo`로 로그인하고 **배정된 프로젝트 열기**를 누릅니다. 퀴즈 제출 후 로그아웃했다가 다시 로그인하면 저장된 점수와 진도를 확인할 수 있습니다. 콘텐츠, API 예시, 채점 규칙은 [시연 계약](docs/architecture/demo-learning.md), 로컬 계정과 DB 준비 방법은 [마이그레이션 안내](backend/migrations/README.md)를 참고하세요.

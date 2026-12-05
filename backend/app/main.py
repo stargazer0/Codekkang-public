@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .api.auth import router as auth_router
+from .api.placement import router as placement_router
 from .database import DatabaseUnavailable, database_is_ready
 from .learning import router as learning_router
 
@@ -17,6 +18,7 @@ app = FastAPI(title="Codekkang API", version="0.1.0")
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
 app.include_router(auth_router)
+app.include_router(placement_router)
 app.include_router(learning_router)
 
 
@@ -31,9 +33,15 @@ async def prevent_caching_private_data(request: Request, call_next):
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
     # FastAPI's default errors include the input that failed validation.
-    if request.url.path == "/api/auth/login":
+    private_messages = {
+        "/api/auth/login": "Invalid login request.",
+        "/api/auth/register": "Invalid registration request.",
+        "/api/placement/attempts": "Invalid placement submission.",
+    }
+    message = private_messages.get(request.url.path)
+    if message:
         return JSONResponse(status_code=422, content={"detail": [
-            {"loc": ["body"], "type": "value_error", "msg": "Invalid login request."}
+            {"loc": ["body"], "type": "value_error", "msg": message}
         ]})
     return await request_validation_exception_handler(request, exc)
 

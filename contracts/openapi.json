@@ -4,8 +4,15 @@
       "Account": {
         "properties": {
           "projectSlug": {
-            "title": "Projectslug",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Projectslug"
           },
           "username": {
             "title": "Username",
@@ -17,6 +24,106 @@
           "projectSlug"
         ],
         "title": "Account",
+        "type": "object"
+      },
+      "AnswerSubmission": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "anyOf": [
+              {
+                "maxLength": 255,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "items": {
+                  "maximum": 99.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "maxItems": 100,
+                "minItems": 2,
+                "type": "array"
+              }
+            ],
+            "title": "Answer"
+          },
+          "projectSlug": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "questionId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Questionid",
+            "type": "string"
+          },
+          "submissionKey": {
+            "format": "uuid",
+            "title": "Submissionkey",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectSlug",
+          "version",
+          "questionId",
+          "submissionKey",
+          "answer"
+        ],
+        "title": "AnswerSubmission",
+        "type": "object"
+      },
+      "ChoiceSubmission": {
+        "additionalProperties": false,
+        "properties": {
+          "choiceIndex": {
+            "maximum": 4294967295.0,
+            "minimum": 0.0,
+            "title": "Choiceindex",
+            "type": "integer"
+          },
+          "projectSlug": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "questionId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Questionid",
+            "type": "string"
+          },
+          "submissionKey": {
+            "format": "uuid",
+            "title": "Submissionkey",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectSlug",
+          "version",
+          "questionId",
+          "submissionKey",
+          "choiceIndex"
+        ],
+        "title": "ChoiceSubmission",
         "type": "object"
       },
       "HTTPValidationError": {
@@ -69,6 +176,143 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "PlacementForm": {
+        "properties": {
+          "isSample": {
+            "title": "Issample",
+            "type": "boolean"
+          },
+          "questions": {
+            "items": {
+              "$ref": "#/components/schemas/PlacementQuestion"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "title",
+          "isSample",
+          "questions"
+        ],
+        "title": "PlacementForm",
+        "type": "object"
+      },
+      "PlacementQuestion": {
+        "properties": {
+          "choices": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Choices",
+            "type": "array"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prompt",
+          "choices"
+        ],
+        "title": "PlacementQuestion",
+        "type": "object"
+      },
+      "PlacementResult": {
+        "properties": {
+          "formVersion": {
+            "title": "Formversion",
+            "type": "integer"
+          },
+          "level": {
+            "enum": [
+              "beginner",
+              "basic",
+              "intermediate"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "maxScore": {
+            "title": "Maxscore",
+            "type": "integer"
+          },
+          "projectSlug": {
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "projectVersion": {
+            "title": "Projectversion",
+            "type": "integer"
+          },
+          "score": {
+            "title": "Score",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "score",
+          "maxScore",
+          "level",
+          "projectSlug",
+          "projectVersion",
+          "formVersion"
+        ],
+        "title": "PlacementResult",
+        "type": "object"
+      },
+      "PlacementSubmission": {
+        "additionalProperties": false,
+        "properties": {
+          "answers": {
+            "additionalProperties": {
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "maxProperties": 100,
+            "minProperties": 1,
+            "propertyNames": {
+              "maxLength": 64,
+              "minLength": 1
+            },
+            "title": "Answers",
+            "type": "object"
+          },
+          "submissionKey": {
+            "format": "uuid",
+            "title": "Submissionkey",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "answers",
+          "submissionKey"
+        ],
+        "title": "PlacementSubmission",
+        "type": "object"
+      },
       "Progress": {
         "properties": {
           "completed": {
@@ -94,6 +338,10 @@
       },
       "Project": {
         "properties": {
+          "isSample": {
+            "title": "Issample",
+            "type": "boolean"
+          },
           "progress": {
             "$ref": "#/components/schemas/Progress"
           },
@@ -106,6 +354,10 @@
           },
           "step": {
             "$ref": "#/components/schemas/Step"
+          },
+          "stepNumber": {
+            "title": "Stepnumber",
+            "type": "integer"
           },
           "title": {
             "title": "Title",
@@ -120,6 +372,8 @@
           "slug",
           "version",
           "title",
+          "isSample",
+          "stepNumber",
           "step",
           "quiz",
           "progress"
@@ -140,6 +394,16 @@
             "title": "Id",
             "type": "string"
           },
+          "kind": {
+            "default": "choice",
+            "enum": [
+              "choice",
+              "blank",
+              "order"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
           "prompt": {
             "title": "Prompt",
             "type": "string"
@@ -147,8 +411,7 @@
         },
         "required": [
           "id",
-          "prompt",
-          "choices"
+          "prompt"
         ],
         "title": "Quiz",
         "type": "object"
@@ -170,48 +433,6 @@
         "title": "QuizResult",
         "type": "object"
       },
-      "QuizSubmission": {
-        "additionalProperties": false,
-        "properties": {
-          "choiceIndex": {
-            "minimum": 0.0,
-            "title": "Choiceindex",
-            "type": "integer"
-          },
-          "projectSlug": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Projectslug",
-            "type": "string"
-          },
-          "questionId": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Questionid",
-            "type": "string"
-          },
-          "submissionKey": {
-            "format": "uuid",
-            "title": "Submissionkey",
-            "type": "string"
-          },
-          "version": {
-            "maximum": 4294967295.0,
-            "minimum": 1.0,
-            "title": "Version",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "projectSlug",
-          "version",
-          "questionId",
-          "choiceIndex",
-          "submissionKey"
-        ],
-        "title": "QuizSubmission",
-        "type": "object"
-      },
       "ReadyStatus": {
         "properties": {
           "database": {
@@ -230,6 +451,30 @@
           "database"
         ],
         "title": "ReadyStatus",
+        "type": "object"
+      },
+      "RegisterRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "Password",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 32,
+            "minLength": 3,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "title": "Username",
+            "type": "string"
+          }
+        },
+        "required": [
+          "username",
+          "password"
+        ],
+        "title": "RegisterRequest",
         "type": "object"
       },
       "Step": {
@@ -490,6 +735,74 @@
         "summary": "Me"
       }
     },
+    "/api/auth/register": {
+      "post": {
+        "operationId": "register_api_auth_register_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Account"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "409": {
+            "description": "Username already registered"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "summary": "Register"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -506,6 +819,117 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/placement": {
+      "get": {
+        "operationId": "active_form_api_placement_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementForm"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "404": {
+            "description": "No active placement form"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Active Form"
+      }
+    },
+    "/api/placement/attempts": {
+      "post": {
+        "operationId": "submit_placement_api_placement_attempts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlacementSubmission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlacementResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Placement form version not found"
+          },
+          "409": {
+            "description": "Learner already placed or placement form version unavailable to learner"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Submit Placement"
       }
     },
     "/api/projects/{slug}": {
@@ -586,7 +1010,15 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/QuizSubmission"
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/ChoiceSubmission"
+                  },
+                  {
+                    "$ref": "#/components/schemas/AnswerSubmission"
+                  }
+                ],
+                "title": "Body"
               }
             }
           },
@@ -613,7 +1045,7 @@
             "description": "Quiz not found"
           },
           "409": {
-            "description": "Submission key reused with different intent"
+            "description": "Submission key reused or earlier step incomplete"
           },
           "415": {
             "description": "JSON content type required"

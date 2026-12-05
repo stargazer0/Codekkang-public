@@ -1,7 +1,10 @@
 """Integration checks for the dedicated Compose CI database. Run from the repository root."""
 
 import argparse
+import json
 import os
+from pathlib import Path
+import re
 import secrets
 import subprocess
 import sys
@@ -33,11 +36,14 @@ def query(sql, *, app_user=False):
     return result.stdout.splitlines()
 
 
-def provision(password):
+def provision(password, manifest=None):
     require_test_project()
     env = dict(os.environ, DEMO_PASSWORD_HASH=hash_password(password))
     env.pop("DEMO_TEST_PASSWORD", None)
-    subprocess.run([sys.executable, "backend/migrations/provision_demo.py"], env=env, check=True)
+    command = [sys.executable, "backend/migrations/provision_demo.py"]
+    if manifest is not None:
+        command.extend(["--manifest", str(manifest)])
+    subprocess.run(command, env=env, check=True)
 
 
 def prepare_v1():
@@ -56,10 +62,51 @@ def check_v1_data():
     ]
 
 
-def check_row_counts():
+def prepare_v2():
+    """Recreate a populated M2 installation with the original application privileges."""
+    prepare_v1()
+    database, app = query("SELECT DATABASE(), SUBSTRING_INDEX(CURRENT_USER(),'@',1)", app_user=True)[0].split("\t")
+    assert all(re.fullmatch(r"[A-Za-z0-9_]+", value) for value in [database, app])
+    migrations = Path("backend/migrations")
+    schema = (migrations / "003_learning_schema.sql").read_text(encoding="utf-8")
+    encoded = hash_password(os.environ["DEMO_TEST_PASSWORD"]).encode("ascii").hex()
+    query("\n".join([
+        schema.replace("__M1_DB__", database).replace("__M1_USER__", app),
+        "START TRANSACTION;",
+        f"SET @demo_password_hash=UNHEX('{encoded}');",
+        Path("content/projects/lunch-total-v1.sql").read_text(encoding="utf-8"),
+        (migrations / "004_demo_seed.sql").read_text(encoding="utf-8"),
+        "COMMIT;",
+    ]))
+    query("""
+        INSERT INTO users (username, password_hash) SELECT 'v2_learner', password_hash FROM users WHERE username='demo';
+        SET @old_user = LAST_INSERT_ID();
+        INSERT INTO assignments VALUES (@old_user, 'lunch-total', 1);
+        INSERT INTO step_progress VALUES (@old_user, 'lunch-total', 1, 'sum-prices', 100);
+        INSERT INTO quiz_attempts VALUES (@old_user, UUID(), 'lunch-total', 1, 'total', 1, 1, 100);
+    """)
+    assert query("SELECT MAX(version) FROM schema_migrations") == ["2"]
+
+
+def check_v2_data():
+    assert query("""
+        SELECT a.project_slug, a.version, p.score, q.is_correct FROM users u
+        JOIN assignments a ON a.user_id=u.id JOIN step_progress p ON p.user_id=u.id
+        JOIN quiz_attempts q ON q.user_id=u.id WHERE u.username='v2_learner'
+    """) == ["lunch-total\t1\t100\t1"]
+
+
+def check_row_counts(mode):
+    manifest_path = Path("content/manifest.json")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    projects = [json.loads((manifest_path.parent / p).read_text(encoding="utf-8")) for p in manifest["projects"]]
+    preserved = int(mode == "existing-v2")
     expected = {
-        "users": 1, "assignments": 1, "project_versions": 1, "steps": 1, "questions": 1,
-        "sessions": 0, "quiz_attempts": 0, "step_progress": 0,
+        "users": 1 + preserved, "assignments": 1 + preserved, "project_versions": 1 + len(projects),
+        "steps": 1 + sum(len(p["steps"]) for p in projects), "questions": 1,
+        "sessions": 0, "quiz_attempts": preserved, "step_progress": preserved,
+        "course_projects": len(projects), "placement_forms": 1, "active_placement": 1,
+        "placement_drafts": 0, "placement_results": 0, "project_responses": 0,
     }
     counts = query(" UNION ALL ".join(f"SELECT '{table}', COUNT(*) FROM {table}" for table in expected))
     assert counts == [f"{table}\t{count}" for table, count in expected.items()], counts
@@ -74,26 +121,30 @@ def check_runtime_grants():
         # The rest of SHOW GRANTS can contain credential metadata. Exclude it from failure messages.
         assert delimiter and set(privileges.split(", ")).issubset(allowed), "Unexpected runtime privileges"
         assert "WITH GRANT OPTION" not in grant.upper(), "Runtime account can grant privileges"
-    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2"]
+    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2", "3"]
 
 
 def verify(mode):
-    assert query("SELECT version FROM schema_migrations") == ["1"], "Expected a v1 baseline"
+    assert query("SELECT MAX(version) FROM schema_migrations") == ["2" if mode == "existing-v2" else "1"]
     provision(os.environ["DEMO_TEST_PASSWORD"])
-    check_row_counts()
+    check_row_counts(mode)
     provision(secrets.token_urlsafe(32))
-    check_row_counts()
+    check_row_counts(mode)
     check_runtime_grants()
-    if mode == "existing-v1":
+    if mode in {"existing-v1", "existing-v2"}:
         check_v1_data()
+    if mode == "existing-v2":
+        check_v2_data()
     print(f"{mode}: provisioning and reapplication passed; migration versions, counts and grants verified.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prepare-v1", "fresh", "existing-v1"])
+    parser.add_argument("mode", choices=["prepare-v1", "prepare-v2", "fresh", "existing-v1", "existing-v2"])
     mode = parser.parse_args().mode
     if mode == "prepare-v1":
         prepare_v1()
+    elif mode == "prepare-v2":
+        prepare_v2()
     else:
         verify(mode)

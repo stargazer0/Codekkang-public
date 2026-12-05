@@ -10,5 +10,4 @@ ON DUPLICATE KEY UPDATE user_id = VALUES(user_id);
 -- Record v2 together with the seed. Disconnect rolls back an unfinished transaction.
 INSERT INTO schema_migrations (version) VALUES (2)
 ON DUPLICATE KEY UPDATE version = VALUES(version);
-COMMIT;
-DO RELEASE_LOCK(@migration_lock);
+-- The provisioner commits the legacy seed and catalog together.

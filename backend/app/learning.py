@@ -1,4 +1,5 @@
 import json
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, HTTPException
@@ -27,14 +28,17 @@ class Step(BaseModel):
 
 class Quiz(BaseModel):
     id: str
+    kind: Literal["choice", "blank", "order"] = "choice"
     prompt: str
-    choices: list[str]
+    choices: list[str] = Field(default_factory=list)
 
 
 class Project(BaseModel):
     slug: str
     version: int
     title: str
+    isSample: bool
+    stepNumber: int
     step: Step
     quiz: Quiz
     progress: Progress
@@ -45,8 +49,17 @@ class QuizSubmission(BaseModel):
     projectSlug: str = Field(min_length=1, max_length=64)
     version: StrictInt = Field(ge=1, le=4294967295)
     questionId: str = Field(min_length=1, max_length=64)
-    choiceIndex: StrictInt = Field(ge=0)
     submissionKey: UUID
+
+
+class ChoiceSubmission(QuizSubmission):
+    choiceIndex: StrictInt = Field(ge=0, le=4294967295)
+
+
+class AnswerSubmission(QuizSubmission):
+    answer: Annotated[str, Field(min_length=1, max_length=255)] | Annotated[
+        list[Annotated[StrictInt, Field(ge=0, le=99)]], Field(min_length=2, max_length=100)
+    ]
 
 
 class QuizResult(BaseModel):
@@ -58,6 +71,36 @@ def _progress(score: int) -> Progress:
     return Progress(score=score, completed=int(score == 100))
 
 
+def _course_document(cursor, user):
+    cursor.execute(
+        "SELECT document FROM course_projects WHERE slug = %s AND version = %s",
+        (user.slug, user.version),
+    )
+    row = cursor.fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def _completed_steps(cursor, user) -> set[str]:
+    cursor.execute(
+        """
+        SELECT step_id FROM step_progress
+        WHERE user_id = %s AND project_slug = %s AND version = %s AND score = 100
+        """,
+        (user.id, user.slug, user.version),
+    )
+    return {step_id for (step_id,) in cursor.fetchall()}
+
+
+def _current_step(steps, completed):
+    # Completed projects reopen on the final step with their saved result.
+    return next((i for i, step in enumerate(steps) if step["id"] not in completed), len(steps) - 1)
+
+
+def _course_progress(steps, completed) -> Progress:
+    count = sum(step["id"] in completed for step in steps)
+    return Progress(score=100 * count // len(steps), completed=count, total=len(steps))
+
+
 @router.get("/projects/{slug}", responses=UNAUTHORIZED | {404: {"description": "Project not found"}})
 def project(slug: str, token: SessionToken) -> Project:
     digest = require_token(token)
@@ -65,6 +108,19 @@ def project(slug: str, token: SessionToken) -> Project:
         user = current_learner(cursor, digest)
         if slug != user.slug:
             raise HTTPException(404, "Project not found.")
+        document = _course_document(cursor, user)
+        if document is not None:
+            steps = document["steps"]
+            completed = _completed_steps(cursor, user)
+            index = _current_step(steps, completed)
+            step = steps[index]
+            quiz = step["quiz"]
+            return Project(
+                slug=user.slug, version=user.version, title=document["title"], isSample=document["isSample"],
+                stepNumber=index + 1, step=Step.model_validate(step),
+                quiz=Quiz(id=quiz["id"], kind=quiz["kind"], prompt=quiz["prompt"], choices=quiz.get("choices", [])),
+                progress=_course_progress(steps, completed),
+            )
         cursor.execute(
             """
             SELECT p.title, s.step_id, s.title, s.code, s.concept, s.hint,
@@ -85,11 +141,128 @@ def project(slug: str, token: SessionToken) -> Project:
         raise HTTPException(404, "Project not found.")
     title, step_id, step_title, code, concept, hint, q_id, prompt, choices, score = row
     return Project(
-        slug=slug, version=user.version, title=title,
+        slug=slug, version=user.version, title=title, isSample=True, stepNumber=1,
         step=Step(id=step_id, title=step_title, code=code, concept=concept, hint=hint),
         quiz=Quiz(id=q_id, prompt=prompt, choices=json.loads(choices)),
         progress=_progress(score),
     )
+
+
+def _legacy_attempt(cursor, user, body: ChoiceSubmission) -> QuizResult:
+    key = str(body.submissionKey)
+    intent = (body.projectSlug, body.version, body.questionId, body.choiceIndex)
+    cursor.execute(
+        """
+        SELECT project_slug, version, question_id, choice_index, is_correct, score_after
+        FROM quiz_attempts WHERE user_id = %s AND submission_key = %s
+        """,
+        (user.id, key),
+    )
+    prior = cursor.fetchone()
+    if prior and prior[:4] != intent:
+        raise HTTPException(409, "Submission key belongs to a different attempt.")
+    if prior:
+        return QuizResult(correct=bool(prior[4]), progress=_progress(prior[5]))
+
+    cursor.execute(
+        """
+        SELECT q.step_id, JSON_LENGTH(q.choices_json), q.correct_index, COALESCE(sp.score, 0)
+        FROM questions AS q
+        LEFT JOIN step_progress AS sp ON sp.user_id = %s AND sp.project_slug = q.project_slug
+            AND sp.version = q.version AND sp.step_id = q.step_id
+        WHERE q.project_slug = %s AND q.version = %s AND q.question_id = %s
+        """,
+        (user.id, user.slug, user.version, body.questionId),
+    )
+    question = cursor.fetchone()
+    if question is None:
+        raise HTTPException(404, "Quiz not found.")
+    step_id, choice_count, correct_index, previous_score = question
+    if body.choiceIndex >= choice_count:
+        raise HTTPException(422, "Choice index is out of range.")
+    correct = body.choiceIndex == correct_index
+    score = 100 if correct else previous_score
+    cursor.execute(
+        """
+        INSERT INTO quiz_attempts(
+            user_id, submission_key, project_slug, version,
+            question_id, choice_index, is_correct, score_after
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (user.id, key, *intent, correct, score),
+    )
+    _save_step(cursor, user, step_id, score)
+    return QuizResult(correct=correct, progress=_progress(score))
+
+
+def _save_step(cursor, user, step_id, score) -> None:
+    cursor.execute(
+        """
+        INSERT INTO step_progress(user_id, project_slug, version, step_id, score)
+        VALUES (%s, %s, %s, %s, %s)
+        ON DUPLICATE KEY UPDATE score = GREATEST(score, VALUES(score))
+        """,
+        (user.id, user.slug, user.version, step_id, score),
+    )
+
+
+def _grade(quiz, answer: int | str | list[int]) -> bool:
+    if quiz["kind"] == "blank":
+        # Blank answers are case-sensitive. Only surrounding whitespace is ignored.
+        if not isinstance(answer, str) or not answer.strip():
+            raise HTTPException(422, "Enter a nonempty blank answer.")
+        return answer.strip() == quiz["answer"].strip()
+    count = len(quiz["choices"])
+    if quiz["kind"] == "order":
+        if not isinstance(answer, list) or sorted(answer) != list(range(count)):
+            raise HTTPException(422, "Place every item exactly once.")
+    elif not isinstance(answer, int) or not 0 <= answer < count:
+        raise HTTPException(422, "Select one of the choices.")
+    return answer == quiz["answer"]
+
+
+def _course_attempt(cursor, user, document, body: ChoiceSubmission | AnswerSubmission) -> QuizResult:
+    key = str(body.submissionKey)
+    answer = body.choiceIndex if isinstance(body, ChoiceSubmission) else body.answer
+    cursor.execute(
+        """
+        SELECT project_slug, version, question_id, answer_json, is_correct,
+               score_after, completed_after, total_after
+        FROM project_responses WHERE user_id = %s AND submission_key = %s
+        """,
+        (user.id, key),
+    )
+    prior = cursor.fetchone()
+    if prior:
+        if prior[:3] != (user.slug, user.version, body.questionId) or json.loads(prior[3]) != answer:
+            raise HTTPException(409, "Submission key belongs to a different attempt.")
+        return QuizResult(
+            correct=bool(prior[4]), progress=Progress(score=prior[5], completed=prior[6], total=prior[7])
+        )
+
+    steps = document["steps"]
+    step = next((step for step in steps if step["quiz"]["id"] == body.questionId), None)
+    if step is None:
+        raise HTTPException(404, "Quiz not found.")
+    completed = _completed_steps(cursor, user)
+    if step["id"] not in completed and steps[_current_step(steps, completed)]["id"] != step["id"]:
+        raise HTTPException(409, "Complete the current step first.")
+    correct = _grade(step["quiz"], answer)
+    if correct and step["id"] not in completed:
+        _save_step(cursor, user, step["id"], 100)
+        completed.add(step["id"])
+    progress = _course_progress(steps, completed)
+    cursor.execute(
+        """
+        INSERT INTO project_responses(
+            user_id, submission_key, project_slug, version, question_id, answer_json,
+            is_correct, score_after, completed_after, total_after
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """,
+        (user.id, key, user.slug, user.version, body.questionId, json.dumps(answer),
+         correct, progress.score, progress.completed, progress.total),
+    )
+    return QuizResult(correct=correct, progress=progress)
 
 
 @router.post(
@@ -97,63 +270,18 @@ def project(slug: str, token: SessionToken) -> Project:
     dependencies=mutation,
     responses=UNAUTHORIZED | MUTATION_ERRORS | {
         404: {"description": "Quiz not found"},
-        409: {"description": "Submission key reused with different intent"},
+        409: {"description": "Submission key reused or earlier step incomplete"},
     },
 )
-def submit_quiz(body: QuizSubmission, token: SessionToken) -> QuizResult:
+def submit_quiz(body: ChoiceSubmission | AnswerSubmission, token: SessionToken) -> QuizResult:
     digest = require_token(token)
-    key = str(body.submissionKey)
-    intent = (body.projectSlug, body.version, body.questionId, body.choiceIndex)
     with transaction() as cursor:
         user = current_learner(cursor, digest, lock=True)
-        cursor.execute(
-            """
-            SELECT project_slug, version, question_id, choice_index, is_correct, score_after
-            FROM quiz_attempts WHERE user_id = %s AND submission_key = %s
-            """,
-            (user.id, key),
-        )
-        prior = cursor.fetchone()
-        if prior and prior[:4] != intent:
-            raise HTTPException(409, "Submission key belongs to a different attempt.")
         if (body.projectSlug, body.version) != (user.slug, user.version):
             raise HTTPException(404, "Quiz not found.")
-        if prior:
-            return QuizResult(correct=bool(prior[4]), progress=_progress(prior[5]))
-
-        cursor.execute(
-            """
-            SELECT q.step_id, JSON_LENGTH(q.choices_json), q.correct_index, COALESCE(sp.score, 0)
-            FROM questions AS q
-            LEFT JOIN step_progress AS sp ON sp.user_id = %s AND sp.project_slug = q.project_slug
-                AND sp.version = q.version AND sp.step_id = q.step_id
-            WHERE q.project_slug = %s AND q.version = %s AND q.question_id = %s
-            """,
-            (user.id, user.slug, user.version, body.questionId),
-        )
-        question = cursor.fetchone()
-        if question is None:
-            raise HTTPException(404, "Quiz not found.")
-        step_id, choice_count, correct_index, previous_score = question
-        if body.choiceIndex >= choice_count:
-            raise HTTPException(422, "Choice index is out of range.")
-        correct = body.choiceIndex == correct_index
-        score = 100 if correct else previous_score
-        cursor.execute(
-            """
-            INSERT INTO quiz_attempts(
-                user_id, submission_key, project_slug, version,
-                question_id, choice_index, is_correct, score_after
-            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
-            """,
-            (user.id, key, *intent, correct, score),
-        )
-        cursor.execute(
-            """
-            INSERT INTO step_progress(user_id, project_slug, version, step_id, score)
-            VALUES (%s, %s, %s, %s, %s)
-            ON DUPLICATE KEY UPDATE score = GREATEST(score, VALUES(score))
-            """,
-            (user.id, user.slug, user.version, step_id, score),
-        )
-        return QuizResult(correct=correct, progress=_progress(score))
+        document = _course_document(cursor, user)
+        if document is not None:
+            return _course_attempt(cursor, user, document, body)
+        if not isinstance(body, ChoiceSubmission):
+            raise HTTPException(422, "Select one of the choices.")
+        return _legacy_attempt(cursor, user, body)

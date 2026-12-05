@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+import json
 from hashlib import sha256
 from unittest.mock import Mock
 from uuid import uuid4
@@ -124,16 +125,16 @@ def test_inactive_session_and_other_project_are_denied(client, cursor):
 def test_project_contains_only_public_quiz_fields_and_scoped_progress(client, cursor):
     client.cookies.set(auth.SESSION_COOKIE, TOKEN)
     cursor.fetchone.side_effect = [
-        LEARNER_ROW,
+        LEARNER_ROW, None,
         ("Project", "first", "First step", "code", "concept", "hint", "quiz-one",
          "Question?", '["A", "B"]', 100),
     ]
     response = client.get("/api/projects/demo")
     assert response.status_code == 200
     assert response.json() == {
-        "slug": "demo", "version": 1, "title": "Project",
+        "slug": "demo", "version": 1, "title": "Project", "isSample": True, "stepNumber": 1,
         "step": {"id": "first", "title": "First step", "code": "code", "concept": "concept", "hint": "hint"},
-        "quiz": {"id": "quiz-one", "prompt": "Question?", "choices": ["A", "B"]},
+        "quiz": {"id": "quiz-one", "kind": "choice", "prompt": "Question?", "choices": ["A", "B"]},
         "progress": {"score": 100, "completed": 1, "total": 1},
     }
     assert cursor.execute.call_args.args[1] == (7, "demo", 1)
@@ -144,7 +145,7 @@ def test_project_contains_only_public_quiz_fields_and_scoped_progress(client, cu
 ])
 def test_attempt_records_outcome_and_preserves_earned_credit(client, cursor, index, old_score, correct, score):
     client.cookies.set(auth.SESSION_COOKIE, TOKEN)
-    cursor.fetchone.side_effect = [LEARNER_ROW, None, ("first", 2, 1, old_score)]
+    cursor.fetchone.side_effect = [LEARNER_ROW, None, None, ("first", 2, 1, old_score)]
     response = client.post("/api/quiz-attempts", json={**ATTEMPT, "choiceIndex": index}, headers=HEADERS)
     assert response.status_code == 200
     assert response.json() == {"correct": correct, "progress": {"score": score, "completed": int(score == 100), "total": 1}}
@@ -156,11 +157,11 @@ def test_attempt_records_outcome_and_preserves_earned_credit(client, cursor, ind
 def test_exact_replay_uses_the_recorded_progress_and_reused_key_conflicts(client, cursor):
     client.cookies.set(auth.SESSION_COOKIE, TOKEN)
     prior = ("demo", 1, "quiz-one", 0, 0, 0)
-    cursor.fetchone.side_effect = [LEARNER_ROW, prior, LEARNER_ROW, prior]
+    cursor.fetchone.side_effect = [LEARNER_ROW, None, prior, LEARNER_ROW, None, prior]
     repeated = client.post("/api/quiz-attempts", json={**ATTEMPT, "choiceIndex": 0}, headers=HEADERS)
     assert repeated.json() == {"correct": False, "progress": {"score": 0, "completed": 0, "total": 1}}
     assert client.post("/api/quiz-attempts", json=ATTEMPT, headers=HEADERS).status_code == 409
-    assert cursor.execute.call_count == 4
+    assert cursor.execute.call_count == 6
 
 
 @pytest.mark.parametrize(("patch", "question", "expected"), [
@@ -175,7 +176,102 @@ def test_exact_replay_uses_the_recorded_progress_and_reused_key_conflicts(client
 ])
 def test_invalid_submissions_never_write(client, cursor, patch, question, expected):
     client.cookies.set(auth.SESSION_COOKIE, TOKEN)
-    cursor.fetchone.side_effect = [LEARNER_ROW, None, question]
+    cursor.fetchone.side_effect = [LEARNER_ROW, None, None, question]
     response = client.post("/api/quiz-attempts", json={**ATTEMPT, **patch}, headers=HEADERS)
     assert response.status_code == expected
+    assert all(call.args[0].lstrip().startswith("SELECT") for call in cursor.execute.call_args_list)
+
+
+QUIZZES = [
+    {"id": "choose", "kind": "choice", "prompt": "Choose one", "choices": ["A", "B"], "answer": 0},
+    {"id": "fill", "kind": "blank", "prompt": "Fill in", "answer": "append"},
+    {"id": "arrange", "kind": "order", "prompt": "Arrange", "choices": ["C", "A", "B"], "answer": [1, 2, 0]},
+]
+COURSE = (json.dumps({
+    "slug": "demo", "version": 1, "title": "Sample", "isSample": True,
+    "steps": [{"id": q["id"] + "-step", "title": q["id"], "code": "# sample", "concept": "concept",
+               "hint": "hint", "quiz": q} for q in QUIZZES],
+}),)
+
+
+@pytest.mark.parametrize(("completed", "step_number", "correct_total"), [
+    ([], 1, 0), (["choose-step"], 2, 33),
+    (["choose-step", "fill-step"], 3, 66), (["choose-step", "fill-step", "arrange-step"], 3, 100),
+])
+def test_course_reads_pinned_document_and_resumes_first_incomplete(client, cursor, completed, step_number, correct_total):
+    client.cookies.set(auth.SESSION_COOKIE, TOKEN)
+    cursor.fetchone.side_effect = [LEARNER_ROW, COURSE]
+    cursor.fetchall.return_value = [(s,) for s in completed]
+    response = client.get("/api/projects/demo")
+    assert response.status_code == 200
+    data = response.json()
+    assert data["stepNumber"] == step_number and data["version"] == 1 and data["isSample"]
+    quiz = QUIZZES[step_number - 1]
+    assert data["quiz"] == {"kind": quiz["kind"], "id": quiz["id"], "prompt": quiz["prompt"],
+                            "choices": quiz.get("choices", [])}
+    assert set(data["step"]) == {"id", "title", "code", "concept", "hint"}
+    assert data["progress"] == {"score": correct_total, "completed": len(completed), "total": 3}
+    assert cursor.execute.call_args_list[1].args[1] == ("demo", 1)
+    assert cursor.execute.call_args_list[2].args[1] == (7, "demo", 1)
+
+
+@pytest.mark.parametrize(("question", "answer_fields", "completed", "correct", "score"), [
+    ("choose", {"choiceIndex": 0}, [], True, 33),
+    ("choose", {"choiceIndex": 1}, ["choose-step", "fill-step"], False, 66),
+    ("fill", {"answer": "  append\n"}, ["choose-step"], True, 66),
+    ("fill", {"answer": "Append"}, ["choose-step"], False, 33),
+    ("fill", {"answer": "ap pend"}, ["choose-step"], False, 33),
+    ("arrange", {"answer": [2, 1, 0]}, ["choose-step", "fill-step"], False, 66),
+    ("arrange", {"answer": [1, 2, 0]}, ["choose-step", "fill-step"], True, 100),
+])
+def test_course_grades_typed_answers_and_stores_result_snapshot(
+    client, cursor, question, answer_fields, completed, correct, score,
+):
+    client.cookies.set(auth.SESSION_COOKIE, TOKEN)
+    cursor.fetchone.side_effect = [LEARNER_ROW, COURSE, None]
+    cursor.fetchall.return_value = [(s,) for s in completed]
+    body = {"projectSlug": "demo", "version": 1, "questionId": question,
+            "submissionKey": str(uuid4()), **answer_fields}
+    response = client.post("/api/quiz-attempts", json=body, headers=HEADERS)
+    assert response.status_code == 200
+    count = len(completed) + int(correct)
+    assert response.json() == {"correct": correct, "progress": {"score": score, "completed": count, "total": 3}}
+    assert "FOR UPDATE" in cursor.execute.call_args_list[0].args[0]
+    last_query, params = cursor.execute.call_args.args
+    assert "INSERT INTO project_responses" in last_query
+    assert params[:5] == (7, body["submissionKey"], "demo", 1, question)
+    assert json.loads(params[5]) == next(iter(answer_fields.values()))
+    assert params[6:] == (correct, score, count, 3)
+
+
+@pytest.mark.parametrize(("question", "answer_fields", "status"), [
+    ("choose", {"answer": 0}, 422), ("choose", {"choiceIndex": 0, "answer": "a"}, 422),
+    ("choose", {"choiceIndex": 2}, 422), ("choose", {"choiceIndex": "0"}, 422),
+    ("fill", {"answer": " "}, 422), ("fill", {"answer": "x" * 256}, 422), ("fill", {"choiceIndex": 0}, 422),
+    ("arrange", {"answer": [1, 1, 0]}, 422), ("arrange", {"answer": [1, 2]}, 422),
+    ("arrange", {"answer": [1, 2, 3]}, 422), ("arrange", {"answer": [1, 2, False]}, 422),
+    ("arrange", {"answer": ["1", 2, 0]}, 422), ("arrange", {"answer": [1, 2, 0]}, 409),
+    ("unknown", {"answer": "x"}, 404),
+])
+def test_course_rejects_invalid_or_out_of_sequence_answers(client, cursor, question, answer_fields, status):
+    client.cookies.set(auth.SESSION_COOKIE, TOKEN)
+    cursor.fetchone.side_effect = [LEARNER_ROW, COURSE, None]
+    completed = [] if status == 409 else ["choose-step", "fill-step"]
+    cursor.fetchall.return_value = [(s,) for s in completed]
+    response = client.post("/api/quiz-attempts", headers=HEADERS, json={
+        "projectSlug": "demo", "version": 1, "questionId": question, "submissionKey": str(uuid4()), **answer_fields,
+    })
+    assert response.status_code == status
+    assert all(call.args[0].lstrip().startswith("SELECT") for call in cursor.execute.call_args_list)
+
+
+def test_course_replays_original_snapshot_and_detects_changed_intent(client, cursor):
+    client.cookies.set(auth.SESSION_COOKIE, TOKEN)
+    prior = ("demo", 1, "fill", json.dumps("append"), True, 66, 2, 3)
+    cursor.fetchone.side_effect = [LEARNER_ROW, COURSE, prior, LEARNER_ROW, COURSE, prior]
+    body = {"projectSlug": "demo", "version": 1, "questionId": "fill", "submissionKey": str(uuid4()), "answer": "append"}
+    result = client.post("/api/quiz-attempts", json=body, headers=HEADERS)
+    assert result.json() == {"correct": True, "progress": {"score": 66, "completed": 2, "total": 3}}
+    assert client.post("/api/quiz-attempts", json={**body, "answer": "extend"}, headers=HEADERS).status_code == 409
+    cursor.fetchall.assert_not_called()
     assert all(call.args[0].lstrip().startswith("SELECT") for call in cursor.execute.call_args_list)

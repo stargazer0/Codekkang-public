@@ -1,8 +1,8 @@
 {
-  "placementForm": "placement/sample-v1.json",
+  "placementForm": "placement/sample-v2.json",
   "projects": [
     "projects/sample-pocket-money-v1.json",
-    "projects/sample-market-list-v1.json",
+    "projects/sample-market-list-v2.json",
     "projects/sample-scoreboard-v1.json"
   ]
 }

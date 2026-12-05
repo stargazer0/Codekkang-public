@@ -1,0 +1,30 @@
+{
+  "version": 2,
+  "title": "파이썬 시작 진단",
+  "isSample": true,
+  "questions": [
+    {
+      "id": "variables",
+      "prompt": "coins = 3 다음 줄에 coins = coins + 2를 실행합니다. 이제 coins에는 어떤 값이 들어 있을까요?",
+      "choices": ["3", "5", "32"],
+      "correctIndex": 1
+    },
+    {
+      "id": "lists",
+      "prompt": "colors = ['빨강', '파랑']일 때 colors[0]으로 꺼내는 값은 무엇일까요?",
+      "choices": ["빨강", "파랑", "0"],
+      "correctIndex": 0
+    },
+    {
+      "id": "loops",
+      "prompt": "total = 0으로 시작해 [1, 2, 3]의 원소를 하나씩 total에 더합니다. 세 번째 덧셈이 끝났을 때 total은 얼마일까요?",
+      "choices": ["3", "5", "6"],
+      "correctIndex": 2
+    }
+  ],
+  "bands": [
+    {"minScore": 0, "level": "beginner", "projectSlug": "sample-pocket-money", "projectVersion": 1},
+    {"minScore": 2, "level": "basic", "projectSlug": "sample-market-list", "projectVersion": 2},
+    {"minScore": 3, "level": "intermediate", "projectSlug": "sample-scoreboard", "projectVersion": 1}
+  ]
+}

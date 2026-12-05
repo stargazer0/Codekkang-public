@@ -1,0 +1,35 @@
+{
+  "slug": "sample-market-list",
+  "version": 2,
+  "title": "장보기 목록 만들기",
+  "isSample": true,
+  "steps": [
+    {
+      "id": "add-item",
+      "title": "새 재료를 목록 끝에 추가하기",
+      "code": "items = ['우유']\nitems.append('달걀')\nprint(items)",
+      "concept": "리스트는 항목의 순서를 유지합니다. append는 기존 항목을 유지하면서 새 항목 하나를 맨 끝에 붙입니다.",
+      "hint": "새 리스트를 만들지 않고 현재 리스트의 끝에 재료 하나를 붙입니다. 괄호 없이 메서드 이름만 입력하세요.",
+      "quiz": {
+        "id": "append-item",
+        "kind": "blank",
+        "prompt": "items.____('사과')로 사과를 목록 끝에 추가하려고 합니다. 빈칸에 들어갈 메서드 이름을 입력하세요.",
+        "answer": "append"
+      }
+    },
+    {
+      "id": "count-items",
+      "title": "완성된 목록의 항목 수 출력하기",
+      "code": "items = ['우유']\nitems.append('달걀')\nprint(len(items))",
+      "concept": "len은 호출한 시점의 항목 수를 반환합니다. 항목을 추가한 뒤 길이를 구해야 장볼 재료의 최종 개수를 알 수 있습니다.",
+      "hint": "우유를 담은 목록을 만든 후 달걀을 추가하세요. 출력은 두 재료가 모두 들어간 다음입니다.",
+      "quiz": {
+        "id": "count-in-order",
+        "kind": "order",
+        "prompt": "달걀까지 넣은 뒤 재료의 개수 2를 출력하도록 세 줄을 배치하세요.",
+        "choices": ["print(len(items))", "items = ['우유']", "items.append('달걀')"],
+        "answer": [1, 2, 0]
+      }
+    }
+  ]
+}

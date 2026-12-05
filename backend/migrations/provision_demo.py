@@ -1,0 +1,89 @@
+"""Apply schema version 2 and provision the assigned demo in the running Compose db."""
+
+import argparse
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+
+MIGRATIONS = Path(__file__).resolve().parent
+PROJECT = MIGRATIONS.parents[1] / "content" / "projects" / "lunch-total-v1.sql"
+DEFAULT_COMPOSE = MIGRATIONS.parents[1] / "infra" / "local" / "compose.yaml"
+
+# Read names and the socket password from the running container. Version 1's
+# init script permits these same identifier characters. The input stream is SQL.
+DB_CLIENT = r"""
+case "$MARIADB_DATABASE" in ''|*[!A-Za-z0-9_]*) echo 'Invalid DB_NAME' >&2; exit 2;; esac
+case "$MARIADB_USER" in ''|*[!A-Za-z0-9_]*) echo 'Invalid DB_USER' >&2; exit 2;; esac
+export MYSQL_PWD="$MARIADB_ROOT_PASSWORD"
+sed -e "s/__M1_DB__/$MARIADB_DATABASE/g" -e "s/__M1_USER__/$MARIADB_USER/g" |
+    mariadb --protocol=socket --user=root --database="$MARIADB_DATABASE" \
+        --default-character-set=utf8mb4 --batch --skip-reconnect
+"""
+
+
+def provision(args: argparse.Namespace, password_hash: str) -> int:
+    if not (
+        32 <= len(password_hash) <= 255
+        and password_hash.isascii()
+        and password_hash.isprintable()
+    ):
+        raise ValueError("DEMO_PASSWORD_HASH must contain an ASCII password hash (32–255 characters).")
+
+    # Only hex digits enter the SQL string literal. MariaDB DDL commits implicitly.
+    # One session holds the lock across DDL and the separate seed transaction.
+    encoded = password_hash.encode("ascii").hex()
+    sql = "\n".join([
+        (MIGRATIONS / "003_learning_schema.sql").read_text(encoding="utf-8"),
+        "START TRANSACTION;",
+        f"SET @demo_password_hash = UNHEX('{encoded}');",
+        PROJECT.read_text(encoding="utf-8"),
+        (MIGRATIONS / "004_demo_seed.sql").read_text(encoding="utf-8"),
+        "SELECT 'ccle_m1_committed';",
+    ])
+    command = ["sudo", "-n", "/usr/bin/docker"] if args.sudo else ["docker"]
+    command.append("compose")
+    if args.env_file:
+        command.extend(["--env-file", args.env_file])
+    for path in args.file or [DEFAULT_COMPOSE]:
+        command.extend(["-f", str(path)])
+    if args.project_name:
+        command.extend(["-p", args.project_name])
+    command.extend(["exec", "-T", "db", "sh", "-ec", DB_CLIENT])
+    child_env = os.environ.copy()
+    child_env.pop("DEMO_PASSWORD_HASH", None)
+    result = subprocess.run(command, input=sql.encode("utf-8"), capture_output=True, env=child_env)
+    if result.returncode or result.stdout.splitlines()[-1:] != [b"ccle_m1_committed"]:
+        # The client can include the failing statement in its diagnostics.
+        error = result.stderr.decode("utf-8", errors="replace")
+        for secret in (encoded, password_hash):
+            error = error.replace(secret, "[redacted]")
+        print(error.strip() or "MariaDB did not confirm the committed demo seed.", file=sys.stderr)
+        return result.returncode or 1
+    print("MariaDB schema version 2 and demo assignment are ready.")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Export DEMO_PASSWORD_HASH, then run: python3 backend/migrations/provision_demo.py "
+        "--env-file .env -f infra/local/compose.yaml",
+    )
+    parser.add_argument("--sudo", action="store_true", help="run Docker through sudo -n /usr/bin/docker")
+    parser.add_argument("--env-file", help="Compose environment file path")
+    parser.add_argument(
+        "-f", "--file", action="append",
+        help="Compose file, repeatable (default: infra/local/compose.yaml)",
+    )
+    parser.add_argument("-p", "--project-name", help="Compose project name; defaults to the Compose setting")
+    try:
+        return provision(parser.parse_args(), os.getenv("DEMO_PASSWORD_HASH", ""))
+    except (OSError, ValueError) as exc:
+        print(str(exc), file=sys.stderr)
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

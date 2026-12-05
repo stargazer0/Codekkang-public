@@ -63,7 +63,7 @@ def test_static_mount_serves_theme_css(client):
 def test_openapi_documents_health_and_both_readiness_responses(client):
     paths = client.get("/openapi.json").json()["paths"]
 
-    assert set(paths) == {"/api/health", "/api/ready"}
+    assert {"/api/health", "/api/ready"} <= set(paths)
     assert set(paths["/api/health"]["get"]["responses"]) == {"200"}
     assert set(paths["/api/ready"]["get"]["responses"]) == {"200", "503"}
 

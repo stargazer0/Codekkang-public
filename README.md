@@ -50,3 +50,7 @@ python -m backend.export_openapi --check
 ```
 
 API를 변경한 뒤 `python -m backend.export_openapi`로 `contracts/openapi.json`을 갱신합니다. 구체적인 이관 기준은 [아키텍처와 이관 범위](docs/architecture/foundation.md)를 참고하세요.
+
+## 첫 학습 시연
+
+웹을 열어 시연 계정 `demo`로 로그인하고 **배정된 프로젝트 열기**를 누릅니다. 퀴즈 제출 후 로그아웃했다가 다시 로그인하면 저장된 점수와 진도를 확인할 수 있습니다. 콘텐츠, API 예시, 채점 규칙은 [시연 계약](docs/architecture/demo-learning.md), 로컬 계정과 DB 준비 방법은 [마이그레이션 안내](backend/migrations/README.md)를 참고하세요.

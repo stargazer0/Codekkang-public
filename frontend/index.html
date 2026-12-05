@@ -5,28 +5,43 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Codekkang | 파이썬 코딩 학습</title>
     <link rel="stylesheet" href="/static/css/theme-xp.css">
+    <script src="/static/js/learning.js" defer></script>
   </head>
   <body>
     <div class="workspace">
       <header class="workspace-header">
         <span class="brand-mark" aria-hidden="true"><span></span></span>
         <span>Codekkang</span>
+        <button id="logout" type="button" hidden>로그아웃</button>
       </header>
-      <main class="workspace-body">
-        <div class="intro">
-          <h1>큰 그림부터<br>배우는 코딩</h1>
-          <p>완성된 파이썬 프로젝트에서 출발해 핵심 코드와 필요한 개념을 살펴봅니다.</p>
-          <a class="status-link" href="/api/health">
-            API 상태 확인 <span aria-hidden="true">→</span>
-          </a>
-        </div>
-        <div class="pixel-panel" aria-hidden="true">
-          <div class="terminal">
-            <span class="prompt">&gt;_</span>
-            <span class="code-line"></span>
-            <span class="code-line code-line-short"></span>
-          </div>
-        </div>
+      <main class="learning">
+        <section id="welcome">
+          <h1>파이썬 프로젝트 학습</h1>
+          <p>계정으로 로그인해 프로젝트를 열고, 퀴즈를 풀어 보세요.</p>
+          <form id="login-form">
+            <label>아이디 <input name="username" autocomplete="username" required maxlength="64"></label>
+            <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
+            <button>로그인</button>
+          </form>
+        </section>
+        <section id="assignment" hidden>
+          <h1>내 프로젝트</h1>
+          <p id="learner"></p>
+          <button id="open-project" type="button">배정된 프로젝트 열기</button>
+        </section>
+        <section id="lesson" hidden>
+          <h1 id="project-title"></h1>
+          <p id="progress" aria-live="polite"></p>
+          <h2 id="step-title"></h2>
+          <pre><code id="step-code"></code></pre>
+          <p id="step-concept"></p>
+          <details><summary>힌트 보기</summary><p id="hint"></p></details>
+          <form id="quiz-form">
+            <fieldset><legend id="prompt"></legend><div id="choices"></div></fieldset>
+            <button>답 제출</button>
+          </form>
+        </section>
+        <p id="message" role="status" aria-live="polite"></p>
       </main>
     </div>
   </body>

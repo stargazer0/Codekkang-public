@@ -1,16 +1,47 @@
 from pathlib import Path
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .database import database_is_ready
+from .api.auth import router as auth_router
+from .database import DatabaseUnavailable, database_is_ready
+from .learning import router as learning_router
 
 
 app = FastAPI(title="Codekkang API", version="0.1.0")
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+
+app.include_router(auth_router)
+app.include_router(learning_router)
+
+
+@app.middleware("http")
+async def prevent_caching_private_data(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
+    # FastAPI's default errors include the input that failed validation.
+    if request.url.path == "/api/auth/login":
+        return JSONResponse(status_code=422, content={"detail": [
+            {"loc": ["body"], "type": "value_error", "msg": "Invalid login request."}
+        ]})
+    return await request_validation_exception_handler(request, exc)
+
+
+@app.exception_handler(DatabaseUnavailable)
+async def database_unavailable(request: Request, exc: DatabaseUnavailable) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"detail": "Database unavailable."})
+
 
 app.mount("/static", StaticFiles(directory=FRONTEND / "static", check_dir=False), name="static")
 

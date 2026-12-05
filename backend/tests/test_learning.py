@@ -137,6 +137,7 @@ def test_project_contains_only_public_quiz_fields_and_scoped_progress(client, cu
         "step": {"id": "first", "title": "First step", "code": "code", "concept": "concept", "hint": "hint",
                  "vocabulary": {"id": "my-term", "term": "Term", "definition": "Definition"}},
         "quiz": {"id": "quiz-one", "kind": "choice", "prompt": "Question?", "choices": ["A", "B"]},
+        "explanation": None,
         "progress": {"score": 100, "completed": 1, "total": 1},
     }
     assert cursor.execute.call_args_list[-2].args[1] == (7, "demo", 1)

@@ -1,0 +1,48 @@
+{
+  "slug": "sample-pocket-money",
+  "version": 2,
+  "title": "용돈 잔액 계산기",
+  "isSample": true,
+  "steps": [
+    {
+      "id": "balance",
+      "title": "간식값을 빼고 잔액 구하기",
+      "code": "allowance = 5000\nsnack = 1200\nbalance = allowance - snack\nprint(balance)",
+      "concept": "변수에는 이름을 붙여 값을 보관할 수 있습니다. 이 계산기는 처음 받은 용돈에서 쓴 돈을 빼고 결과를 balance에 저장합니다.",
+      "hint": "처음 받은 5,000원에서 간식값 1,200원을 빼 보세요.",
+      "quiz": {
+        "id": "remaining-money",
+        "kind": "choice",
+        "prompt": "마지막 줄에서 출력하는 잔액은 얼마일까요?",
+        "choices": [
+          "1200",
+          "3800",
+          "6200"
+        ],
+        "answer": 1
+      },
+      "conceptId": "arithmetic",
+      "explanation": {
+        "id": "explain-balance",
+        "prompt": "지출 뒤에 남은 용돈을 구하려면 어떤 연산을 해야 하나요? 두 값의 역할을 포함해서 설명해 보세요.",
+        "rubric": {
+          "version": 1,
+          "criteria": [
+            {
+              "id": "operation",
+              "title": "뺄셈 선택",
+              "description": "남은 용돈을 구하기 위해 뺄셈을 사용한다고 설명하면 6점, 연산의 방향만 암시하면 3점, 다른 연산을 쓰면 0점.",
+              "maxPoints": 6
+            },
+            {
+              "id": "operands",
+              "title": "두 값의 역할",
+              "description": "처음 용돈에서 쓴 돈을 뺀다고 설명하면 4점, 두 값 중 하나만 설명하면 2점, 두 값을 뒤집거나 언급하지 않으면 0점.",
+              "maxPoints": 4
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

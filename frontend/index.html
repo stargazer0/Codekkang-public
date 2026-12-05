@@ -68,11 +68,25 @@
           <p id="step-concept"></p>
           <button id="save-word" class="secondary" type="button" hidden></button>
           <details><summary>힌트 보기</summary><p id="hint"></p></details>
+          <button id="ai-hint" class="secondary" type="button">AI 힌트 요청</button>
+          <p id="ai-hint-result" aria-live="polite"></p>
           <form id="quiz-form">
             <fieldset><legend id="prompt"></legend><div id="choices"></div></fieldset>
             <button>답 제출</button>
           </form>
           <button id="next-step" type="button" hidden>다음 단계 열기</button>
+          <section id="explanation" hidden>
+            <h2>서술형 답안</h2>
+            <p id="explanation-prompt"></p>
+            <form id="explanation-form">
+              <label>내 설명 <textarea id="explanation-answer" rows="4" maxlength="4000" required></textarea></label>
+              <button type="submit">서술형 제출</button>
+            </form>
+            <p id="explanation-status" role="status"></p>
+            <div id="explanation-result"></div>
+            <button id="explanation-retry" type="button" hidden>채점 재시도</button>
+            <button id="explanation-refresh" type="button" hidden>채점 상태 확인</button>
+          </section>
         </section>
         <section id="words" hidden>
           <h1>내 단어장</h1>

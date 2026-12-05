@@ -19,6 +19,8 @@
 
 ## 개념과 추천 자료 작성하기
 
+서술형이 필요한 단계에는 `explanation`을 추가합니다. `id`는 같은 프로젝트의 다른 문항과 겹치지 않아야 합니다. `prompt`는 학습자에게 보이는 질문입니다. `rubric`에는 정수 `version`과 `criteria`를 넣고, 각 기준의 `id`, `title`, `description`, `maxPoints`를 채웁니다. 기준은 1~8개, 기준별 배점은 1~100점입니다. 기준을 개정할 때는 기준표와 프로젝트의 버전을 올립니다. [서술형이 추가된 용돈 프로젝트](projects/sample-pocket-money-v2.json)
+
 - [개념 사전](concepts.json)의 `concepts`에는 안정적인 영문 `id`, 단어장에 표시할 한국어 `title`과 `description`을 넣습니다. 정의의 표현을 다듬을 수 있습니다. 의미가 달라지는 개념에는 새 ID를 부여합니다.
 - 단계의 `concept`에는 그 예제에 맞는 설명을 쓰고, `conceptId`에는 퀴즈가 주로 평가하는 개념 하나를 지정합니다. 동일 개념을 평가하는 다른 프로젝트에서도 같은 ID를 사용합니다. 예를 들어 장보기의 `append-item`과 재생 목록의 `queue-order`는 모두 `list-update`입니다. [장보기 예제](projects/sample-market-list-v3.json) · [재생 목록 예제](projects/sample-playlist-add-v1.json)
 - 발행 후에는 프로젝트 버전·단계·문항과 주개념의 연결이 고정됩니다. 이전 M2·M3 콘텐츠는 `legacyMappings`에 프로젝트 버전, 단계 ID, 퀴즈 ID와 개념 ID를 기록합니다. 기본 사전은 이미 배포된 모든 샘플 버전을 포함합니다. 별도로 발행했던 M3 자료가 있는 설치에서는 그 버전의 실제 문항에 맞는 매핑을 추가하면 업그레이드할 수 있습니다.

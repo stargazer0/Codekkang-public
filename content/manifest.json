@@ -1,7 +1,7 @@
 {
-  "placementForm": "placement/sample-v3.json",
+  "placementForm": "placement/sample-v4.json",
   "projects": [
-    "projects/sample-pocket-money-v1.json",
+    "projects/sample-pocket-money-v2.json",
     "projects/sample-market-list-v3.json",
     "projects/sample-scoreboard-v1.json"
   ],
@@ -18,7 +18,7 @@
     "beginner": [
       {
         "projectSlug": "sample-pocket-money",
-        "projectVersion": 1
+        "projectVersion": 2
       },
       {
         "projectSlug": "sample-snack-change",

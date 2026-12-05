@@ -1,0 +1,21 @@
+# Explicit override for isolated integration tests. The default deployment never loads this file.
+services:
+  web:
+    environment:
+      AI_BASE_URL: http://ai-test:8080/v1
+      AI_MODEL: m5-test-double
+      AI_GRADE_TIMEOUT: 2
+      AI_HINT_TIMEOUT: 1
+    depends_on:
+      ai-test:
+        condition: service_healthy
+  ai-test:
+    image: python:3.12-slim
+    command: ["python", "/test/ai_stub.py"]
+    volumes:
+      - ../../backend/tests/ai_stub.py:/test/ai_stub.py:ro
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=1).close()"]
+      interval: 1s
+      timeout: 2s
+      retries: 10

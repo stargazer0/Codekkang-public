@@ -83,6 +83,103 @@
         "title": "AnswerSubmission",
         "type": "object"
       },
+      "Attempt": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "title": "Answer",
+            "type": "string"
+          },
+          "errorCode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Errorcode"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "maxScore": {
+            "title": "Maxscore",
+            "type": "integer"
+          },
+          "projectSlug": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "questionId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Questionid",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Grade"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rubricVersion": {
+            "title": "Rubricversion",
+            "type": "integer"
+          },
+          "score": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Score"
+          },
+          "status": {
+            "enum": [
+              "received",
+              "grading",
+              "retryable",
+              "completed"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectSlug",
+          "version",
+          "questionId",
+          "id",
+          "status",
+          "answer",
+          "rubricVersion",
+          "maxScore",
+          "score",
+          "result",
+          "errorCode"
+        ],
+        "title": "Attempt",
+        "type": "object"
+      },
       "ChoiceSubmission": {
         "additionalProperties": false,
         "properties": {
@@ -147,6 +244,34 @@
           "definition"
         ],
         "title": "Concept",
+        "type": "object"
+      },
+      "CriterionScore": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "maxPoints": {
+            "title": "Maxpoints",
+            "type": "integer"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "points",
+          "maxPoints"
+        ],
+        "title": "CriterionScore",
         "type": "object"
       },
       "Evidence": {
@@ -221,6 +346,65 @@
         "title": "Evidence",
         "type": "object"
       },
+      "Explanation": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "maxScore": {
+            "title": "Maxscore",
+            "type": "integer"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "rubricVersion": {
+            "title": "Rubricversion",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "prompt",
+          "rubricVersion",
+          "maxScore"
+        ],
+        "title": "Explanation",
+        "type": "object"
+      },
+      "Grade": {
+        "properties": {
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/CriterionScore"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
+          "feedback": {
+            "title": "Feedback",
+            "type": "string"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "promptVersion": {
+            "title": "Promptversion",
+            "type": "string"
+          }
+        },
+        "required": [
+          "criteria",
+          "feedback",
+          "model",
+          "promptVersion"
+        ],
+        "title": "Grade",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -246,6 +430,34 @@
           "status"
         ],
         "title": "HealthStatus",
+        "type": "object"
+      },
+      "Hint": {
+        "properties": {
+          "hint": {
+            "title": "Hint",
+            "type": "string"
+          },
+          "requestId": {
+            "format": "uuid",
+            "title": "Requestid",
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "ai",
+              "default"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "hint",
+          "source",
+          "requestId"
+        ],
+        "title": "Hint",
         "type": "object"
       },
       "LoginRequest": {
@@ -456,6 +668,16 @@
       },
       "Project": {
         "properties": {
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Explanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "isSample": {
             "title": "Issample",
             "type": "boolean"
@@ -497,6 +719,36 @@
           "progress"
         ],
         "title": "Project",
+        "type": "object"
+      },
+      "QuestionRef": {
+        "additionalProperties": false,
+        "properties": {
+          "projectSlug": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "questionId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Questionid",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectSlug",
+          "version",
+          "questionId"
+        ],
+        "title": "QuestionRef",
         "type": "object"
       },
       "Quiz": {
@@ -913,6 +1165,49 @@
         "title": "Step",
         "type": "object"
       },
+      "Submission": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "projectSlug": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "questionId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Questionid",
+            "type": "string"
+          },
+          "submissionKey": {
+            "format": "uuid",
+            "title": "Submissionkey",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectSlug",
+          "version",
+          "questionId",
+          "answer",
+          "submissionKey"
+        ],
+        "title": "Submission",
+        "type": "object"
+      },
       "UnavailableStatus": {
         "properties": {
           "database": {
@@ -1222,6 +1517,289 @@
         "summary": "Register"
       }
     },
+    "/api/explanation-attempts": {
+      "get": {
+        "operationId": "latest_api_explanation_attempts_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "projectSlug",
+            "required": true,
+            "schema": {
+              "title": "Projectslug",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "title": "Version",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "questionId",
+            "required": true,
+            "schema": {
+              "title": "Questionid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Attempt"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Latest Api Explanation Attempts Get"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Latest"
+      },
+      "post": {
+        "operationId": "submit_api_explanation_attempts_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Submission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attempt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Question or submission not found"
+          },
+          "409": {
+            "description": "Submission key already used for a different answer"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Submit"
+      }
+    },
+    "/api/explanation-attempts/{id}": {
+      "get": {
+        "operationId": "retrieve_api_explanation_attempts__id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attempt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "404": {
+            "description": "Question or submission not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Retrieve"
+      }
+    },
+    "/api/explanation-attempts/{id}/retry": {
+      "post": {
+        "operationId": "retry_api_explanation_attempts__id__retry_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Attempt"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Question or submission not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Retry"
+      }
+    },
     "/api/health": {
       "get": {
         "operationId": "health_api_health_get",
@@ -1238,6 +1816,82 @@
           }
         },
         "summary": "Health"
+      }
+    },
+    "/api/hints": {
+      "post": {
+        "operationId": "hint_api_hints_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/QuestionRef"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Hint"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Question or submission not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Hint"
       }
     },
     "/api/my-projects/previous": {

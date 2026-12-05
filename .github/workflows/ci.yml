@@ -37,7 +37,7 @@ jobs:
       matrix:
         baseline: [fresh, existing-v1, existing-v2, existing-v3]
     env:
-      COMPOSE_FILE: infra/local/compose.yaml
+      COMPOSE_FILE: infra/local/compose.yaml:infra/local/ai-test.compose.yaml
       COMPOSE_PROJECT_NAME: codekkang-ci-${{ matrix.baseline }}
     steps:
       - uses: actions/checkout@v7
@@ -87,6 +87,8 @@ jobs:
         run: |
           python -m backend.tests.personalization_flow
           python -m backend.tests.catalog_publication
+      - name: Verify AI hint and grading recovery
+        run: python -m backend.tests.explanation_flow
       - name: Print service logs on failure
         if: failure()
         run: docker compose logs --no-color

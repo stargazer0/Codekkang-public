@@ -36,6 +36,13 @@ class Quiz(BaseModel):
     choices: list[str] = Field(default_factory=list)
 
 
+class Explanation(BaseModel):
+    id: str
+    prompt: str
+    rubricVersion: int
+    maxScore: int
+
+
 class Project(BaseModel):
     slug: str
     version: int
@@ -45,6 +52,7 @@ class Project(BaseModel):
     step: Step
     quiz: Quiz
     progress: Progress
+    explanation: Explanation | None = None
 
 
 class QuizSubmission(BaseModel):
@@ -156,11 +164,14 @@ def project(slug: str, token: SessionToken, version: int | None = None, stepId: 
                     raise HTTPException(404, "Step not available.")
             step = steps[index]
             quiz = step["quiz"]
+            task = step.get("explanation")
             return Project(
                 slug=user.slug, version=user.version, title=document["title"], isSample=document["isSample"],
                 stepNumber=index + 1, step=Step(**step, vocabulary=step_concept(cursor, slug, user.version, step["id"])),
                 quiz=Quiz(id=quiz["id"], kind=quiz["kind"], prompt=quiz["prompt"], choices=quiz.get("choices", [])),
                 progress=_course_progress(steps, completed),
+                explanation=Explanation(id=task["id"], prompt=task["prompt"], rubricVersion=task["rubric"]["version"],
+                                        maxScore=sum(c["maxPoints"] for c in task["rubric"]["criteria"])) if task else None,
             )
         cursor.execute(
             """

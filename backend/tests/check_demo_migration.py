@@ -146,6 +146,7 @@ def check_row_counts(mode):
         "course_projects": len(projects), "placement_forms": 1 + old_m3, "active_placement": 1,
         "placement_drafts": 0, "placement_results": old_m3, "project_responses": 2 * old_m3,
         "user_vocabulary": 0, "recommendation_decisions": 0, "learner_projects": users,
+        "explanation_attempts": 0,
         "recommendation_candidates": sum(len(pool) for pool in manifest["candidates"].values()),
     }
     counts = query(" UNION ALL ".join(f"SELECT '{table}', COUNT(*) FROM {table}" for table in expected))
@@ -159,10 +160,10 @@ def check_runtime_grants():
     for grant in grants:
         privileges, delimiter, _ = grant.upper().removeprefix("GRANT ").partition(" ON ")
         # The rest of SHOW GRANTS can contain credential metadata. Exclude it from failure messages.
-        privileges = re.sub(r"UPDATE\s*\((?:`?(?:PROJECT_SLUG|VERSION)`?(?:, )?)+\)", "UPDATE", privileges)
+        privileges = re.sub(r"UPDATE\s*\([^()]+\)", "UPDATE", privileges)
         assert delimiter and set(privileges.split(", ")).issubset(allowed), "Unexpected runtime privileges"
         assert "WITH GRANT OPTION" not in grant.upper(), "Runtime account can grant privileges"
-    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2", "3", "4"]
+    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2", "3", "4", "5"]
 
 
 def verify(mode):

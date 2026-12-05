@@ -4,6 +4,7 @@ const byId = (id) => document.getElementById(id);
 const sections = ["welcome", "registration", "placement", "assignment", "lesson", "words", "review", "recommendation"];
 const levels = {beginner: "입문", basic: "기초", intermediate: "중급"};
 let learner, project, placement, pendingAnswer, pendingPlacement, recommendation;
+let explanationAttempt, pendingExplanation;
 let busy = false;
 
 function show(section) {
@@ -18,6 +19,9 @@ function show(section) {
 
 function clearAccount() {
   learner = project = placement = pendingAnswer = pendingPlacement = recommendation = null;
+  explanationAttempt = pendingExplanation = null;
+  byId("explanation-answer").value = "";
+  byId("explanation-result").replaceChildren();
   for (const id of ["past-projects", "word-list", "review-list", "recommended-reason"]) byId(id).replaceChildren();
   byId("register-form").reset();
   byId("login-form").reset();
@@ -262,15 +266,98 @@ async function openProject(slug = learner.projectSlug, version, stepId) {
   if (word) byId("save-word").textContent = "단어장에 저장 · " + word.term;
   byId("hint").textContent = project.step.hint;
   byId("lesson").querySelector("details").open = false;
+  byId("ai-hint-result").textContent = "";
   renderQuiz(project.quiz);
   byId("quiz-form").hidden = false;
   byId("next-step").hidden = true;
   showProgress(project.progress);
+  await loadExplanation();
   show("lesson");
 }
 
 action("open-project", "click", () => learner.projectSlug ? openProject() : openPlacement());
 action("next-step", "click", () => openProject(project.slug, project.version));
+
+function questionRef(questionId) {
+  return {projectSlug: project.slug, version: project.version, questionId};
+}
+
+action("ai-hint", "click", async () => {
+  byId("ai-hint-result").textContent = "힌트를 준비하고 있습니다.";
+  try {
+    const result = await request("/api/hints", questionRef(project.explanation?.id ?? project.quiz.id));
+    byId("ai-hint-result").textContent = (result.source === "ai" ? "AI 힌트 · " : "기본 힌트 · ") + result.hint;
+  } catch (error) {
+    byId("ai-hint-result").textContent = "기본 힌트 · " + project.step.hint;
+    throw error;
+  }
+});
+
+function showExplanation(attempt) {
+  explanationAttempt = attempt;
+  const status = byId("explanation-status");
+  const output = byId("explanation-result");
+  output.replaceChildren();
+  byId("explanation-answer").value = attempt?.answer ?? "";
+  byId("explanation-answer").readOnly = Boolean(attempt);
+  byId("explanation-form").querySelector("button").hidden = Boolean(attempt);
+  byId("explanation-retry").hidden = !["received", "retryable"].includes(attempt?.status);
+  byId("explanation-refresh").hidden = attempt?.status !== "grading";
+  if (!attempt) {
+    status.textContent = "";
+    return;
+  }
+  status.textContent = {
+    received: "답안을 저장했습니다. 채점을 다시 요청할 수 있습니다.",
+    grading: "답안을 저장했고 채점 중입니다. 잠시 후 상태를 확인해 주세요.",
+    retryable: attempt.errorCode === "unconfigured"
+      ? "답안을 저장했습니다. AI 서버가 연결되면 다시 채점할 수 있습니다."
+      : "답안을 저장했습니다. 채점을 완료하지 못해 다시 요청할 수 있습니다.",
+    completed: "채점 결과를 저장했습니다.",
+  }[attempt.status];
+  if (attempt.result) {
+    const criteria = document.createElement("ul");
+    for (const item of attempt.result.criteria) {
+      criteria.append(element("li", item.title + " · " + item.points + "/" + item.maxPoints + "점"));
+    }
+    output.append(element("p", "서술형 점수 " + attempt.score + "/" + attempt.maxScore + "점"),
+      criteria, element("p", attempt.result.feedback));
+  }
+}
+
+async function loadExplanation() {
+  const task = project.explanation;
+  byId("explanation").hidden = !task;
+  pendingExplanation = null;
+  if (task) {
+    byId("explanation-prompt").textContent = task.prompt;
+    showExplanation(await request("/api/explanation-attempts?" + new URLSearchParams(questionRef(task.id))));
+  } else {
+    showExplanation(null);
+  }
+}
+
+action("explanation-form", "submit", async () => {
+  const answer = byId("explanation-answer").value.trim();
+  if (!answer) throw new Error("서술형 답안을 입력해 주세요.");
+  pendingExplanation = retryableSubmission(pendingExplanation, {...questionRef(project.explanation.id), answer});
+  byId("explanation-status").textContent = "답안을 제출하고 채점을 요청하고 있습니다.";
+  try {
+    showExplanation(await request("/api/explanation-attempts", pendingExplanation.body));
+    pendingExplanation = null;
+  } catch (error) {
+    byId("explanation-status").textContent = "같은 답안으로 다시 제출하면 저장 여부를 확인할 수 있습니다.";
+    throw error;
+  }
+});
+
+action("explanation-retry", "click", async () => {
+  byId("explanation-status").textContent = "저장한 답안으로 채점을 다시 요청하고 있습니다.";
+  showExplanation(await request("/api/explanation-attempts/" + explanationAttempt.id + "/retry", {}));
+});
+action("explanation-refresh", "click", async () => {
+  showExplanation(await request("/api/explanation-attempts/" + explanationAttempt.id));
+});
 
 async function saveWord(word) {
   await request("/api/vocabulary/" + encodeURIComponent(word.id), {}, "PUT");

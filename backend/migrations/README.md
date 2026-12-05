@@ -34,6 +34,8 @@ docker compose --env-file .env -f infra/local/compose.yaml up -d --build --wait
 
 The provisioner uses Python's standard library, streams the repository SQL files into the running database container, and connects as root through its local socket. For a host with a privileged Docker socket, pass `--sudo` to run Docker through `sudo -n /usr/bin/docker`. Use `-p` to supply an explicit Compose project name and repeat `-f` for overrides. The command exits with a nonzero status if any statement fails.
 
+Schema version 5 adds `explanation_attempts`. Each row keeps the submitted text and a snapshot of the pinned question and rubric. The runtime account can insert submissions and update grading state, score and result. After an interrupted grading request, the saved submission becomes eligible for retry when its lease expires.
+
 A named lock serializes provisioners for the database. While version 2 is pending, `003_learning_schema.sql` creates the legacy learning tables. While version 3 is pending, `005_catalog_schema.sql` creates the course, placement, and response tables and grants table-level runtime access. MariaDB commits DDL and grants implicitly. These operations are repeatable after interruption.
 
 While version 4 is pending, `006_personalization_schema.sql` adds the concept registry and step mappings, recommendation candidates and decision records, learner project history, and vocabulary. It adds nullable UTC attempt timestamps to both quiz stores. Attempts recorded before the upgrade retain an unknown time.

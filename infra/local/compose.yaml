@@ -34,6 +34,11 @@ services:
       DB_NAME: ${DB_NAME:-codekkang}
       DB_USER: ${DB_USER:-codekkang_app}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      AI_BASE_URL: ${AI_BASE_URL:-}
+      AI_MODEL: ${AI_MODEL:-}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_HINT_TIMEOUT: ${AI_HINT_TIMEOUT:-3}
+      AI_GRADE_TIMEOUT: ${AI_GRADE_TIMEOUT:-12}
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:

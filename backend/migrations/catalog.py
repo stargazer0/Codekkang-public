@@ -111,6 +111,25 @@ def _quiz(quiz, where):
             raise ValueError(f"{where}.answer must be a complete permutation of the choice indices.")
 
 
+def _explanation(task, where):
+    _keys(task, "id prompt rubric", where)
+    _id(task["id"], f"{where}.id")
+    _text(task["prompt"], f"{where}.prompt", 4000)
+    rubric = task["rubric"]
+    _keys(rubric, "version criteria", f"{where}.rubric")
+    _number(rubric["version"], 1, MAX_VERSION, f"{where}.rubric.version")
+    criteria = rubric["criteria"]
+    if not isinstance(criteria, list) or not 1 <= len(criteria) <= 8:
+        raise ValueError(f"{where}.rubric requires 1 to 8 criteria.")
+    for criterion in criteria:
+        _keys(criterion, "id title description maxPoints", f"{where}.criterion")
+        _id(criterion["id"], f"{where}.criterion.id")
+        _text(criterion["title"], f"{where}.criterion.title", 120)
+        _text(criterion["description"], f"{where}.criterion.description", 2000)
+        _number(criterion["maxPoints"], 1, 100, f"{where}.criterion.maxPoints")
+    _unique([criterion["id"] for criterion in criteria], f"{where} criterion IDs")
+
+
 def _project(doc, where):
     _keys(doc, "slug version title isSample steps", where)
     _header(doc, where)
@@ -122,7 +141,8 @@ def _project(doc, where):
         path = f"{where}.steps[{index}]"
         fields = "id title code concept hint quiz"
         has_concept = isinstance(step, dict) and "conceptId" in step
-        _keys(step, fields + " conceptId" if has_concept else fields, path)
+        has_explanation = isinstance(step, dict) and "explanation" in step
+        _keys(step, fields + (" conceptId" if has_concept else "") + (" explanation" if has_explanation else ""), path)
         if has_concept:
             _id(step["conceptId"], f"{path}.conceptId")
         _id(step["id"], f"{path}.id")
@@ -130,8 +150,12 @@ def _project(doc, where):
         for field in ("code", "concept", "hint"):
             _text(step[field], f"{path}.{field}")
         _quiz(step["quiz"], f"{path}.quiz")
+        if has_explanation:
+            _explanation(step["explanation"], f"{path}.explanation")
     _unique([step["id"] for step in doc["steps"]], f"{where} step IDs")
-    _unique([step["quiz"]["id"] for step in doc["steps"]], f"{where} quiz IDs")
+    question_ids = [step["quiz"]["id"] for step in doc["steps"]]
+    question_ids.extend(step["explanation"]["id"] for step in doc["steps"] if "explanation" in step)
+    _unique(question_ids, f"{where} question IDs")
 
 
 def _form(doc, where):

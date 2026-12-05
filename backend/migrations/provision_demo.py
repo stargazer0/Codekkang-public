@@ -46,10 +46,15 @@ def provision(args: argparse.Namespace, password_hash: str) -> int:
     command.append("compose")
     if args.env_file:
         command.extend(["--env-file", args.env_file])
-    for path in args.file or [DEFAULT_COMPOSE]:
+    compose_files = args.file
+    if not compose_files and os.environ.get("COMPOSE_FILE"):
+        separator = os.getenv("COMPOSE_PATH_SEPARATOR") or os.pathsep
+        compose_files = os.environ["COMPOSE_FILE"].split(separator)
+    for path in compose_files or [DEFAULT_COMPOSE]:
         command.extend(["-f", str(path)])
-    if args.project_name:
-        command.extend(["-p", args.project_name])
+    project_name = args.project_name or os.getenv("COMPOSE_PROJECT_NAME")
+    if project_name:
+        command.extend(["-p", project_name])
     command.extend(["exec", "-T", "db", "sh", "-ec", DB_CLIENT])
     child_env = os.environ.copy()
     child_env.pop("DEMO_PASSWORD_HASH", None)

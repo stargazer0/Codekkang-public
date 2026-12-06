@@ -12,6 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
+from ..concept_catalog import public_concepts
 from ..database import transaction
 from ..integrations import coursework_ai
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
@@ -148,8 +149,7 @@ def _concept_titles(cursor, user_id):
     """, (user_id,))
     vocabulary = cursor.fetchall()
     if not vocabulary:
-        cursor.execute("SELECT title FROM concepts ORDER BY concept_id")
-        vocabulary = cursor.fetchall()
+        vocabulary = public_concepts(cursor, names_only=True)
     return [title for title, in vocabulary]
 
 
@@ -186,16 +186,19 @@ def _reserve_generation(digest, lease, concept):
     with transaction() as cursor:
         cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
         user = current_learner(cursor, digest, lock=True)
+        latest = _read(cursor, user.id, published=False)
+        unfinished = latest and latest.snapshot is not None and latest.grade is None
+        if unfinished and concept in ("auto", latest.snapshot["problem"]["concept"]):
+            return latest.public(), None
         concepts = _concept_titles(cursor, user.id)
         if concept != "auto" and concept not in concepts:
             raise HTTPException(422, "Choose a concept from your current vocabulary.")
-        latest = _read(cursor, user.id, published=False)
-        if latest and latest.snapshot is not None and latest.grade is None:
-            if concept != "auto" and concept != latest.snapshot["problem"]["concept"]:
-                raise HTTPException(409, "Complete your current assignment before choosing a different concept.")
-            return latest.public(), None
+        if unfinished:
+            raise HTTPException(409, "Complete your current assignment before choosing a different concept.")
         if latest and latest.generating:
             raise HTTPException(409, "Assignment generation in progress.")
+        if not concepts:
+            raise HTTPException(503, "No coursework concepts are available.")
         if latest and latest.snapshot is None:
             key = latest.id
             cursor.execute("""

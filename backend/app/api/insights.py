@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, ConfigDict
 from pymysql.err import IntegrityError
 
+from ..concept_catalog import public_concepts
 from ..database import transaction
 from ..history import Attempt, Concept, load_recent_misses
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
@@ -16,6 +17,27 @@ router = APIRouter(prefix="/api", responses={
     **UNAUTHORIZED, 503: {"description": "Database unavailable"},
 })
 REVIEW_LIMIT = 20
+
+
+class DictionaryEntry(BaseModel):
+    name: str
+    summary: str
+    description: str
+
+
+class ConceptDictionary(BaseModel):
+    items: list[DictionaryEntry]
+
+
+@router.get("/concept-dictionary")
+def concept_dictionary(token: SessionToken) -> ConceptDictionary:
+    digest = require_token(token)
+    with transaction() as cursor:
+        current_learner(cursor, digest)
+        return ConceptDictionary(items=[
+            DictionaryEntry(name=name, summary=summary, description=description)
+            for name, summary, description in public_concepts(cursor)
+        ])
 
 
 class Vocabulary(BaseModel):

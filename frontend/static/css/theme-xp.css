@@ -102,8 +102,8 @@ summary { width: fit-content; cursor: pointer; }
 #study-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--xp-line-soft); }
 #study-nav button { padding: .35rem .65rem; background: white; color: var(--xp-blue-deep); }
 #past-projects button { display: block; }
-#word-list article, #review-list article { margin: 1rem 0; padding: .85rem 1rem; border: 1px solid var(--xp-line-soft); background: white; overflow-wrap: anywhere; }
-article h2, .review-entry h3 { margin-top: 0; }
+#word-list article, #dictionary-list article, #review-list article { margin: 1rem 0; padding: .85rem 1rem; border: 1px solid var(--xp-line-soft); background: white; overflow-wrap: anywhere; }
+article h2, #dictionary-list h3, .review-entry h3 { margin-top: 0; }
 .review-entry { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--xp-line-soft); }
 .review-entry p { white-space: pre-wrap; }
 #explanation { margin-top: 1.75rem; padding-top: .75rem; border-top: 1px solid var(--xp-line-soft); }

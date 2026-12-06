@@ -38,7 +38,7 @@ def learner(client):
 
 
 @pytest.mark.parametrize(("method", "path", "kwargs"), [
-    ("GET", "/api/vocabulary", {}), ("GET", "/api/review", {}),
+    ("GET", "/api/vocabulary", {}), ("GET", "/api/concept-dictionary", {}), ("GET", "/api/review", {}),
     ("PUT", "/api/vocabulary/list-update", {"json": {}, "headers": HEADERS}),
 ])
 def test_missing_session_denied(client, cursor, method, path, kwargs):

@@ -262,6 +262,22 @@
         "title": "Concept",
         "type": "object"
       },
+      "ConceptDictionary": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/DictionaryEntry"
+            },
+            "title": "Items",
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "title": "ConceptDictionary",
+        "type": "object"
+      },
       "CourseworkAssignment": {
         "properties": {
           "concept": {
@@ -431,6 +447,29 @@
           "maxPoints"
         ],
         "title": "CriterionScore",
+        "type": "object"
+      },
+      "DictionaryEntry": {
+        "properties": {
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "summary",
+          "description"
+        ],
+        "title": "DictionaryEntry",
         "type": "object"
       },
       "Evidence": {
@@ -1690,6 +1729,35 @@
           }
         },
         "summary": "Register"
+      }
+    },
+    "/api/concept-dictionary": {
+      "get": {
+        "operationId": "concept_dictionary_api_concept_dictionary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConceptDictionary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Concept Dictionary"
       }
     },
     "/api/coursework/concepts": {

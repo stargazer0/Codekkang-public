@@ -87,7 +87,9 @@ def test_resuming_unfinished_assignment_checks_vocabulary_and_resolved_concept(m
                             "intent": "길이", "signature": "def count(items):"},
                 "starter_code": "def count(items):\n    pass"}
     cursor = MagicMock()
-    cursor.fetchall.return_value = [("반복",), ("리스트",)]
+    # The enabled catalog no longer contains the concept in the frozen assignment.
+    monkeypatch.setenv("CODEGANG_CATALOG_ENABLED", "1")
+    cursor.fetchall.return_value = [("반복",)]
     monkeypatch.setattr(coursework, "transaction", lambda: nullcontext(cursor))
     monkeypatch.setattr(coursework, "current_learner", lambda *args, **kwargs: SimpleNamespace(id=31))
     monkeypatch.setattr(coursework, "_read", lambda *args, **kwargs:

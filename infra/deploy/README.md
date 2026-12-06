@@ -15,3 +15,13 @@
 서버의 `ccleccle-deploy.timer`가 `main`을 확인한다. 배포 서비스는 웹 이미지를 빌드하고 기존 DB의 준비 상태를 확인한 뒤 저장소 루트에서 `bash infra/deploy/prepare-learning-db.sh /home/deploy/CcleCcle/.env`를 실행한다. 준비가 성공하면 웹을 교체하고 상태 검사 후 배포 커밋을 기록한다. 웹 빌드 또는 DB 준비 실패 시 이전 웹 컨테이너가 요청을 계속 처리한다. 스키마 변경은 기존 앱과 호환되도록 추가 적용한다.
 
 `demo`의 비밀번호는 서버 계정의 `~/.config/ccleccle/demo-password`에 소유자 전용 권한으로 보관한다. 준비 스크립트는 이 파일로 해시를 만들고, 시드 재적용 시 기존 사용자의 비밀번호와 진도를 유지한다. 개발자는 `ssh -L 8000:127.0.0.1:8000 demo-server`으로 접속한 뒤 로컬 브라우저에서 `http://127.0.0.1:8000`을 연다.
+
+## 공용 개념 사전 전환
+
+[설계 DB 설치](../../backend/migrations/design/README.md) 후 운영 MariaDB에서 기존 웹 계정 `codekkang_app`에 [사전 조회 권한](../../backend/migrations/design/catalog_reader.sql)을 한 번 적용한다. 이 권한은 공용 개념 표의 다섯 컬럼에만 적용된다. 웹의 `DB_NAME=codekkang`과 기존 접속 정보를 유지하고, 서버의 Compose 환경 파일에 `CODEGANG_CATALOG_ENABLED=1`을 설정한 뒤 웹을 배포한다. 웹만 다시 적용할 때는 배포 체크아웃에서 다음 명령을 실행한다.
+
+```sh
+sudo -n /usr/bin/docker compose --env-file /home/deploy/CcleCcle/.env -f infra/local/compose.yaml -p codekkang up -d --no-deps --wait web
+```
+
+시연 계정으로 로그인해 단어장의 공용 사전에서 검수된 개념이 표시되는지 확인한다. 개인 카드가 없는 계정은 같은 항목을 코딩 과제의 개념 선택 목록에서 볼 수 있다. 복귀하려면 환경 값을 `0`으로 바꿔 같은 명령으로 웹을 다시 적용한다. 복귀 후 공용 사전과 빈 단어장의 과제 선택 목록은 기존 개념표를 읽는다.

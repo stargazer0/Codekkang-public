@@ -28,7 +28,7 @@ function clearAccount() {
   renderCoursework(null);
   byId("explanation-answer").value = "";
   byId("explanation-result").replaceChildren();
-  for (const id of ["past-projects", "word-list", "review-list", "recommended-reason"]) byId(id).replaceChildren();
+  for (const id of ["past-projects", "word-list", "dictionary-list", "review-list", "recommended-reason"]) byId(id).replaceChildren();
   byId("register-form").reset();
   byId("login-form").reset();
 }
@@ -475,17 +475,47 @@ action("coursework-form", "submit", async () => {
   if (coursework.grade) byId("coursework-score").focus();
 });
 
-action("nav-words", "click", async () => {
-  const {items} = await request("/api/vocabulary");
-  const list = byId("word-list");
-  list.replaceChildren();
-  if (!items.length) list.append(element("p", "저장한 개념이 없습니다. 학습 중에 단어장에 저장할 수 있어요."));
-  for (const word of items) {
-    const card = document.createElement("article");
-    card.append(element("h2", word.term), element("p", word.definition));
-    list.append(card);
+function savedWordCard(word) {
+  const card = document.createElement("article");
+  card.append(element("h2", word.term), element("p", word.definition));
+  return card;
+}
+
+function dictionaryCard({name, summary, description}) {
+  const card = document.createElement("article");
+  card.append(element("h3", name), element("p", summary || description));
+  if (summary && description && description !== summary) {
+    const details = document.createElement("details");
+    details.append(element("summary", "자세한 설명"), element("p", description));
+    card.append(details);
   }
+  return card;
+}
+
+async function loadWordList(id, path, card, emptyText, errorText) {
+  const list = byId(id);
+  list.replaceChildren(element("p", "불러오는 중입니다."));
+  try {
+    const {items} = await request(path);
+    if (learner) list.replaceChildren(...(items.length ? items.map(card) : [element("p", emptyText)]));
+  } catch (error) {
+    if (!learner) {
+      byId("message").textContent = "다시 로그인해 주세요.";
+      return;
+    }
+    list.replaceChildren(element("p", errorText),
+      button("다시 불러오기", () => loadWordList(id, path, card, emptyText, errorText)));
+  }
+}
+
+action("nav-words", "click", async () => {
   show("words");
+  await Promise.all([
+    loadWordList("word-list", "/api/vocabulary", savedWordCard,
+      "저장한 개념이 없습니다. 학습 중에 단어장에 저장할 수 있어요.", "내 단어장을 불러오지 못했습니다."),
+    loadWordList("dictionary-list", "/api/concept-dictionary", dictionaryCard,
+      "등록된 개념이 없습니다.", "공용 개념 사전을 불러오지 못했습니다."),
+  ]);
 });
 
 action("nav-review", "click", async () => {

@@ -34,6 +34,7 @@ services:
       DB_NAME: ${DB_NAME:-codekkang}
       DB_USER: ${DB_USER:-codekkang_app}
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD in .env}
+      CODEGANG_CATALOG_ENABLED: ${CODEGANG_CATALOG_ENABLED:-0}
       AI_BASE_URL: ${AI_BASE_URL:-}
       AI_MODEL: ${AI_MODEL:-}
       AI_API_KEY: ${AI_API_KEY:-}

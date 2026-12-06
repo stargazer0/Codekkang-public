@@ -116,6 +116,20 @@ def test_unauthorized_fails_immediately_and_traces_the_failed_upstream_request(m
     assert "private-" not in caplog.text
 
 
+def test_changing_unsupported_syntax_triggers_one_runner_summary_only_on_repairs(monkeypatch):
+    bad_call = {**TOTAL, "solution": "def duration(tracks):\n    return isinstance(tracks, list)"}
+    bad_syntax = {**TOTAL, "solution": "def duration(tracks):\n    return f'{tracks}'"}
+    requests = provider(monkeypatch, [bad_call, bad_syntax, TOTAL, LONGEST])
+    projects = asyncio.run(studio.generate_candidates("야구", "BEGINNER"))
+    assert [p["generation"]["attempts"] for p in projects] == [3, 1]
+    for body, rejected in zip(requests[1:3], ["isinstance", "JoinedStr"]):
+        feedback = body["repair_feedback"]
+        assert rejected in feedback and "while" in feedback and "append" in feedback
+        assert feedback.count("sorted") == 1 and len(feedback) <= 700
+    assert "repair_feedback" not in requests[0] and "repair_feedback" not in requests[-1]
+    assert all(body["interest"] == "야구" and not body["recent_wrong_concepts"] for body in requests)
+
+
 def test_upstream_service_unavailable_is_retried_without_a_second_user_request(monkeypatch):
     requests = provider(monkeypatch, [httpx.Response(503), TOTAL, LONGEST])
     projects = asyncio.run(studio.generate_candidates("야구", "BEGINNER"))

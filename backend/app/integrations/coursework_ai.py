@@ -43,6 +43,10 @@ class RejectedExercise(CourseworkError):
         self.feedback = feedback
 
 
+class RejectedRunnerSyntax(RejectedExercise):
+    """The generated exercise cannot be parsed or represented by the bounded runner."""
+
+
 class RejectedGrade(CourseworkError):
     def __init__(self, feedback, reason="invalid_response"):
         super().__init__(f"grade: {reason}")
@@ -330,9 +334,9 @@ def _prepare_exercise(result, concepts):
         if len(tests) < 3:
             raise RejectedExercise(f"Only {len(tests)} distinct inputs passed. Recalculate the expected values against the solution.")
     except runner.UnsupportedProgram as error:
-        raise RejectedExercise(str(error) or "Simplify the solution and inputs to fit the runner's size and execution limits.") from None
+        raise RejectedRunnerSyntax(str(error) or "Simplify the solution and inputs to fit the runner's size and execution limits.") from None
     except SyntaxError:
-        raise RejectedExercise("Fix the Python syntax in signature and solution. Begin with a valid def ending in a colon.") from None
+        raise RejectedRunnerSyntax("Fix the Python syntax in signature and solution. Begin with a valid def ending in a colon.") from None
     except (RecursionError, OverflowError):
         raise RejectedExercise("Use small literal inputs and a short, non-recursive function.") from None
     problem = {k: result[k] for k in ("title", "story", "intent", "concept")}

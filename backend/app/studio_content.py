@@ -12,7 +12,7 @@ from .integrations import coursework_runner as runner
 from .studio_rules import grading_rules
 from .studio_store import step_assertions
 from .integrations.coursework_ai import (
-    CONCEPTS, CourseworkError, RejectedExercise, _prepare_exercise, configured_client,
+    CONCEPTS, CourseworkError, RejectedExercise, RejectedRunnerSyntax, _prepare_exercise, configured_client,
 )
 
 
@@ -28,6 +28,11 @@ GENERATION_CORRECTIONS = {
 }
 TRANSIENT_GENERATION_ERRORS = {"generate: " + code for code in (
     "gpu_busy", "timeout", "network_error", "http_429", "http_500", "http_502", "http_503", "http_504")}
+RUNNER_SYNTAX_GUIDE = (
+    "실행기 문법: 단일 def 안에서 변수 하나씩 대입, 산술·비교·인덱싱, if/else, for(변수 한 개), return을 쓸 수 있습니다. "
+    f"호출은 {', '.join(sorted(runner.BUILTINS))}, 메서드는 list.append만 지원합니다. "
+    "while, raise, 타입 검사, f-string, 언패킹, 컴프리헨션, 슬라이싱, dict/set은 쓰지 마세요."
+)
 
 
 OPERATORS = {ast.Add: "+", ast.Sub: "−", ast.Mult: "×", ast.FloorDiv: "정수 몫", ast.Mod: "나머지",
@@ -226,6 +231,7 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
         async with asyncio.timeout(GENERATION_TIMEOUT_SECONDS):
             for kind in ("goal", "change"):
                 corrections = []
+                needs_runner_guide = False
                 tried = set()
                 for attempt in range(1, MAX_CANDIDATE_ATTEMPTS + 1):
                     eligible = [c for c in concepts if c not in accepted_concepts]
@@ -234,7 +240,10 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                     request_id = str(uuid4())
                     request = {**payload, "concept": selection}
                     if corrections:
-                        request["repair_feedback"] = "\n".join(corrections[:3])[:700]
+                        notes = corrections[:3]
+                        if needs_runner_guide:
+                            notes.insert(1, RUNNER_SYNTAX_GUIDE)
+                        request["repair_feedback"] = "\n".join(notes)[:700]
                     try:
                         result, meta = await client.request("generate", request, request_id=request_id)
                         tried.add(result["concept"])
@@ -252,6 +261,8 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                                     retry, reason, detail or "-")
                         if not retry:
                             raise
+                        if isinstance(error, RejectedRunnerSyntax):
+                            needs_runner_guide = True
                         if detail:
                             corrections = [detail, *(prior for prior in corrections if prior != detail)]
                         if transient:

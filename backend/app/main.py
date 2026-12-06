@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .api.auth import router as auth_router
+from .api.coursework import router as coursework_router
 from .api.explanations import router as explanation_router
 from .api.insights import router as insights_router
 from .api.placement import router as placement_router
@@ -21,6 +22,7 @@ app = FastAPI(title="Codekkang API", version="0.1.0")
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
 app.include_router(auth_router)
+app.include_router(coursework_router)
 app.include_router(placement_router)
 app.include_router(learning_router)
 app.include_router(explanation_router)
@@ -46,6 +48,8 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
         "/api/explanation-attempts": "Invalid explanation submission.",
     }
     message = private_messages.get(request.url.path)
+    if request.url.path.startswith("/api/coursework/"):
+        message = "Invalid coursework request."
     if message:
         return JSONResponse(status_code=422, content={"detail": [
             {"loc": ["body"], "type": "value_error", "msg": message}

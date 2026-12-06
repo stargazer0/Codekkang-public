@@ -1,16 +1,20 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const sections = ["welcome", "registration", "placement", "assignment", "lesson", "words", "review", "recommendation"];
+const sections = ["welcome", "registration", "placement", "assignment", "lesson", "coursework", "words", "review", "recommendation"];
 const levels = {beginner: "입문", basic: "기초", intermediate: "중급"};
 let learner, project, placement, pendingAnswer, pendingPlacement, recommendation;
 let explanationAttempt, pendingExplanation;
+let coursework;
 let busy = false;
 
 function show(section) {
   for (const id of sections) byId(id).hidden = id !== section;
   byId("logout").hidden = section === "welcome" || section === "registration";
-  byId("study-nav").hidden = !learner?.projectSlug || byId("logout").hidden;
+  byId("study-nav").hidden = !learner || byId("logout").hidden;
+  for (const id of ["nav-words", "nav-review", "nav-next"]) byId(id).hidden = !learner?.projectSlug;
+  if (section === "coursework") history.replaceState(null, "", "#coursework");
+  else if (location.hash === "#coursework") history.replaceState(null, "", location.pathname + location.search);
   byId("message").textContent = "";
   const heading = byId(section).querySelector("h1");
   heading.tabIndex = -1;
@@ -20,6 +24,7 @@ function show(section) {
 function clearAccount() {
   learner = project = placement = pendingAnswer = pendingPlacement = recommendation = null;
   explanationAttempt = pendingExplanation = null;
+  renderCoursework(null);
   byId("explanation-answer").value = "";
   byId("explanation-result").replaceChildren();
   for (const id of ["past-projects", "word-list", "review-list", "recommended-reason"]) byId(id).replaceChildren();
@@ -45,6 +50,11 @@ async function request(path, body, method = "POST") {
     if (path.endsWith("/register")) {
       if (response.status === 409) throw new Error("이미 사용 중인 아이디입니다.");
       if (response.status === 422) throw new Error("아이디와 비밀번호의 입력 조건을 확인해 주세요.");
+    }
+    if (path.startsWith("/api/coursework/")) {
+      if (response.status === 409) throw new Error("다른 요청이 처리 중입니다. 잠시 후 저장 상태를 확인해 주세요.");
+      if (response.status === 422) throw new Error("제출한 코드를 처리할 수 없습니다. 함수 정의와 코드를 확인해 주세요.");
+      if (response.status === 503) throw new Error("과제 서버를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.");
     }
     if (response.status === 422) throw new Error("답의 형식과 선택한 항목을 확인해 주세요.");
     const error = new Error("요청을 완료하지 못했습니다. 다시 시도해 주세요.");
@@ -138,6 +148,11 @@ async function showAssignment(user, result) {
 }
 
 async function enterAccount(user) {
+  if (location.hash === "#coursework") {
+    learner = user;
+    await openCoursework();
+    return;
+  }
   await showAssignment(user);
   if (!user.projectSlug) await openPlacement();
 }
@@ -366,6 +381,74 @@ async function saveWord(word) {
 
 action("save-word", "click", () => saveWord(project.step.vocabulary));
 action("nav-home", "click", async () => showAssignment(await request("/api/auth/me")));
+
+function renderCoursework(assignment, preserveDraft = false) {
+  const editor = byId("coursework-code");
+  const keepCode = preserveDraft && assignment && assignment.id === coursework?.id
+    && editor.value !== (coursework.submission_code ?? coursework.starter_code);
+  coursework = assignment;
+  byId("coursework-empty").hidden = Boolean(assignment);
+  byId("coursework-task").hidden = !assignment;
+  byId("coursework-title").textContent = assignment?.title ?? "";
+  byId("coursework-story").textContent = assignment?.story ?? "";
+  byId("coursework-intent").textContent = assignment?.intent ?? "";
+  byId("coursework-signature").textContent = assignment?.signature ?? "";
+  if (!keepCode) editor.value = assignment?.submission_code ?? assignment?.starter_code ?? "";
+  const grading = assignment?.status === "grading";
+  editor.readOnly = grading;
+  byId("coursework-submit").hidden = grading;
+  byId("coursework-submit").textContent = assignment?.status === "retryable" ? "채점 다시 요청" : "코드 제출 및 채점";
+  byId("coursework-refresh").hidden = !grading;
+  byId("coursework-generate").hidden = Boolean(assignment) && assignment.status !== "graded";
+  byId("coursework-generate").textContent = assignment ? "다음 과제 생성" : "과제 생성";
+  const grade = assignment?.grade;
+  byId("coursework-result").hidden = !grade;
+  byId("coursework-score").textContent = grade ? "최근 채점 " + grade.score + "/100점 · " + grade.verdict : "";
+  byId("coursework-feedback").textContent = grade?.feedback ?? "";
+  const status = {
+    grading: "코드를 저장하고 채점 중입니다. 잠시 후 저장 상태를 확인해 주세요.",
+    retryable: "코드는 저장했습니다. 같은 코드를 다시 채점하거나 수정해서 제출할 수 있습니다.",
+  };
+  byId("coursework-status").textContent = status[assignment?.status] ?? "";
+}
+
+async function updateCoursework(path, body, message) {
+  byId("coursework-status").textContent = message;
+  byId("coursework-code").readOnly = true;
+  try {
+    const {assignment} = await request("/api/coursework/" + path, body);
+    renderCoursework(assignment, body === undefined);
+  } catch (error) {
+    if (learner) {
+      byId("coursework-status").textContent = "";
+      byId("coursework-refresh").hidden = false;
+      byId("coursework-code").readOnly = coursework?.status === "grading";
+    }
+    throw error;
+  }
+}
+
+function refreshCoursework() {
+  return updateCoursework("current", undefined, "저장한 과제를 불러오는 중입니다.");
+}
+
+async function openCoursework() {
+  show("coursework");
+  await refreshCoursework();
+}
+
+action("nav-coursework", "click", openCoursework);
+action("coursework-refresh", "click", refreshCoursework);
+action("coursework-generate", "click", async () => {
+  await updateCoursework("generate", {}, "과제를 생성하고 있습니다. 잠시 기다려 주세요.");
+  byId("coursework-code").focus();
+});
+action("coursework-form", "submit", async () => {
+  const code = byId("coursework-code").value;
+  if (!code.trim()) throw new Error("채점할 코드를 입력해 주세요.");
+  await updateCoursework(encodeURIComponent(coursework.id) + "/submit", {code}, "제출한 코드를 채점하고 있습니다.");
+  if (coursework.grade) byId("coursework-score").focus();
+});
 
 action("nav-words", "click", async () => {
   const {items} = await request("/api/vocabulary");

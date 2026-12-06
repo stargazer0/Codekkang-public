@@ -31,3 +31,59 @@ GitHub `frontend` 브랜치의 [`PJT/app/ai/`](https://github.com/stargazer0/Ccl
 ## 시험용 AI
 
 격리된 테스트에서만 `infra/local/ai-test.compose.yaml`을 기본 Compose 파일과 함께 사용합니다. 테스트 AI는 같은 HTTP 계약으로 정상 응답, 응답 지연, 잘못된 JSON과 범위 밖 점수를 재현합니다. 테스트가 사용하는 응답에는 모델 ID `m5-test-double`이 저장됩니다. 실연동 인수 시 별도로 학과 모델의 힌트·채점을 각각 한 건씩 DB 결과와 대조합니다.
+
+## 코딩 과제 학습
+
+로그인 후 **코딩 과제 → 과제 생성**을 누르면 중급 파이썬 함수 과제가 열립니다. 백엔드는 학과 서버에서 받은 참조 풀이가 서로 다른 입력의 테스트 3개 이상을 통과하는지 확인한 뒤 채점 기준표와 함께 저장합니다. 학생에게는 문제 설명과 함수 시그니처를 제공합니다.
+
+**코드 제출 및 채점**을 누르면 백엔드가 저장된 테스트로 제출물을 검사하고 그 결과와 기준표를 학과 서버에 보냅니다. MariaDB에는 과제별 제출 코드, 테스트 결과, 점수, 피드백, 모델 및 요청 ID가 남습니다. 동일한 코드의 채점이 끝났으면 저장한 결과를 돌려줍니다. 재로그인 후 **코딩 과제**에서 마지막 과제와 제출 결과를 열 수 있습니다. 이 점수는 코딩 과제의 100점 만점 성적입니다.
+
+검사기는 산술, 조건문, `for`, 리스트, `sum`·`len` 등 기초 함수 문제를 위한 파이썬 부분집합을 해석합니다. 지원 범위 밖의 구문은 학습자에게 수정을 요청합니다. 학과 응답에 `meta.fake=true`가 있으면 과제 발행과 점수 저장을 중단합니다.
+
+## 코드 과제 API 접속 확인
+
+학과 팀 대기 프로그램 주소는 `campus.example.invalid:18080/ai`입니다. 이 API는 `X-API-Key`와 `request_id`, `step`이 포함된 JSON을 받습니다. 코드 과제 생성 두 형식(`generate`, `topic`), 채점 기준 생성(`rubric`), 코드 채점(`grade`)을 제공합니다. 이 검증 도구는 기존 힌트·서술형 연동과 별도로 실행합니다.
+
+배포 서버의 프로젝트 가상 환경에서 다음 명령으로 학과 API 형식을 확인할 수 있습니다. 아래 주소는 demo-server의 호스트 측 터널입니다.
+
+```sh
+python -m backend.app.integrations.coursework_ai --endpoint http://127.0.0.1:28080/ai
+```
+
+키는 실행 후 숨김 입력으로 받습니다. 자동 검증에서는 비밀 값으로 주입한 `COURSEWORK_AI_API_KEY`를 사용합니다. HTTP를 사설망에서 직접 사용하도록 확인된 경우에만 `--private-http`를 지정합니다. 검증은 가상 예제만 보내며, 과제 생성 응답에 담긴 코드나 테스트 문자열은 실행하지 않습니다.
+
+도구는 응답의 요청 ID와 단계가 맞는지, 기준표 배점 합계가 100인지, 채점 항목이 기준표와 일치하고 합계가 총점과 같은지 확인합니다. 정상 응답의 모델 ID와 서버 지연을 출력하고, 연결·인증·응답 오류는 단계와 오류 유형만 기록합니다. 과제 발행이나 학습 기록 저장은 기존 앱에서 계속 담당합니다.
+
+### demo-server 임시 SSH 경로
+
+demo-server에서 `127.0.0.1:28080`를 열어 `campus.example.invalid`의 SSH 세션을 통해 학과 서버 안의 `127.0.0.1:18080`로 전달합니다. 제어 소켓과 검증용 호스트 키는 `~/.local/state/ccleccle/department-tunnel/`에 둡니다. SSH 세션이 끊긴 뒤 다시 연결하려면 학과 계정 인증이 필요합니다.
+
+```sh
+tunnel_dir="$HOME/.local/state/ccleccle/department-tunnel"
+ssh -S "$tunnel_dir/master" -O check "$COURSEWORK_SSH_DESTINATION"
+cd "$HOME/CcleCcle-deploy"
+PYTHONPATH="$PWD" "$HOME/CcleCcle/.venv/bin/python" -m backend.app.integrations.coursework_ai \
+  --endpoint http://127.0.0.1:28080/ai
+```
+
+웹 컨테이너는 전용 Unix 소켓을 통해 같은 SSH 세션에 접속합니다. demo-server에서 다음 명령을 실행하면 기존 세션에 소켓을 추가합니다. EC2를 재부팅했거나 SSH 연결이 종료된 경우에는 학과 계정으로 다시 인증합니다.
+
+```sh
+cd "$HOME/CcleCcle-deploy"
+bash infra/deploy/connect-coursework-tunnel.sh
+```
+
+소유자만 읽는 배포 환경 파일에 `COURSEWORK_AI_API_KEY`와 아래 세 값을 설정합니다. Compose는 `web` 디렉터리만 읽기 전용으로 마운트합니다. 설정 변경 후 웹 컨테이너를 다시 생성합니다.
+
+```dotenv
+COURSEWORK_AI_ENDPOINT=http://127.0.0.1/ai
+COURSEWORK_AI_UDS=/run/ccleccle-coursework/ai.sock
+COURSEWORK_TUNNEL_SOURCE=/home/deploy/.local/state/ccleccle/department-tunnel/web
+```
+
+학과의 정식 과제 서버는 `POST /ai`를 처리합니다. 같은 포트를 모델 벤치마크가 사용하는 동안에는 SSH와 모델 상태 검사가 성공해도 이 경로에서 HTTP 404가 발생할 수 있습니다. `GET /health`에서 과제 서버의 `fake` 값을 확인하고, 실제 연동 검증에는 생성·채점 응답과 DB에 저장된 요청 ID를 대조합니다.
+
+
+### 공개 사본의 SSH 설정
+
+공개 예시의 호스트와 포트는 실제 배포 환경과 다릅니다. 터널을 실행할 때 서버에서만 `COURSEWORK_SSH_DESTINATION`에 승인된 `user@host`를 설정하세요. 서버의 호스트 키를 미리 확인해 `~/.local/state/ccleccle/department-tunnel/known_hosts`에 등록해야 합니다. 실제 접속 정보는 버전 관리에 포함하지 마세요.

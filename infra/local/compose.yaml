@@ -39,6 +39,11 @@ services:
       AI_API_KEY: ${AI_API_KEY:-}
       AI_HINT_TIMEOUT: ${AI_HINT_TIMEOUT:-3}
       AI_GRADE_TIMEOUT: ${AI_GRADE_TIMEOUT:-12}
+      COURSEWORK_AI_ENDPOINT: ${COURSEWORK_AI_ENDPOINT:-}
+      COURSEWORK_AI_API_KEY: ${COURSEWORK_AI_API_KEY:-}
+      COURSEWORK_AI_UDS: ${COURSEWORK_AI_UDS:-}
+    volumes:
+      - "${COURSEWORK_TUNNEL_SOURCE:-coursework-tunnel}:/run/ccleccle-coursework:ro"
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -54,3 +59,4 @@ services:
 
 volumes:
   db-data:
+  coursework-tunnel:

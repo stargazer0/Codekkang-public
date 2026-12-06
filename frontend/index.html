@@ -17,6 +17,7 @@
       <main class="learning">
         <nav id="study-nav" aria-label="학습 메뉴" hidden>
           <button id="nav-home" type="button">내 프로젝트</button>
+          <button id="nav-coursework" type="button">코딩 과제</button>
           <button id="nav-words" type="button">단어장</button>
           <button id="nav-review" type="button">오답 복습</button>
           <button id="nav-next" type="button">다음 프로젝트 추천</button>
@@ -87,6 +88,31 @@
             <button id="explanation-retry" type="button" hidden>채점 재시도</button>
             <button id="explanation-refresh" type="button" hidden>채점 상태 확인</button>
           </section>
+        </section>
+        <section id="coursework" hidden>
+          <h1>코딩 과제</h1>
+          <p id="coursework-empty" hidden>새 과제를 생성해 파이썬 함수를 작성해 보세요.</p>
+          <div id="coursework-task" hidden>
+            <h2 id="coursework-title"></h2>
+            <p id="coursework-story"></p>
+            <h3>구현할 기능</h3>
+            <p id="coursework-intent"></p>
+            <h3>함수 정의</h3>
+            <pre><code id="coursework-signature"></code></pre>
+            <form id="coursework-form">
+              <label for="coursework-code">내 파이썬 코드</label>
+              <textarea id="coursework-code" rows="8" maxlength="8000" required
+                        spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+              <button id="coursework-submit" type="submit">코드 제출 및 채점</button>
+            </form>
+            <div id="coursework-result" hidden>
+              <h3 id="coursework-score" tabindex="-1"></h3>
+              <p id="coursework-feedback"></p>
+            </div>
+          </div>
+          <p id="coursework-status" role="status"></p>
+          <button id="coursework-refresh" type="button" class="secondary" hidden>저장 상태 확인</button>
+          <button id="coursework-generate" type="button" hidden>과제 생성</button>
         </section>
         <section id="words" hidden>
           <h1>내 단어장</h1>

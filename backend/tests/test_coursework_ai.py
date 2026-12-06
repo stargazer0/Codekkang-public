@@ -1,0 +1,234 @@
+import asyncio
+import json
+
+import httpx
+import pytest
+
+
+ENDPOINT = "https://department.test/ai"
+KEY = "fixture-only"
+META = {"model": "test-model", "elapsed_sec": 1.2, "cold_start": False, "retried": 0}
+CRITERIA = [{"item": "합계 계산", "points": 70}, {"item": "빈 목록", "points": 30}]
+
+
+def response(step, payload):
+    return httpx.Response(200, json={
+        "request_id": payload["request_id"], "step": step, "ok": True,
+        "result": {
+            "rubric": {"criteria": CRITERIA},
+            "grade": {
+                "verdict": "정답", "score": 100, "feedback": "통과", "fixed_code": "",
+                "items": [{"item": rule["item"], "earned": rule["points"], "max": rule["points"],
+                           "reason": "충족"} for rule in CRITERIA],
+                "errors": [], "improvements": [], "concepts_to_review": [],
+            },
+            "generate": {
+                "concept": "함수", "title": "합계", "story": "합계를 구합니다.", "intent": "함수",
+                "signature": "def total(values):", "solution": "def total(values):\n    return sum(values)",
+                "blank_line": 2, "tests": ["assert total([])==0", "assert total([1])==1", "assert total([1,2])==3"],
+                "concepts": ["함수"],
+            },
+            "topic": {
+                "concept": "리스트", "title": "간식 목록", "description": "간식을 추가합니다.", "intent": "리스트",
+                "requirements": [{"id": 1, "feature": "간식 추가"}], "examples": [{"input": "사과", "output": "사과"}],
+                "constraints": ["리스트 사용"], "concepts": ["리스트"], "hints": ["append를 찾아보세요."],
+            },
+        }[step],
+        "meta": META,
+    })
+
+
+def test_all_documented_operations_use_team_protocol():
+    from backend.app.integrations.coursework_ai import CourseworkClient, verify_coursework
+
+    steps = []
+
+    def handler(request):
+        assert request.url == ENDPOINT and request.headers["X-API-Key"] == KEY
+        assert "Authorization" not in request.headers
+        payload = json.loads(request.content)
+        step = payload["step"]
+        steps.append(step)
+        if step == "grade":
+            assert payload["criteria"] == CRITERIA
+            assert payload["run_result"] == {"type": "tests", "passed": 3, "total": 3, "failures": []}
+            assert "answer" not in payload and "solution" not in payload
+        return response(step, payload)
+
+    result = asyncio.run(verify_coursework(CourseworkClient(ENDPOINT, KEY, transport=httpx.MockTransport(handler))))
+    assert steps == ["rubric", "grade", "generate", "topic"]
+    assert result["grade"]["score"] == 100
+
+
+@pytest.mark.parametrize("failure,error", [
+    ("redirect", "http_307"), ("wrong_id", "invalid_response"), ("wrong_step", "invalid_response"),
+    ("wrong_total", "invalid_response"), ("duplicate_item", "invalid_response"),
+    ("bool_score", "invalid_response"), ("unauthorized", "unauthorized"), ("timeout", "timeout"),
+    ("gpu_busy", "gpu_busy"), ("oversized", "invalid_response"), ("fake", "fake_provider"), ("404", "http_404"),
+])
+def test_bad_surrounding_protocol_never_returns_a_grade(failure, error):
+    from backend.app.integrations.coursework_ai import CourseworkClient, CourseworkError, verify_coursework
+
+    calls = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        step = payload["step"]
+        calls.append(step)
+        if step != "grade":
+            return response(step, payload)
+        if failure == "redirect":
+            return httpx.Response(307, headers={"Location": "https://unknown.invalid/ai"})
+        if failure == "404":
+            return httpx.Response(404, content="Endpoint does not exist")
+        if failure == "unauthorized":
+            return httpx.Response(401, content=KEY)
+        if failure == "timeout":
+            raise httpx.ReadTimeout(KEY, request=request)
+        if failure == "gpu_busy":
+            return httpx.Response(503, json={"request_id": payload["request_id"], "step": step, "ok": False,
+                                            "error": "gpu_busy", "detail": KEY})
+        if failure == "oversized":
+            return httpx.Response(200, content=b"x" * 262145)
+        valid = json.loads(response(step, payload).content)
+        if failure == "wrong_id":
+            valid["request_id"] = "other"
+        elif failure == "wrong_step":
+            valid["step"] = "rubric"
+        elif failure == "wrong_total":
+            valid["result"]["score"] = 40
+        elif failure == "duplicate_item":
+            valid["result"]["items"][1] = valid["result"]["items"][0]
+        elif failure == "bool_score":
+            valid["result"]["items"][0]["earned"] = True
+        elif failure == "fake":
+            valid["meta"]["fake"] = True
+        return httpx.Response(200, json=valid)
+
+    client = CourseworkClient(ENDPOINT, KEY, transport=httpx.MockTransport(handler))
+    with pytest.raises(CourseworkError, match=f"grade: {error}") as exc:
+        asyncio.run(verify_coursework(client))
+    assert KEY not in str(exc.value)
+    assert calls == ["rubric", "grade"]
+
+
+def test_public_plain_http_requires_an_explicit_transport_choice():
+    from backend.app.integrations.coursework_ai import CourseworkClient
+
+    with pytest.raises(ValueError, match="HTTPS"):
+        CourseworkClient("http://department.test:18080/ai", KEY)
+    CourseworkClient("http://127.0.0.1:18080/ai", KEY)
+
+
+def test_real_coursework_validates_generation_and_grades_learner_evidence(monkeypatch):
+    from backend.app.integrations import coursework_ai as ai
+
+    calls = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        step = payload["step"]
+        calls.append(payload)
+        envelope = json.loads(response(step, payload).content)
+        if step == "generate":
+            # One real failing assertion is discarded before the task is issued.
+            envelope["result"]["tests"].insert(0, "assert total([]) == 1")
+        if step == "grade":
+            assert "answer" not in payload and "solution" not in payload
+            assert set(payload["problem"]) == {"story", "signature", "intent"}
+            envelope["result"]["fixed_code"] = "def total(values):\n    return 1"
+            envelope["result"]["concepts_to_review"] = [{"concept": "없는 개념", "line": 2, "reason": "오류"}]
+        return httpx.Response(200, json=envelope)
+
+    monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
+        ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
+    task = asyncio.run(ai.generate_coursework(concept_list=["함수"]))
+    assert len(task["tests"]) == 3
+    assert "sum(" not in task["starter_code"] and "solution" not in task["problem"]
+    code = "def total(values):\n    return 0"
+    marked = asyncio.run(ai.grade_coursework(task, code))
+    assert [call["step"] for call in calls] == ["generate", "rubric", "grade"]
+    assert task["metadata"]["generate"]["request_id"] == calls[0]["request_id"]
+    assert marked["metadata"]["request_id"] == calls[-1]["request_id"]
+    assert calls[-1]["submission"] == code
+    evidence = calls[-1]["run_result"]
+    assert evidence["passed"] == 1 and evidence["total"] == 3 and len(evidence["failures"]) == 2
+    assert marked["verdict"] == "오류" and not marked["fixed_code"] and not marked["concepts_to_review"]
+
+
+def test_unsafe_and_oversized_submissions_are_never_sent_for_grading():
+    from backend.app.integrations.coursework_runner import UnsupportedProgram, run_tests
+
+    tests = ["assert total([3, 4]) == 7", "assert total([]) == 0"]
+    for line in ["return open('test')", "return 'a' * (2 ** 100)", "return [0] * 1000000",
+                 "while True:\n        pass"]:
+        with pytest.raises(UnsupportedProgram):
+            run_tests("def total(values):\n    " + line, tests)
+    loop = "def total(values):\n    result = 0\n    for n in values:\n        result += n\n    return result"
+    assert run_tests(loop, tests) == {"type": "tests", "passed": 2, "total": 2, "failures": []}
+
+
+def test_runner_resets_mutable_inputs_and_accounts_for_runtime_and_syntax_errors():
+    from backend.app.integrations.coursework_runner import UnsupportedProgram, run_tests
+
+    code = "def first(values):\n    return values[0]"
+    tests = ["assert first([3, 4]) == 3", "assert first([]) == 0"]
+    assert run_tests(code, tests)["failures"] == [{"test": tests[1], "error": "IndexError"}]
+    assert run_tests("def first(:", tests)["failures"] == [
+        {"test": test, "error": "SyntaxError"} for test in tests]
+    append = "def first(values):\n    alias = values\n    alias += [1]\n    return len(values)"
+    source = "assert first([]) == 1"
+    assert run_tests(append, [source, source])["passed"] == 2
+    with pytest.raises(UnsupportedProgram):
+        run_tests("def first(values):\n    for a in range(200):\n        for b in range(200):\n            pass", tests)
+
+
+def test_coursework_uds_configuration(monkeypatch):
+    from backend.app.integrations import coursework_ai as ai
+
+    paths = []
+    def transport(*, uds):
+        paths.append(uds)
+        def respond(req):
+            payload = json.loads(req.content)
+            return response(payload["step"], payload)
+        return httpx.MockTransport(respond)
+    monkeypatch.setattr(httpx, "AsyncHTTPTransport", transport)
+    monkeypatch.setenv("COURSEWORK_AI_ENDPOINT", "http://127.0.0.1/ai")
+    monkeypatch.setenv("COURSEWORK_AI_API_KEY", KEY)
+    monkeypatch.setenv("COURSEWORK_AI_UDS", "/run/coursework/ai.sock")
+    asyncio.run(ai.generate_coursework(concept_list=["함수"]))
+    assert paths == ["/run/coursework/ai.sock", "/run/coursework/ai.sock"]
+
+
+def test_invalid_generation_retries_then_stops_before_rubric(monkeypatch):
+    from backend.app.integrations import coursework_ai as ai
+
+    calls = []
+    def handler(request):
+        payload = json.loads(request.content)
+        calls.append(payload["step"])
+        envelope = json.loads(response("generate", payload).content)
+        envelope["result"]["tests"] = ["assert total([]) == 0"] * 3
+        return httpx.Response(200, json=envelope)
+
+    monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
+        ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
+    with pytest.raises(ai.CourseworkError, match="generate: unusable_tests"):
+        asyncio.run(ai.generate_coursework(concept_list=["함수"]))
+    assert calls == ["generate", "generate"]
+
+
+@pytest.mark.parametrize("invalid", [chr(0xD800), float("nan"), float("inf")])
+def test_generate_rejects_payload_that_cannot_be_stored_as_utf8_json(invalid):
+    from backend.app.integrations.coursework_ai import CourseworkClient, CourseworkError
+
+    def handler(request):
+        payload = json.loads(request.content)
+        envelope = json.loads(response("generate", payload).content)
+        envelope["result"]["story"] = invalid
+        return httpx.Response(200, content=json.dumps(envelope, ensure_ascii=True).encode("ascii"))
+
+    client = CourseworkClient(ENDPOINT, KEY, transport=httpx.MockTransport(handler))
+    with pytest.raises(CourseworkError, match="generate: invalid_response"):
+        asyncio.run(client.request("generate", {}))

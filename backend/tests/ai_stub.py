@@ -1,13 +1,46 @@
-"""OpenAI-compatible test double for an isolated network and synthetic answers."""
+"""Test-only department AI protocols for isolated Compose learner flows."""
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
-from threading import Lock
+from threading import Event, Lock
 from time import sleep
+
+
+EXERCISE = {
+    "title": "학습 시간 합계", "story": "기록한 학습 시간을 더하세요.",
+    "intent": "합계를 반환하고 빈 목록이면 0을 반환합니다.",
+    "signature": "def total(minutes):",
+    "solution": "def total(minutes):\n    return sum(minutes)", "blank_line": 2,
+    "tests": ["assert total([]) == 0", "assert total([5]) == 5", "assert total([2, 3, 6]) == 11"],
+}
+CRITERIA = [{"item": "입력별 합계", "points": 100}]
+
+
+def coursework_result(data):
+    step = data["step"]
+    if step == "generate":
+        concept = data["concept_list"][0]
+        return {**EXERCISE, "concept": concept, "concepts": [concept]}
+    if step == "rubric" and data.get("answer") == EXERCISE["solution"]:
+        return {"criteria": CRITERIA}
+    if (step != "grade" or data.get("criteria") != CRITERIA
+            or {"answer", "solution"}.intersection(data) or not isinstance(data.get("submission"), str)):
+        raise ValueError("Unexpected coursework request")
+    evidence = data["run_result"]
+    passed, total = evidence["passed"], evidence["total"]
+    if (evidence["type"] != "tests" or total != len(EXERCISE["tests"]) or type(passed) is not int
+            or not 0 <= passed <= total or len(evidence["failures"]) != total - passed):
+        raise ValueError("Unexpected test evidence")
+    points = 100 * passed // total
+    feedback = f"테스트 {total}개 중 {passed}개 통과 (시험용 채점)."
+    return {"score": points, "verdict": "정답" if passed == total else "오류", "feedback": feedback,
+            "items": [{"item": CRITERIA[0]["item"], "earned": points, "max": 100, "reason": feedback}],
+            "errors": [], "improvements": [], "concepts_to_review": [], "fixed_code": ""}
 
 
 class Handler(BaseHTTPRequestHandler):
     attempts = Counter()
+    coursework_waiters = {}
     lock = Lock()
 
     def respond(self, body):
@@ -28,10 +61,32 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(404)
 
     def do_POST(self):
-        if self.path != "/v1/chat/completions":
+        if self.path not in ("/ai", "/v1/chat/completions"):
             self.send_error(404)
             return
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path == "/ai":
+            if self.headers.get("X-API-Key") != "coursework-ci-fixture":
+                self.send_error(401)
+                return
+            try:
+                result = coursework_result(data)
+            except (ValueError, TypeError, KeyError, IndexError):
+                self.send_error(422)
+                return
+            if data["step"] == "grade" and "# M6_EXPIRED" in data["submission"]:
+                submission = data["submission"]
+                with self.lock:
+                    waiting = self.coursework_waiters.pop(submission, None)
+                    if waiting is None:
+                        first = self.coursework_waiters[submission] = Event()
+                if waiting is None:
+                    first.wait(8)
+                else:
+                    waiting.set()
+            self.respond({"request_id": data["request_id"], "step": data["step"], "ok": True, "result": result,
+                          "meta": {"model": "coursework-ci-stub", "elapsed_sec": 0, "cold_start": False, "retried": 0}})
+            return
         if data["model"] != "m5-test-double" or not self.headers.get("X-Request-ID"):
             self.send_error(422)
             return

@@ -89,6 +89,8 @@ jobs:
           python -m backend.tests.catalog_publication
       - name: Verify AI hint and grading recovery
         run: python -m backend.tests.explanation_flow
+      - name: Verify coursework generation, grading and re-login against the test AI
+        run: python -m backend.tests.coursework_flow
       - name: Print service logs on failure
         if: failure()
         run: docker compose logs --no-color

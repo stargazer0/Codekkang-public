@@ -10,7 +10,7 @@ Run these commands from the repository root. Use the same Compose project, crede
 docker compose --env-file .env -f infra/local/compose.yaml up -d --wait db
 ```
 
-For an existing v1–v4 volume with a running database, start with the following step. Supply the hash in the provisioner's process environment. On a local machine with Python 3.12, use the password prompt to generate the hash. For a deployment, load the generated hash from the deployment's secret store.
+For an existing v1–v5 volume with a running database, start with the following step. Supply the hash in the provisioner's process environment. On a local machine with Python 3.12, use the password prompt to generate the hash. For a deployment, load the generated hash from the deployment's secret store.
 
 ```sh
 export DEMO_PASSWORD_HASH="$(python3 -c 'from getpass import getpass; from backend.app.passwords import hash_password; print(hash_password(getpass("Demo password: ")))')"
@@ -35,6 +35,8 @@ docker compose --env-file .env -f infra/local/compose.yaml up -d --build --wait
 The provisioner uses Python's standard library, streams the repository SQL files into the running database container, and connects as root through its local socket. For a host with a privileged Docker socket, pass `--sudo` to run Docker through `sudo -n /usr/bin/docker`. Use `-p` to supply an explicit Compose project name and repeat `-f` for overrides. The command exits with a nonzero status if any statement fails.
 
 Schema version 5 adds `explanation_attempts`. Each row keeps the submitted text and a snapshot of the pinned question and rubric. The runtime account can insert submissions and update grading state, score and result. After an interrupted grading request, the saved submission becomes eligible for retry when its lease expires.
+
+Schema version 6 adds `coursework_assignments` and `coursework_submissions`. A published assignment freezes its generated problem, private reference solution, tests and rubric. Each distinct submission keeps its code, server-computed test evidence and validated grading response together. The application records generation and grading request metadata in the private JSON snapshots. Reapplying the provisioner preserves issued assignments and grades.
 
 A named lock serializes provisioners for the database. While version 2 is pending, `003_learning_schema.sql` creates the legacy learning tables. While version 3 is pending, `005_catalog_schema.sql` creates the course, placement, and response tables and grants table-level runtime access. MariaDB commits DDL and grants implicitly. These operations are repeatable after interruption.
 

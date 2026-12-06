@@ -33,6 +33,10 @@ def fixture(directory):
                           "hint": "test hint", "code": "print(1)", "quiz": {
                               "id": step_id, "kind": "choice", "prompt": "Output?", "choices": ["1", "0"], "answer": 0}})
         course = {"slug": slug, "version": 1, "title": slug, "isSample": True, "steps": steps}
+        if slug in {"ci-easy", "ci-practice"}:
+            course["nextLevel"] = "BEGINNER"
+            steps[0]["code"] = "print(___)"
+            steps[0]["quiz"] = {"id": "item-0", "kind": "blank", "prompt": "Fill in 1.", "answer": "1"}
         files.append(slug + ".json")
         write(directory / files[-1], course)
         ref = {"projectSlug": slug, "projectVersion": 1}
@@ -81,7 +85,8 @@ def exercise(port, form, course, *, misses):
         word = groups[0]["concept"]
         path = "/api/vocabulary/" + word["id"]
         assert client.request("PUT", path, {}) == client.request("PUT", path, {}) == word
-    assert decision["projectSlug"] == ("ci-practice" if misses else "ci-next")
+    assert decision["projectSlug"] == ("ci-practice" if misses else "ci-easy")
+    assert decision["nextLevel"] == "BEGINNER" and decision["assessment"] is None
     local_cookie = Client(port)
     local_cookie.request("POST", "/api/auth/login", credentials)
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -115,7 +120,8 @@ def run():
             form, course = fixture(Path(tmp))
             weak = exercise(port, form, course, misses=True)
             strong = exercise(port, form, course, misses=False)
-            assert weak["reason"] != strong["reason"] and weak["targetLevel"] == "basic" and strong["targetLevel"] == "intermediate"
+            assert weak["reason"] != strong["reason"] and weak["reasonCode"] == "practice_concept"
+            assert strong["reasonCode"] == "default_beginner"
         finally:
             provision(os.environ["DEMO_TEST_PASSWORD"])
     print("Equal scores, distinct recommendations, saved words, grouped review and pinned project replay verified.")

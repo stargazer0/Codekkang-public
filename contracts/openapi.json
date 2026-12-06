@@ -32,7 +32,7 @@
           "answer": {
             "anyOf": [
               {
-                "maxLength": 255,
+                "maxLength": 8000,
                 "minLength": 1,
                 "type": "string"
               },
@@ -178,6 +178,102 @@
           "errorCode"
         ],
         "title": "Attempt",
+        "type": "object"
+      },
+      "CheckForm": {
+        "properties": {
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "starterCode": {
+            "title": "Startercode",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "title",
+          "prompt",
+          "starterCode",
+          "result"
+        ],
+        "title": "CheckForm",
+        "type": "object"
+      },
+      "CheckResult": {
+        "properties": {
+          "passed": {
+            "title": "Passed",
+            "type": "integer"
+          },
+          "qualified": {
+            "title": "Qualified",
+            "type": "boolean"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "version": {
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "passed",
+          "total",
+          "qualified",
+          "version"
+        ],
+        "title": "CheckResult",
+        "type": "object"
+      },
+      "CheckSubmission": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          },
+          "submissionKey": {
+            "format": "uuid",
+            "title": "Submissionkey",
+            "type": "string"
+          },
+          "version": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "code",
+          "submissionKey"
+        ],
+        "title": "CheckSubmission",
         "type": "object"
       },
       "ChoiceSubmission": {
@@ -572,6 +668,35 @@
         "title": "Explanation",
         "type": "object"
       },
+      "FunctionQuiz": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "function",
+            "default": "function",
+            "title": "Kind",
+            "type": "string"
+          },
+          "prompt": {
+            "title": "Prompt",
+            "type": "string"
+          },
+          "starterCode": {
+            "title": "Startercode",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "prompt",
+          "starterCode"
+        ],
+        "title": "FunctionQuiz",
+        "type": "object"
+      },
       "GenerateRequest": {
         "additionalProperties": false,
         "properties": {
@@ -672,6 +797,78 @@
           "requestId"
         ],
         "title": "Hint",
+        "type": "object"
+      },
+      "LeveledProject": {
+        "properties": {
+          "explanation": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Explanation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "isSample": {
+            "title": "Issample",
+            "type": "boolean"
+          },
+          "nextLevel": {
+            "enum": [
+              "BEGINNER",
+              "INTERMEDIATE"
+            ],
+            "title": "Nextlevel",
+            "type": "string"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/Progress"
+          },
+          "quiz": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quiz"
+              },
+              {
+                "$ref": "#/components/schemas/FunctionQuiz"
+              }
+            ],
+            "title": "Quiz"
+          },
+          "slug": {
+            "title": "Slug",
+            "type": "string"
+          },
+          "step": {
+            "$ref": "#/components/schemas/Step"
+          },
+          "stepNumber": {
+            "title": "Stepnumber",
+            "type": "integer"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "slug",
+          "version",
+          "title",
+          "isSample",
+          "stepNumber",
+          "step",
+          "quiz",
+          "progress",
+          "nextLevel"
+        ],
+        "title": "LeveledProject",
         "type": "object"
       },
       "LoginRequest": {
@@ -900,7 +1097,15 @@
             "$ref": "#/components/schemas/Progress"
           },
           "quiz": {
-            "$ref": "#/components/schemas/Quiz"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Quiz"
+              },
+              {
+                "$ref": "#/components/schemas/FunctionQuiz"
+              }
+            ],
+            "title": "Quiz"
           },
           "slug": {
             "title": "Slug",
@@ -1043,10 +1248,21 @@
             "enum": [
               "start",
               "continue",
-              "review"
+              "review",
+              "assess"
             ],
             "title": "Action",
             "type": "string"
+          },
+          "assessment": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CheckResult"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "currentLevel": {
             "enum": [
@@ -1078,6 +1294,21 @@
             "title": "Issample",
             "type": "boolean"
           },
+          "nextLevel": {
+            "anyOf": [
+              {
+                "enum": [
+                  "BEGINNER",
+                  "INTERMEDIATE"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nextlevel"
+          },
           "projectSlug": {
             "title": "Projectslug",
             "type": "string"
@@ -1096,9 +1327,10 @@
           },
           "reasonCode": {
             "enum": [
-              "promote",
+              "function_required",
+              "function_passed",
+              "default_beginner",
               "practice_concept",
-              "same_level",
               "continue_step",
               "review_step"
             ],
@@ -1146,6 +1378,8 @@
           "initialLevel",
           "currentLevel",
           "targetLevel",
+          "nextLevel",
+          "assessment",
           "action",
           "reasonCode",
           "reason",
@@ -2555,7 +2789,15 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Project"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LeveledProject"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Project"
+                    }
+                  ],
+                  "title": "Response Project Api Projects  Slug  Get"
                 }
               }
             },
@@ -2702,6 +2944,112 @@
           }
         },
         "summary": "Ready"
+      }
+    },
+    "/api/recommendations/level-check": {
+      "get": {
+        "operationId": "level_check_api_recommendations_level_check_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckForm"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "409": {
+            "description": "Placement, version or submission conflict"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Level Check"
+      },
+      "post": {
+        "operationId": "submit_level_check_api_recommendations_level_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckSubmission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "409": {
+            "description": "Placement, version or submission conflict"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Submit Level Check"
       }
     },
     "/api/recommendations/next": {

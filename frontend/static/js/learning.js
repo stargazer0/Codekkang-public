@@ -3,9 +3,11 @@
 const byId = (id) => document.getElementById(id);
 const sections = ["welcome", "registration", "placement", "assignment", "lesson", "coursework", "words", "review", "recommendation"];
 const levels = {beginner: "입문", basic: "기초", intermediate: "중급"};
+const nextLevels = {BEGINNER: "초급", INTERMEDIATE: "중급"};
 let learner, project, placement, pendingAnswer, pendingPlacement, recommendation;
 let explanationAttempt, pendingExplanation;
 let coursework;
+let levelCheck, pendingLevelCheck;
 let busy = false;
 
 function show(section) {
@@ -24,6 +26,10 @@ function show(section) {
 function clearAccount() {
   learner = project = placement = pendingAnswer = pendingPlacement = recommendation = null;
   explanationAttempt = pendingExplanation = null;
+  levelCheck = pendingLevelCheck = null;
+  byId("level-check-code").value = "";
+  byId("level-check-form").hidden = true;
+  byId("level-check-status").textContent = "";
   byId("coursework-concept-choice").replaceChildren();
   renderCoursework(null);
   byId("explanation-answer").value = "";
@@ -59,6 +65,12 @@ async function request(path, body, method = "POST") {
       }
       if (response.status === 422) throw new Error("제출한 코드를 처리할 수 없습니다. 함수 정의와 코드를 확인해 주세요.");
       if (response.status === 503) throw new Error("과제 서버를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+    }
+    if (path === "/api/recommendations/level-check" && response.status === 422) {
+      throw new Error("함수 이름과 인자, 지원하는 파이썬 문법을 확인해 주세요.");
+    }
+    if (path === "/api/quiz-attempts" && response.status === 422 && project?.quiz.kind === "function") {
+      throw new Error("함수 정의와 파이썬 문법을 확인해 주세요.");
     }
     if (response.status === 422) throw new Error("답의 형식과 선택한 항목을 확인해 주세요.");
     const error = new Error("요청을 완료하지 못했습니다. 다시 시도해 주세요.");
@@ -250,6 +262,20 @@ function renderQuiz(quiz) {
     input.spellcheck = false;
     label.append("빈칸에 들어갈 답 (대소문자 구분, 앞뒤 공백 제외)", input);
     inputs.append(label);
+  } else if (quiz.kind === "function") {
+    const label = element("label", "내 파이썬 함수");
+    const editor = document.createElement("textarea");
+    editor.name = "answer";
+    editor.className = "python-code";
+    editor.rows = 7;
+    editor.maxLength = 8000;
+    editor.required = true;
+    editor.spellcheck = false;
+    editor.autocapitalize = "off";
+    editor.autocomplete = "off";
+    editor.value = quiz.starterCode;
+    label.append(editor);
+    inputs.append(label);
   } else if (quiz.kind === "order") {
     const instruction = document.createElement("p");
     instruction.textContent = "각 순서에 들어갈 항목을 한 번씩 선택하세요.";
@@ -276,7 +302,8 @@ async function openProject(slug = learner.projectSlug, version, stepId) {
   project = await request("/api/projects/" + encodeURIComponent(slug) + (params.size ? "?" + params : ""));
   pendingAnswer = null;
   byId("project-title").textContent = project.title;
-  byId("project-meta").textContent = metadata(project.isSample, project.version);
+  const assignedLevel = nextLevels[project.nextLevel];
+  byId("project-meta").textContent = (assignedLevel ? assignedLevel + " · " : "") + metadata(project.isSample, project.version);
   byId("step-number").textContent = project.stepNumber + "단계 / 전체 " + project.progress.total + "단계";
   byId("step-title").textContent = project.step.title;
   byId("step-code").textContent = project.step.code;
@@ -542,18 +569,76 @@ action("nav-review", "click", async () => {
   show("review");
 });
 
+function renderLevelCheckResult(result) {
+  byId("level-check-status").textContent = result
+    ? "테스트 " + result.passed + "/" + result.total + "개 통과 · " + (result.qualified
+      ? "다음 배정 수준은 중급입니다."
+      : "다음 배정 수준은 초급입니다. 함수를 수정해 다시 제출할 수 있습니다.")
+    : "짧은 함수를 작성해 테스트를 모두 통과하면 다음 배정에서 중급 프로젝트를 추천받습니다.";
+  if (result?.qualified) byId("level-check-form").hidden = true;
+  byId("open-level-check").hidden = !!result?.qualified || !byId("level-check-form").hidden;
+}
+
+function renderRecommendation(r) {
+  byId("recommendation-levels").textContent = "기존 수준 · " + levels[r.initialLevel]
+    + "　/　다음 배정 수준 · " + (nextLevels[r.nextLevel] || "함수 평가 대기");
+  const awaiting = r.action === "assess";
+  byId("recommended-title").textContent = awaiting ? "함수 평가 후 다음 프로젝트를 배정합니다" : r.projectTitle;
+  byId("recommended-meta").hidden = awaiting;
+  byId("recommended-meta").textContent = metadata(r.isSample, r.projectVersion) + (r.stepTitle ? " · " + r.stepTitle : "");
+  byId("recommended-reason").textContent = r.reason;
+  const follow = byId("follow-recommendation");
+  follow.hidden = awaiting;
+  follow.textContent = {start: "추천 프로젝트 시작", continue: "이어서 학습", review: "추천 단계 복습"}[r.action] || "";
+  renderLevelCheckResult(r.assessment);
+}
+
 async function openRecommendation() {
   recommendation = await request("/api/recommendations/next");
-  const r = recommendation;
-  byId("recommended-title").textContent = r.projectTitle;
-  byId("recommended-meta").textContent = levels[r.targetLevel] + " · " + metadata(r.isSample, r.projectVersion)
-    + (r.stepTitle ? " · " + r.stepTitle : "");
-  byId("recommended-reason").textContent = r.reason;
-  byId("follow-recommendation").textContent = {start: "추천 프로젝트 시작", continue: "이어서 학습", review: "추천 단계 복습"}[r.action];
+  byId("level-check-form").hidden = true;
+  renderRecommendation(recommendation);
   show("recommendation");
 }
 
 action("nav-next", "click", openRecommendation);
+async function openLevelCheck() {
+  const task = await request("/api/recommendations/level-check");
+  if (levelCheck?.version !== task.version) {
+    byId("level-check-code").value = task.starterCode;
+    pendingLevelCheck = null;
+  }
+  levelCheck = task;
+  byId("level-check-title").textContent = task.title;
+  byId("level-check-prompt").textContent = task.prompt;
+  byId("level-check-form").hidden = !!task.result?.qualified;
+  renderLevelCheckResult(task.result);
+  if (!task.result?.qualified) byId("level-check-code").focus();
+  else {
+    recommendation = await request("/api/recommendations/next");
+    renderRecommendation(recommendation);
+  }
+}
+
+action("open-level-check", "click", openLevelCheck);
+action("level-check-form", "submit", async () => {
+  const code = byId("level-check-code").value;
+  if (!code.trim()) throw new Error("파이썬 함수를 입력해 주세요.");
+  pendingLevelCheck = retryableSubmission(pendingLevelCheck, {version: levelCheck.version, code});
+  let result;
+  try {
+    result = await request("/api/recommendations/level-check", pendingLevelCheck.body);
+  } catch (error) {
+    if (error.status !== 409) throw error;
+    await openRecommendation();
+    byId("message").textContent = "평가 상태가 바뀌어 최신 추천을 불러왔습니다.";
+    return;
+  }
+  renderLevelCheckResult(result);
+  // A successful assessment may invalidate the previous start key even if this read fails.
+  byId("follow-recommendation").hidden = true;
+  recommendation = await request("/api/recommendations/next");
+  renderRecommendation(recommendation);
+});
 action("follow-recommendation", "click", async () => {
   const r = recommendation;
   if (r.action === "start") {
@@ -576,6 +661,11 @@ function quizAnswer() {
   if (project.quiz.kind === "order") {
     const answer = form.getAll("order").map(Number);
     if (new Set(answer).size !== answer.length) throw new Error("각 항목을 한 번씩 선택해 주세요.");
+    return {answer};
+  }
+  if (project.quiz.kind === "function") {
+    const answer = form.get("answer");
+    if (!answer.trim()) throw new Error("파이썬 함수를 입력해 주세요.");
     return {answer};
   }
   if (project.quiz.kind === "blank") {

@@ -5,6 +5,8 @@ import json
 from pathlib import Path
 import re
 
+from backend.app.integrations import coursework_runner
+
 
 MAX_VERSION = 2**32 - 1
 LEVELS = ("beginner", "basic", "intermediate")
@@ -91,12 +93,19 @@ def _choices(doc, where):
 
 def _quiz(quiz, where):
     kind = quiz.get("kind") if isinstance(quiz, dict) else None
-    if kind not in ("choice", "blank", "order"):
-        raise ValueError(f"{where}.kind must be choice, blank or order.")
+    if kind not in ("choice", "blank", "order", "function"):
+        raise ValueError(f"{where}.kind must be choice, blank, order or function.")
     fields = "id kind prompt answer"
-    _keys(quiz, fields if kind == "blank" else fields + " choices", where)
+    if kind == "function":
+        fields += " signature tests"
+    elif kind != "blank":
+        fields += " choices"
+    _keys(quiz, fields, where)
     _id(quiz["id"], f"{where}.id")
     _text(quiz["prompt"], f"{where}.prompt")
+    if kind == "function":
+        _function_quiz(quiz, where)
+        return
     if kind == "blank":
         _text(quiz["answer"], f"{where}.answer", 255)
         return
@@ -109,6 +118,24 @@ def _quiz(quiz, where):
         if (not isinstance(answer, list) or not all(type(item) is int for item in answer)
                 or sorted(answer) != list(range(count))):
             raise ValueError(f"{where}.answer must be a complete permutation of the choice indices.")
+
+
+def _function_quiz(quiz, where):
+    _text(quiz["signature"], f"{where}.signature", 255)
+    _text(quiz["answer"], f"{where}.answer", coursework_runner.MAX_SOURCE)
+    tests = quiz["tests"]
+    if not isinstance(tests, list) or not 1 <= len(tests) <= coursework_runner.MAX_TESTS:
+        raise ValueError(f"{where}.tests requires 1 to {coursework_runner.MAX_TESTS} function tests.")
+    for test in tests:
+        _text(test, f"{where}.test", 1600)
+    _unique(tests, f"{where}.tests")
+    try:
+        signature = coursework_runner.signature(coursework_runner.function(quiz["answer"]))
+        result = coursework_runner.run_tests(quiz["answer"], tests)
+    except (SyntaxError, coursework_runner.UnsupportedProgram) as exc:
+        raise ValueError(f"{where} contains an unsupported reference function or test.") from exc
+    if signature != quiz["signature"] or result["passed"] != len(tests):
+        raise ValueError(f"{where} requires a matching signature and a reference function passing every test.")
 
 
 def _explanation(task, where):
@@ -131,7 +158,12 @@ def _explanation(task, where):
 
 
 def _project(doc, where):
-    _keys(doc, "slug version title isSample steps", where)
+    fields = "slug version title isSample steps"
+    if isinstance(doc, dict) and "nextLevel" in doc:
+        fields += " nextLevel"
+        if doc["nextLevel"] not in ("BEGINNER", "INTERMEDIATE"):
+            raise ValueError(f"{where}.nextLevel must be BEGINNER or INTERMEDIATE.")
+    _keys(doc, fields, where)
     _header(doc, where)
     _id(doc["slug"], f"{where}.slug")
     if (doc["slug"], doc["version"]) == ("lunch-total", 1):
@@ -152,6 +184,11 @@ def _project(doc, where):
         _quiz(step["quiz"], f"{path}.quiz")
         if has_explanation:
             _explanation(step["explanation"], f"{path}.explanation")
+    if "nextLevel" in doc:
+        task = {"BEGINNER": "blank", "INTERMEDIATE": "function"}[doc["nextLevel"]]
+        kinds = [step["quiz"]["kind"] for step in doc["steps"]]
+        if kinds[0] != task or any(kind not in (task, "choice") for kind in kinds):
+            raise ValueError(f"{where}.nextLevel requires a primary {task} task and optional choice checks.")
     _unique([step["id"] for step in doc["steps"]], f"{where} step IDs")
     question_ids = [step["quiz"]["id"] for step in doc["steps"]]
     question_ids.extend(step["explanation"]["id"] for step in doc["steps"] if "explanation" in step)

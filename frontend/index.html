@@ -131,10 +131,24 @@
         </section>
         <section id="recommendation" hidden>
           <h1>다음 프로젝트 추천</h1>
+          <p id="recommendation-levels"></p>
           <h2 id="recommended-title"></h2>
           <p id="recommended-meta" class="metadata"></p>
           <p id="recommended-reason"></p>
           <button id="follow-recommendation" type="button"></button>
+          <section id="level-check" aria-labelledby="level-check-heading">
+            <h2 id="level-check-heading">중급 진입 함수 평가</h2>
+            <p id="level-check-status" role="status"></p>
+            <button id="open-level-check" class="secondary" type="button">함수 평가 열기</button>
+            <form id="level-check-form" hidden>
+              <h3 id="level-check-title"></h3>
+              <p id="level-check-prompt"></p>
+              <label for="level-check-code">내 파이썬 함수</label>
+              <textarea id="level-check-code" class="python-code" rows="7" maxlength="8000" required
+                        spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+              <button type="submit">함수 제출 및 평가</button>
+            </form>
+          </section>
         </section>
         <p id="message" role="status" aria-live="polite"></p>
       </main>

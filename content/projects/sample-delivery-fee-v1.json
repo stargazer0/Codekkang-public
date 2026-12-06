@@ -1,0 +1,30 @@
+{
+  "slug": "sample-delivery-fee",
+  "version": 1,
+  "title": "배송비 계산 함수",
+  "isSample": true,
+  "nextLevel": "INTERMEDIATE",
+  "steps": [
+    {
+      "id": "compute-fee",
+      "title": "주문 금액별 배송비 반환하기",
+      "conceptId": "branching",
+      "code": "delivery_fee(15000)  # 3000\ndelivery_fee(30000)  # 0",
+      "concept": "기준 금액과 비교한 결과에 따라 함수가 반환하는 값을 정할 수 있습니다.",
+      "hint": "무료 배송이 시작되는 금액이 어느 조건에 포함되어야 하는지 확인하세요.",
+      "quiz": {
+        "id": "write-delivery-fee",
+        "kind": "function",
+        "prompt": "주문 금액 amount가 30000원 이상이면 0, 그보다 적으면 3000을 반환하는 delivery_fee 함수를 작성하세요. 입력은 0 이상의 정수입니다.",
+        "signature": "def delivery_fee(amount):",
+        "answer": "def delivery_fee(amount):\n    if amount >= 30000:\n        return 0\n    return 3000",
+        "tests": [
+          "assert delivery_fee(0) == 3000",
+          "assert delivery_fee(29999) == 3000",
+          "assert delivery_fee(30000) == 0",
+          "assert delivery_fee(42000) == 0"
+        ]
+      }
+    }
+  ]
+}

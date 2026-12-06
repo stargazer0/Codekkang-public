@@ -1,0 +1,23 @@
+{
+  "slug": "sample-bus-fare",
+  "version": 1,
+  "title": "버스 잔액 계산기",
+  "isSample": true,
+  "nextLevel": "BEGINNER",
+  "steps": [
+    {
+      "id": "subtract-fare",
+      "title": "요금을 낸 뒤 잔액 구하기",
+      "conceptId": "arithmetic",
+      "code": "balance = 5000\nfare = 1400\nremaining = balance ___ fare\nprint(remaining)",
+      "concept": "결제 후 잔액은 이전 잔액에서 요금을 뺀 값입니다.",
+      "hint": "두 금액의 차이를 구하는 연산자를 떠올려 보세요.",
+      "quiz": {
+        "id": "fare-operator",
+        "kind": "blank",
+        "prompt": "remaining에 3600이 저장되도록 ___에 들어갈 연산자 한 글자를 입력하세요.",
+        "answer": "-"
+      }
+    }
+  ]
+}

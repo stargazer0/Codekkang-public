@@ -1,0 +1,14 @@
+{
+  "version": "count-at-least-v1",
+  "title": "기준 점수 이상인 기록 세기",
+  "prompt": "정수 점수 목록 scores와 정수 기준점 minimum을 받아 기준점 이상인 점수의 개수를 반환하는 함수를 작성하세요. 같은 점수도 각각 세고, 빈 목록이면 0을 반환합니다. 예를 들어 [50, 80, 80]과 80을 받으면 2입니다. 반복문과 조건문을 사용할 수 있습니다. 6개 테스트를 모두 통과하면 다음 중급 프로젝트를 시작할 수 있습니다.",
+  "starterCode": "def count_at_least(scores, minimum):\n    pass",
+  "tests": [
+    "assert count_at_least([], 10) == 0",
+    "assert count_at_least([50, 80, 80], 80) == 2",
+    "assert count_at_least([4, 0, 1], 5) == 0",
+    "assert count_at_least([2, 5, 8, 12], 2) == 4",
+    "assert count_at_least([-5, -1, 0, 4], -1) == 3",
+    "assert count_at_least([6, 1, 3, 4], 5) == 1"
+  ]
+}

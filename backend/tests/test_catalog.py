@@ -41,6 +41,26 @@ def test_active_manifest_is_publishable():
     assert release.form and release.projects
 
 
+@pytest.mark.parametrize("defect", ["unknown level", "wrong task", "signature", "test", "answer", "empty tests"])
+def test_next_project_function_catalog_contract(defect):
+    project = read(MANIFEST.parent / "projects/sample-delivery-fee-v1.json")
+    quiz = project["steps"][0]["quiz"]
+    if defect == "unknown level":
+        project["nextLevel"] = "ADVANCED"
+    elif defect == "wrong task":
+        project["nextLevel"] = "BEGINNER"
+    elif defect == "signature":
+        quiz["signature"] = "def different_name(amount):"
+    elif defect == "test":
+        quiz["tests"] = ["print(123)"]
+    elif defect == "answer":
+        quiz["answer"] = "def delivery_fee(amount):\n    return 0"
+    else:
+        quiz["tests"] = []
+    with pytest.raises(ValueError):
+        catalog._project(project, "fixture")
+
+
 @pytest.mark.parametrize("levels", [("basic",), catalog.LEVELS])
 def test_candidate_pools_may_be_empty(sample, levels):
     manifest = read(sample)

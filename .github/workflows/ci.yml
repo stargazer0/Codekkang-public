@@ -124,6 +124,9 @@ jobs:
             | python3 -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok", "database": "ok"}'
       - name: Check the learner flow, concurrent retries and persisted progress
         run: python -m backend.tests.demo_flow
+      - name: Verify next placement and the function check on the shipped catalog
+        if: matrix.baseline == 'fresh'
+        run: python -m backend.tests.next_level_flow
       - name: Verify placement, publication and version-pinned learning
         run: python -m backend.tests.placement_flow
       - name: Verify vocabulary, review, recommendations and catalog publication

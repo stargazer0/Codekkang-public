@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from .api.auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_learner, mutation, require_token
 from .database import transaction
 from .history import Concept, step_concept
+from .integrations import coursework_runner
 
 
 router = APIRouter(prefix="/api", responses={503: {"description": "Database unavailable"}})
@@ -36,6 +37,13 @@ class Quiz(BaseModel):
     choices: list[str] = Field(default_factory=list)
 
 
+class FunctionQuiz(BaseModel):
+    id: str
+    kind: Literal["function"] = "function"
+    prompt: str
+    starterCode: str
+
+
 class Explanation(BaseModel):
     id: str
     prompt: str
@@ -50,9 +58,13 @@ class Project(BaseModel):
     isSample: bool
     stepNumber: int
     step: Step
-    quiz: Quiz
+    quiz: Quiz | FunctionQuiz
     progress: Progress
     explanation: Explanation | None = None
+
+
+class LeveledProject(Project):
+    nextLevel: Literal["BEGINNER", "INTERMEDIATE"]
 
 
 class QuizSubmission(BaseModel):
@@ -68,7 +80,7 @@ class ChoiceSubmission(QuizSubmission):
 
 
 class AnswerSubmission(QuizSubmission):
-    answer: Annotated[str, Field(min_length=1, max_length=255)] | Annotated[
+    answer: Annotated[str, Field(min_length=1, max_length=coursework_runner.MAX_SOURCE)] | Annotated[
         list[Annotated[StrictInt, Field(ge=0, le=99)]], Field(min_length=2, max_length=100)
     ]
 
@@ -149,7 +161,7 @@ def _enrolled_project(cursor, user: Learner, slug: str, version: int | None) -> 
 
 
 @router.get("/projects/{slug}", responses=UNAUTHORIZED | {404: {"description": "Project not found"}})
-def project(slug: str, token: SessionToken, version: int | None = None, stepId: str | None = None) -> Project:
+def project(slug: str, token: SessionToken, version: int | None = None, stepId: str | None = None) -> LeveledProject | Project:
     digest = require_token(token)
     with transaction() as cursor:
         user = _enrolled_project(cursor, current_learner(cursor, digest), slug, version)
@@ -165,14 +177,17 @@ def project(slug: str, token: SessionToken, version: int | None = None, stepId: 
             step = steps[index]
             quiz = step["quiz"]
             task = step.get("explanation")
-            return Project(
+            response = dict(
                 slug=user.slug, version=user.version, title=document["title"], isSample=document["isSample"],
                 stepNumber=index + 1, step=Step(**step, vocabulary=step_concept(cursor, slug, user.version, step["id"])),
-                quiz=Quiz(id=quiz["id"], kind=quiz["kind"], prompt=quiz["prompt"], choices=quiz.get("choices", [])),
+                quiz=_public_quiz(quiz),
                 progress=_course_progress(steps, completed),
                 explanation=Explanation(id=task["id"], prompt=task["prompt"], rubricVersion=task["rubric"]["version"],
                                         maxScore=sum(c["maxPoints"] for c in task["rubric"]["criteria"])) if task else None,
             )
+            if "nextLevel" in document:
+                return LeveledProject(**response, nextLevel=document["nextLevel"])
+            return Project(**response)
         cursor.execute(
             """
             SELECT p.title, s.step_id, s.title, s.code, s.concept, s.hint,
@@ -259,11 +274,25 @@ def _save_step(cursor, user, step_id, score) -> None:
     )
 
 
+def _public_quiz(quiz):
+    if quiz["kind"] == "function":
+        return FunctionQuiz(id=quiz["id"], prompt=quiz["prompt"], starterCode=quiz["signature"] + "\n    pass")
+    return Quiz(id=quiz["id"], kind=quiz["kind"], prompt=quiz["prompt"], choices=quiz.get("choices", []))
+
+
 def _grade(quiz, answer: int | str | list[int]) -> bool:
+    if quiz["kind"] == "function":
+        if not isinstance(answer, str) or not answer.strip():
+            raise HTTPException(422, "Submit a Python function.")
+        try:
+            result = coursework_runner.run_tests(answer, quiz["tests"])
+        except coursework_runner.UnsupportedProgram:
+            raise HTTPException(422, "Use the supported Python function syntax.") from None
+        return result["passed"] == result["total"]
     if quiz["kind"] == "blank":
         # Blank answers are case-sensitive. Only surrounding whitespace is ignored.
-        if not isinstance(answer, str) or not answer.strip():
-            raise HTTPException(422, "Enter a nonempty blank answer.")
+        if not isinstance(answer, str) or not answer.strip() or len(answer) > 255:
+            raise HTTPException(422, "Enter a blank answer of 1 to 255 characters.")
         return answer.strip() == quiz["answer"].strip()
     count = len(quiz["choices"])
     if quiz["kind"] == "order":

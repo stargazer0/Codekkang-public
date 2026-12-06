@@ -14,9 +14,11 @@ from backend.app.recommendation_rules import Candidate, Enrollment, decide
 
 NOW = datetime(2026, 5, 1, tzinfo=timezone.utc)
 CURRENT = Enrollment("market", 3, "장보기", "basic", [("s" + str(i), str(i), True) for i in range(4)])
-ADD = Candidate("playlist", 2, "재생 목록", "basic", ("list-update",))
-LENGTH = Candidate("count", 1, "팀 인원", "basic", ("list-length",))
-UP = Candidate("ticket", 5, "입장권", "intermediate", ("branch",))
+ADD = Candidate("playlist", 2, "재생 목록", "basic", ("list-update",), "BEGINNER")
+LENGTH = Candidate("count", 1, "팀 인원", "basic", ("list-length",), "BEGINNER")
+UP = Candidate("ticket", 5, "입장권", "intermediate", ("branch",), "INTERMEDIATE")
+QUALIFIED = {"version": "function-v1", "passed": 4, "total": 4, "qualified": True}
+RETRY = {"version": "function-v1", "passed": 1, "total": 4, "qualified": False}
 ORIGIN = "https://demo.test"
 HEADERS = {"Origin": ORIGIN, "X-Codekkang-Request": "1"}
 USER = (8, "learner", "market", 3)
@@ -36,15 +38,15 @@ def history(rows):
                                        a.submission_key), reverse=True)
 
 
-def outcome(rows, candidates=(ADD, LENGTH, UP), current=CURRENT, projects=None):
+def outcome(rows, candidates=(ADD, LENGTH, UP), current=CURRENT, projects=None, assessment=None):
     projects = projects or [current]
-    return decide("basic", current, projects, candidates, history(rows))
+    return decide("basic", current, projects, candidates, history(rows), assessment)
 
 
 def test_same_initial_level_and_completion_yield_distinct_next_projects():
     concepts = ["list-update", "list-update", "list-length", "list-length"]
     strong = outcome([attempt(i, c, True) for i, c in enumerate(concepts)])
-    assert (strong.reasonCode, strong.targetLevel, strong.projectSlug) == ("promote", "intermediate", "ticket")
+    assert (strong.reasonCode, strong.nextLevel, strong.projectSlug) == ("default_beginner", "BEGINNER", "count")
     assert strong.evidence.completedProjects == 1 and strong.evidence.correctConceptCount == 2
     for weak, slug in (("list-update", "playlist"), ("list-length", "count")):
         rows = [attempt(i, c, c != weak) for i, c in enumerate(concepts)]
@@ -60,12 +62,12 @@ def test_independent_correct_answers_offset_older_errors_without_erasing_first_a
     rows += [attempt(2, "list-update", True), attempt(3, "list-update", True)]
     result = outcome(rows)
     assert result.evidence.weakConceptId is None and result.evidence.recentQuestions == 4
-    assert result.evidence.firstCorrect == 2 and result.reasonCode == "same_level"
+    assert result.evidence.firstCorrect == 2 and result.reasonCode == "default_beginner"
 
 
 def test_one_concept_sparse_evidence_and_unfinished_projects_hold_level():
-    assert outcome([attempt(i, "x", True) for i in range(4)]).reasonCode == "same_level"
-    assert outcome([attempt(0, "x", True), attempt(1, "y", True)]).reasonCode == "same_level"
+    assert outcome([attempt(i, "x", True) for i in range(4)]).reasonCode == "default_beginner"
+    assert outcome([attempt(0, "x", True), attempt(1, "y", True)]).reasonCode == "default_beginner"
     incomplete = Enrollment("market", 3, "장보기", "basic", [("s0", "처음", True), ("s1", "다음", False)])
     result = outcome([attempt(i, str(i), True) for i in range(4)], current=incomplete)
     assert (result.reasonCode, result.action, result.stepId, result.targetLevel) == (
@@ -73,12 +75,33 @@ def test_one_concept_sparse_evidence_and_unfinished_projects_hold_level():
     )
 
 
+@pytest.mark.parametrize(("legacy", "assessment", "action", "next_level"), [
+    ("beginner", None, "start", "BEGINNER"), ("basic", None, "start", "BEGINNER"),
+    ("intermediate", None, "assess", None), ("intermediate", RETRY, "start", "BEGINNER"),
+    ("intermediate", QUALIFIED, "start", "INTERMEDIATE"), ("basic", QUALIFIED, "start", "INTERMEDIATE"),
+])
+def test_next_assignment_uses_qualification_independently_of_legacy_label(legacy, assessment, action, next_level):
+    current = Enrollment("market", 3, "장보기", legacy, [("s0", "단계", True)])
+    result = decide(legacy, current, [current], [LENGTH, UP], [], assessment)
+    assert (result.action, result.nextLevel, result.currentLevel, result.initialLevel) == (
+        action, next_level, legacy, legacy)
+    assert result.projectSlug == {"BEGINNER": LENGTH.slug, "INTERMEDIATE": UP.slug, None: current.slug}[next_level]
+    current.steps = [("s0", "단계", False)]
+    waiting = decide(legacy, current, [current], [LENGTH, UP], [], assessment)
+    assert waiting.action == "continue" and waiting.projectSlug == current.slug
+
+
+def test_qualified_learner_never_starts_a_beginner_course_when_intermediate_pool_is_empty():
+    result = outcome([], candidates=[LENGTH], assessment=QUALIFIED)
+    assert (result.action, result.nextLevel, result.projectSlug) == ("review", "INTERMEDIATE", CURRENT.slug)
+
+
 def test_excludes_seen_slugs_across_versions_and_prefers_focused_practice():
     seen = Enrollment("playlist", 1, "이전 목록", "basic", [("old", "예전", True)])
-    comprehensive = Candidate("all", 1, "혼합", "basic", ("list-update", "list-length"))
+    comprehensive = Candidate("all", 1, "혼합", "basic", ("list-update", "list-length"), "BEGINNER")
     rows = [attempt(i, "list-update", False) for i in range(2)]
     assert outcome(rows, candidates=[comprehensive, ADD]).projectSlug == ADD.slug
-    held = outcome(rows, projects=[CURRENT, seen])
+    held = outcome(rows, candidates=[ADD, UP], projects=[CURRENT, seen])
     assert (held.action, held.stepId, held.projectVersion) == ("review", "s1", 3)
     assert outcome([], candidates=[ADD], projects=[CURRENT, seen]).stepId == "s3"
 
@@ -86,7 +109,7 @@ def test_excludes_seen_slugs_across_versions_and_prefers_focused_practice():
 def test_started_targeted_practice_continues_before_recommending_more_projects():
     practice = Enrollment("playlist", 2, "연습", "basic", [("apply", "적용하기", False)], "list-update")
     rows = [attempt(0, "list-update", False), attempt(1, "list-update", False)]
-    another = Candidate("more", 1, "다른 연습", "basic", ("list-update",))
+    another = Candidate("more", 1, "다른 연습", "basic", ("list-update",), "BEGINNER")
     result = outcome(rows, candidates=[another], current=practice, projects=[CURRENT, practice])
     assert (result.action, result.projectSlug, result.stepId) == ("continue", "playlist", "apply")
     practice.steps = [("apply", "적용하기", True)]
@@ -94,10 +117,11 @@ def test_started_targeted_practice_continues_before_recommending_more_projects()
     assert (result.action, result.projectSlug, result.projectVersion, result.stepId) == ("review", "market", 3, "s1")
 
 
-def test_started_level_survives_catalog_retirement_and_does_not_reuse_lower_level_evidence():
+def test_started_level_survives_catalog_retirement_and_does_not_reuse_lower_level_evidence(monkeypatch):
     cursor = Mock()
+    monkeypatch.setattr(api, "read_result", lambda *_: None)
     user = auth.Learner(8, "student", "ticket", 2)
-    saved = {**outcome([attempt(i, str(i), True) for i in range(4)]).model_dump(),
+    saved = {"targetLevel": "intermediate", "reasonCode": "promote", "evidence": {},
              "projectSlug": "ticket", "projectVersion": 2}
     cursor.fetchone.side_effect = [
         ("basic", 7, "market", 3), (json.dumps({"steps": [{"id": "start"}]}),), (NOW.replace(tzinfo=None),),
@@ -115,8 +139,9 @@ def test_started_level_survives_catalog_retirement_and_does_not_reuse_lower_leve
     assert history_args[2:4] == ("ticket", 2) and "market" not in history_args
 
 
-def test_legacy_demo_without_placement_reopens_pinned_sample_step():
+def test_legacy_demo_without_placement_reopens_pinned_sample_step(monkeypatch):
     cursor = Mock()
+    monkeypatch.setattr(api, "read_result", lambda *_: None)
     user = auth.Learner(4, "demo", "lunch-total", 1)
     cursor.fetchone.side_effect = [None, None, (NOW.replace(tzinfo=None),)]
     cursor.fetchall.side_effect = [[], [("lunch-total", 1, "점심", "sum", "합계", 0, 1)], [], []]
@@ -129,6 +154,7 @@ def test_legacy_demo_without_placement_reopens_pinned_sample_step():
 def cursor(monkeypatch):
     fake = Mock()
     monkeypatch.setattr(api, "transaction", lambda: nullcontext(fake))
+    monkeypatch.setattr(api, "read_result", lambda *_: None)
     return fake
 
 
@@ -150,7 +176,7 @@ def arrange_decision(cursor, *, saved=False):
     cursor.fetchall.side_effect = [
         [],
         [("market", 3, "장보기", "s0", "둘째", 100, 1), ("market", 3, "장보기", "s1", "첫째", 100, 1)],
-        [("basic", "count", 2, "인원", 0, "list-length")],
+        [("basic", "count", 2, "인원", 0, "list-length", "BEGINNER")],
         [("market", 3, "q1", "s1", "list-length", "길이", "설명", "key", 1,
           NOW.replace(tzinfo=None), None, 0)],
     ]
@@ -162,7 +188,7 @@ def test_snapshot_repeated_reads_are_deterministic_and_scope_raw_evidence(client
     first = client.get("/api/recommendations/next")
     assert first.status_code == 200 and first.headers["cache-control"] == "no-store"
     result = first.json()
-    assert result["reasonCode"] == "same_level" and result["projectVersion"] == 2
+    assert result["reasonCode"] == "default_beginner" and result["projectVersion"] == 2
     assert result["isSample"] is False
     assert len(result["decisionKey"]) == 64 and result["evidence"]["firstCorrect"] == 1
     sql, args = cursor.execute.call_args.args
@@ -224,3 +250,18 @@ def test_start_atomic_pins_stale_check_and_idempotent_replay(client, cursor, mon
     assert client.post("/api/recommendations/start", headers=HEADERS, json=body).json() == result.json()
     assert cursor.execute.call_count == 3
     latest.assert_not_called()
+
+
+def test_pending_assessment_cannot_start_a_new_project_but_legacy_started_receipt_replays(client, cursor):
+    login(client)
+    key = "b" * 64
+    body = {"decisionKey": key}
+    pending = {"action": "assess", "projectSlug": "scoreboard", "projectVersion": 1}
+    cursor.fetchone.side_effect = [USER, (json.dumps(pending), None)]
+    assert client.post("/api/recommendations/start", headers=HEADERS, json=body).status_code == 409
+    assert not any("UPDATE assignments" in call.args[0] for call in cursor.execute.call_args_list)
+    legacy = {"action": "start", "projectSlug": "retired-project", "projectVersion": 2,
+              "targetLevel": "basic", "rulesVersion": "first-attempt-v1"}
+    cursor.fetchone.side_effect = [USER, (json.dumps(legacy), key)]
+    assert client.post("/api/recommendations/start", headers=HEADERS, json=body).json() == {
+        "projectSlug": "retired-project", "projectVersion": 2}

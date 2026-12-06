@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..database import transaction
 from ..history import load_recent_first_attempts
 from ..learning import _course_document
+from ..level_check import read_result
 from ..recommendation_rules import (
     RULES_VERSION, WINDOW_DAYS, WINDOW_SIZE, Candidate, Decision, Enrollment, decide,
 )
@@ -54,20 +55,24 @@ def _learner(cursor, digest):
 def _candidates(cursor):
     cursor.execute("""
         SELECT c.level, c.project_slug, c.version, p.title,
-               JSON_UNQUOTE(JSON_EXTRACT(course.document, '$.isSample')) = 'true', sc.concept_id
+               JSON_UNQUOTE(JSON_EXTRACT(course.document, '$.isSample')) = 'true', sc.concept_id,
+               JSON_UNQUOTE(JSON_EXTRACT(course.document, '$.nextLevel')) AS next_level
         FROM recommendation_candidates AS c
         JOIN project_versions AS p ON (p.slug, p.version) = (c.project_slug, c.version)
         JOIN course_projects AS course ON (course.slug, course.version) = (c.project_slug, c.version)
         LEFT JOIN step_concepts AS sc ON (sc.project_slug, sc.version) = (c.project_slug, c.version)
+        WHERE (JSON_UNQUOTE(JSON_EXTRACT(course.document, '$.nextLevel')),
+               JSON_UNQUOTE(JSON_EXTRACT(course.document, '$.steps[0].quiz.kind')))
+              IN (('BEGINNER', 'blank'), ('INTERMEDIATE', 'function'))
         ORDER BY c.level, c.project_slug, c.version, sc.concept_id
     """)
     concepts = defaultdict(set)
-    for level, slug, version, title, is_sample, concept in cursor.fetchall():
-        group = concepts[(level, slug, version, title, bool(is_sample))]
+    for level, slug, version, title, is_sample, concept, next_level in cursor.fetchall():
+        group = concepts[(level, slug, version, title, bool(is_sample), next_level)]
         if concept:
             group.add(concept)
-    return [Candidate(slug, version, title, level, tuple(sorted(ids)), is_sample)
-            for (level, slug, version, title, is_sample), ids in concepts.items()]
+    return [Candidate(slug, version, title, level, tuple(sorted(ids)), next_level, is_sample)
+            for (level, slug, version, title, is_sample, next_level), ids in concepts.items()]
 
 
 def _enrollments(cursor, user, initial_level):
@@ -118,6 +123,7 @@ def _decision(cursor, user):
     """, (user.id,))
     placement = cursor.fetchone()
     initial_level = placement[0] if placement else "beginner"
+    assessment = read_result(cursor, user.id)
     current, projects = _enrollments(cursor, user, initial_level)
     candidates = _candidates(cursor)
     cursor.execute("SELECT UTC_TIMESTAMP(6)")
@@ -126,10 +132,11 @@ def _decision(cursor, user):
         cursor, user.id, {(p.slug, p.version) for p in projects if p.level == current.level},
         now - timedelta(days=WINDOW_DAYS), now, WINDOW_SIZE,
     )
-    decision = decide(initial_level, current, projects, candidates, recent)
+    decision = decide(initial_level, current, projects, candidates, recent, assessment)
     # Store the complete inputs used by this rule version, without submitted answers.
     evidence = {
         "initialPlacement": list(placement) if placement else None,
+        "assessment": assessment,
         "currentPin": [current.slug, current.version],
         "projects": [asdict(p) for p in projects], "candidates": [asdict(p) for p in candidates],
         "windowDays": WINDOW_DAYS, "windowQuestions": WINDOW_SIZE,

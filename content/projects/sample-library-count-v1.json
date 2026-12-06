@@ -1,0 +1,23 @@
+{
+  "slug": "sample-library-count",
+  "version": 1,
+  "title": "대출 목록 확인하기",
+  "isSample": true,
+  "nextLevel": "BEGINNER",
+  "steps": [
+    {
+      "id": "count-books",
+      "title": "대출 중인 책 수 구하기",
+      "conceptId": "list-length",
+      "code": "books = ['어린 왕자', '동물 농장']\nbook_count = ___(books)\nprint(book_count)",
+      "concept": "파이썬은 리스트의 항목 수를 구하는 내장 함수를 제공합니다.",
+      "hint": "리스트 길이를 구하는 영어 세 글자의 함수 이름을 떠올려 보세요.",
+      "quiz": {
+        "id": "count-function",
+        "kind": "blank",
+        "prompt": "대출 중인 책의 수가 출력되도록 ___에 들어갈 함수 이름을 입력하세요.",
+        "answer": "len"
+      }
+    }
+  ]
+}

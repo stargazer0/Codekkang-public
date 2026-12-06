@@ -11,7 +11,11 @@
     "projects/sample-playlist-add-v1.json",
     "projects/sample-team-count-v1.json",
     "projects/sample-walk-total-v1.json",
-    "projects/sample-ticket-rule-v1.json"
+    "projects/sample-ticket-rule-v1.json",
+    "projects/sample-bus-fare-v1.json",
+    "projects/sample-library-count-v1.json",
+    "projects/sample-delivery-fee-v1.json",
+    "projects/sample-warm-days-v1.json"
   ],
   "concepts": "concepts.json",
   "candidates": {
@@ -26,6 +30,14 @@
       },
       {
         "projectSlug": "sample-name-tag",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-bus-fare",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-library-count",
         "projectVersion": 1
       }
     ],
@@ -54,6 +66,14 @@
       },
       {
         "projectSlug": "sample-ticket-rule",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-delivery-fee",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-warm-days",
         "projectVersion": 1
       }
     ]

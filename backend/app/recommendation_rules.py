@@ -6,10 +6,11 @@ from typing import Literal
 
 from pydantic import BaseModel
 
+from .level_check import CheckResult
 
 Level = Literal["beginner", "basic", "intermediate"]
-LEVELS = ("beginner", "basic", "intermediate")
-RULES_VERSION = "first-attempt-v1"
+NextLevel = Literal["BEGINNER", "INTERMEDIATE"]
+RULES_VERSION = "function-gate-v1"
 WINDOW_SIZE = 8
 WINDOW_DAYS = 30
 
@@ -21,6 +22,7 @@ class Candidate:
     title: str
     level: Level
     concepts: tuple[str, ...]
+    next_level: NextLevel
     is_sample: bool = True
 
 
@@ -58,8 +60,10 @@ class Decision(BaseModel):
     initialLevel: Level
     currentLevel: Level
     targetLevel: Level
-    action: Literal["start", "continue", "review"]
-    reasonCode: Literal["promote", "practice_concept", "same_level", "continue_step", "review_step"]
+    nextLevel: NextLevel | None
+    assessment: CheckResult | None
+    action: Literal["start", "continue", "review", "assess"]
+    reasonCode: Literal["function_required", "function_passed", "default_beginner", "practice_concept", "continue_step", "review_step"]
     reason: str
     projectSlug: str
     projectVersion: int
@@ -100,76 +104,64 @@ def _evidence(recent, current, projects):
     )
 
 
-def decide(initial_level, current, projects, candidates, recent):
-    """recent contains the newest eligible distinct questions, first submission only."""
+def decide(initial_level, current, projects, candidates, recent, assessment=None):
+    """Evaluate the next assignment without changing any existing enrollment."""
     evidence = _evidence(recent, current, projects)
-    seen = {p.slug for p in projects}
-    unseen = [p for p in candidates if p.slug not in seen]
-    same_level = [p for p in unseen if p.level == current.level]
-    count = evidence.recentQuestions
-    correct = evidence.firstCorrect
-    weak = evidence.weakConceptId
-    can_promote = (
-        current.complete and count >= 4 and 4 * correct >= 3 * count
-        and evidence.correctConceptCount >= 2 and current.level != LEVELS[-1]
-    )
-    target = None
-    continuing_practice = bool(weak and current.practice_concept == weak and not current.complete)
-    if weak:
-        # Prefer a project focused on this concept over a broad project that mentions it.
-        if not continuing_practice:
-            target = min((p for p in same_level if weak in p.concepts),
-                         key=lambda p: (len(p.concepts), p.slug, -p.version), default=None)
-        code = "practice_concept"
-        misses = sum(not a.correct and a.concept is not None and a.concept.id == weak for a in recent)
-        reason = f"‘{evidence.weakConceptTerm}’ 문항 {misses}개를 첫 시도에 틀렸습니다."
-        if target:
-            reason += f" ‘{target.title}’에서 이 개념을 다시 연습해 보세요."
-    elif can_promote:
-        higher = LEVELS[LEVELS.index(current.level) + 1]
-        target = min((p for p in unseen if p.level == higher),
-                     key=lambda p: (-len(p.concepts), p.slug, -p.version), default=None)
-        code = "promote"
-        terms = sorted({a.concept.id: a.concept.term for a in recent if a.correct and a.concept}.values())
-        reason = (f"프로젝트를 완료했고 최근 {count}문항 중 {correct}문항을 첫 시도에 맞혔습니다. "
-                  f"‘{terms[0]}’, ‘{terms[1]}’ 개념을 적용해 다음 수준에 도전할 수 있습니다.")
+    if assessment is not None:
+        next_level = "INTERMEDIATE" if assessment["qualified"] else "BEGINNER"
+    elif "intermediate" in (initial_level, current.level):
+        next_level = None
     else:
-        code = "same_level"
-        if count == 0:
-            reason = f"최근 {WINDOW_DAYS}일 동안 처음 풀어 본 문항이 없어 현재 수준을 유지합니다."
-        elif count < 4:
-            reason = f"최근 처음 풀어 본 문항이 {count}개라서 현재 수준에서 조금 더 연습합니다."
-        else:
-            reason = f"최근 {count}문항에서 첫 시도 정답은 {correct}개입니다. 현재 수준에서 학습을 이어갑니다."
-
-    if current.complete and target is None and not weak:
-        target = min(same_level, key=lambda p: (-len(p.concepts), p.slug, -p.version), default=None)
-        if can_promote and target is not None:
-            code = "same_level"
-            reason = "지금 시작할 수 있는 다음 수준 프로젝트가 없어 현재 수준의 새 프로젝트를 추천합니다."
+        next_level = "BEGINNER"
 
     common = dict(rulesVersion=RULES_VERSION, initialLevel=initial_level, currentLevel=current.level,
-                  evidence=evidence)
-    if target:
-        return Decision(**common, targetLevel=target.level, action="start", reasonCode=code,
-                        reason=reason, projectSlug=target.slug, projectVersion=target.version,
-                        projectTitle=target.title, isSample=target.is_sample, stepId=None, stepTitle=None)
-
+                  nextLevel=next_level, assessment=assessment, evidence=evidence)
+    weak = evidence.weakConceptId
     pin = current
-    if weak and not continuing_practice:
-        attempt = next(a for a in recent if a.concept and a.concept.id == weak and not a.correct)
-        pin = next(p for p in projects if (p.slug, p.version) == (attempt.project_slug, attempt.version))
-        step = next(s for s in pin.steps if s[0] == attempt.step_id)
+    if current.complete and next_level is None:
+        return Decision(**common, targetLevel=current.level, action="assess", reasonCode="function_required",
+                        reason="다음 프로젝트의 수준을 정하려면 짧은 함수 작성 평가를 풀어 주세요.",
+                        projectSlug=pin.slug, projectVersion=pin.version, projectTitle=pin.title,
+                        isSample=pin.is_sample, stepId=None, stepTitle=None)
+
+    if current.complete:
+        seen = {p.slug for p in projects}
+        eligible = [p for p in candidates if p.slug not in seen and p.next_level == next_level]
+        focused = [p for p in eligible if weak and weak in p.concepts]
+        if focused:
+            target = min(focused, key=lambda p: (len(p.concepts), p.slug, -p.version))
+            code = "practice_concept"
+            reason = f"‘{evidence.weakConceptTerm}’에서 오답이 반복되어 ‘{target.title}’에서 다시 연습합니다."
+        elif eligible:
+            target = min(eligible, key=lambda p: (-len(p.concepts), p.slug, -p.version))
+            if next_level == "INTERMEDIATE":
+                code = "function_passed"
+                reason = "함수 작성 평가를 통과해 주요 함수를 직접 구현하는 중급 프로젝트를 추천합니다."
+            else:
+                code = "default_beginner"
+                reason = ("함수 작성 평가 결과에 따라 빈칸을 채우며 연습하는 초급 프로젝트를 추천합니다."
+                          if assessment else "다음 프로젝트는 코드 빈칸을 채우며 연습하는 초급부터 추천합니다.")
+        else:
+            target = None
+        if target:
+            return Decision(**common, targetLevel=target.level, action="start", reasonCode=code,
+                            reason=reason, projectSlug=target.slug, projectVersion=target.version,
+                            projectTitle=target.title, isSample=target.is_sample, stepId=None, stepTitle=None)
+
+    if weak and (current.complete or current.practice_concept != weak):
+        miss = next(a for a in recent if a.concept and a.concept.id == weak and not a.correct)
+        pin = next(p for p in projects if (p.slug, p.version) == (miss.project_slug, miss.version))
+        step = next(s for s in pin.steps if s[0] == miss.step_id)
         action, code = "review", "review_step"
-        reason += f" 같은 개념의 새 연습 프로젝트가 없어 ‘{step[1]}’ 단계를 다시 풀어 보세요."
+        reason = f"‘{evidence.weakConceptTerm}’에서 오답이 반복되어 ‘{step[1]}’ 단계를 복습합니다."
     elif current.complete:
         step = current.steps[-1]
         action, code = "review", "review_step"
-        reason = "추천할 새 프로젝트가 없어 완료한 프로젝트의 마지막 단계를 복습합니다."
+        reason = "해당 수준의 새 프로젝트가 없어 완료한 프로젝트의 마지막 단계를 복습합니다."
     else:
         step = next(s for s in current.steps if not s[2])
         action, code = "continue", "continue_step"
-        reason += f" 이어서 ‘{step[1]}’ 단계를 풀어 보세요."
-    return Decision(**common, targetLevel=current.level, action=action, reasonCode=code, reason=reason,
+        reason = f"현재 프로젝트의 ‘{step[1]}’ 단계부터 이어서 학습합니다."
+    return Decision(**common, targetLevel=pin.level, action=action, reasonCode=code, reason=reason,
                     projectSlug=pin.slug, projectVersion=pin.version, projectTitle=pin.title,
                     isSample=pin.is_sample, stepId=step[0], stepTitle=step[1])

@@ -1,6 +1,7 @@
 from contextlib import nullcontext
 import json
 from hashlib import sha256
+from pathlib import Path
 from unittest.mock import Mock
 from uuid import uuid4
 
@@ -209,6 +210,7 @@ def test_course_reads_pinned_document_and_resumes_first_incomplete(client, curso
     assert response.status_code == 200
     data = response.json()
     assert data["stepNumber"] == step_number and data["version"] == 1 and data["isSample"]
+    assert "nextLevel" not in data
     quiz = QUIZZES[step_number - 1]
     assert data["quiz"] == {"kind": quiz["kind"], "id": quiz["id"], "prompt": quiz["prompt"],
                             "choices": quiz.get("choices", [])}
@@ -277,4 +279,38 @@ def test_course_replays_original_snapshot_and_detects_changed_intent(client, cur
     assert result.json() == {"correct": True, "progress": {"score": 66, "completed": 2, "total": 3}}
     assert client.post("/api/quiz-attempts", json={**body, "answer": "extend"}, headers=HEADERS).status_code == 409
     cursor.fetchall.assert_not_called()
+    assert all(call.args[0].lstrip().startswith("SELECT") for call in cursor.execute.call_args_list)
+
+
+def test_function_project_shows_only_starter_and_grades_the_saved_version(client, cursor):
+    filename = Path(__file__).resolve().parents[2] / "content/projects/sample-delivery-fee-v1.json"
+    doc = json.loads(filename.read_text(encoding="utf-8"))
+    quiz = doc["steps"][0]["quiz"]
+    row = (7, "learner", doc["slug"], doc["version"])
+    stored = (json.dumps(doc),)
+    client.cookies.set(auth.SESSION_COOKIE, TOKEN)
+    cursor.fetchone.side_effect = [row, stored, None]
+    cursor.fetchall.return_value = []
+    response = client.get(f"/api/projects/{doc['slug']}")
+    assert response.status_code == 200
+    assert response.json()["nextLevel"] == "INTERMEDIATE"
+    assert response.json()["quiz"] == {
+        "id": quiz["id"], "kind": "function", "prompt": quiz["prompt"],
+        "starterCode": "def delivery_fee(amount):\n    pass",
+    }
+    body = {"projectSlug": doc["slug"], "version": doc["version"], "questionId": quiz["id"],
+            "submissionKey": str(uuid4()), "answer": "def delivery_fee(amount):\n    return 0"}
+    cursor.fetchone.side_effect = [row, stored, None]
+    wrong = client.post("/api/quiz-attempts", json=body, headers=HEADERS)
+    assert wrong.json() == {"correct": False, "progress": {"completed": 0, "total": 1, "score": 0}}
+    cursor.fetchone.side_effect = [row, stored, None]
+    correct_source = "def delivery_fee(amount):\n    return 0 if amount >= 30000 else 3000"
+    body = {**body, "submissionKey": str(uuid4()), "answer": correct_source}
+    result = client.post("/api/quiz-attempts", json=body, headers=HEADERS)
+    assert result.json() == {"correct": True, "progress": {"completed": 1, "total": 1, "score": 100}}
+    assert json.loads(cursor.execute.call_args.args[1][5]) == correct_source
+    cursor.execute.reset_mock()
+    prior = (doc["slug"], doc["version"], quiz["id"], json.dumps(correct_source), 1, 100, 1, 1)
+    cursor.fetchone.side_effect = [row, stored, prior]
+    assert client.post("/api/quiz-attempts", json=body, headers=HEADERS).json() == result.json()
     assert all(call.args[0].lstrip().startswith("SELECT") for call in cursor.execute.call_args_list)

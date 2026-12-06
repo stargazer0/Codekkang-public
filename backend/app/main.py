@@ -16,6 +16,7 @@ from .api.placement import router as placement_router
 from .api.recommendations import router as recommendation_router
 from .database import DatabaseUnavailable, database_is_ready
 from .learning import router as learning_router
+from .level_check import router as level_check_router
 
 
 app = FastAPI(title="Codekkang API", version="0.1.0")
@@ -28,6 +29,7 @@ app.include_router(learning_router)
 app.include_router(explanation_router)
 app.include_router(insights_router)
 app.include_router(recommendation_router)
+app.include_router(level_check_router)
 
 
 @app.middleware("http")
@@ -45,7 +47,9 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
         "/api/auth/login": "Invalid login request.",
         "/api/auth/register": "Invalid registration request.",
         "/api/placement/attempts": "Invalid placement submission.",
+        "/api/quiz-attempts": "Invalid quiz submission.",
         "/api/explanation-attempts": "Invalid explanation submission.",
+        "/api/recommendations/level-check": "Invalid function assessment submission.",
     }
     message = private_messages.get(request.url.path)
     if request.url.path.startswith("/api/coursework/"):

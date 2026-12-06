@@ -38,6 +38,8 @@ Schema version 5 adds `explanation_attempts`. Each row keeps the submitted text 
 
 Schema version 6 adds `coursework_assignments` and `coursework_submissions`. A published assignment freezes its generated problem, private reference solution, tests and rubric. Each distinct submission keeps its code, server-computed test evidence and validated grading response together. The application records generation and grading request metadata in the private JSON snapshots. Reapplying the provisioner preserves issued assignments and grades.
 
+Migration `010_level_check_schema.sql` records version 8 and adds `level_check_attempts` for the next-project function assessment. Version 7 is reserved for the separately staged email-link rollout. Level checks and project grades have independent submission histories. The recommendation decision pins the selected course version and its new level when the learner starts it.
+
 A named lock serializes provisioners for the database. While version 2 is pending, `003_learning_schema.sql` creates the legacy learning tables. While version 3 is pending, `005_catalog_schema.sql` creates the course, placement, and response tables and grants table-level runtime access. MariaDB commits DDL and grants implicitly. These operations are repeatable after interruption.
 
 While version 4 is pending, `006_personalization_schema.sql` adds the concept registry and step mappings, recommendation candidates and decision records, learner project history, and vocabulary. It adds nullable UTC attempt timestamps to both quiz stores. Attempts recorded before the upgrade retain an unknown time.

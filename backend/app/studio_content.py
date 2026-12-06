@@ -19,7 +19,9 @@ from .integrations.coursework_ai import (
 )
 
 
-GENERATION_TIMEOUT_SECONDS = 270
+# Two independent reviews per candidate share the generation budget. Keep
+# enough headroom under the public generation route's 400-second proxy timeout.
+GENERATION_TIMEOUT_SECONDS = 350
 MAX_CANDIDATE_ATTEMPTS = 5
 log = logging.getLogger("uvicorn.error")
 

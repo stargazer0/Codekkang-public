@@ -32,6 +32,19 @@ def test_regeneration_feedback_includes_the_counterexample_from_the_runner():
     assert "기대값 18" in rejected.value.feedback and "실제 반환값 4" in rejected.value.feedback
 
 
+def test_filtering_values_and_filtering_indices_are_the_same_candidate_family(monkeypatch):
+    values = exercise("def long_tracks(durations):",
+                      "    result = []\n    for value in durations:\n        if value > 240:\n            result.append(value)\n    return result",
+                      [([[300]], [300]), ([[5, 300]], [300]), ([[]], [])])
+    locations = exercise("def popular(likes):",
+                         "    result = []\n    for i in range(len(likes)):\n        if likes[i] >= 10:\n            result.append(i)\n    return result",
+                         [([[15]], [0]), ([[0, 12]], [1]), ([[]], [])])
+    requests = provider(monkeypatch, [values, locations, LONGEST])
+    projects = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
+    assert len(requests) == 3 and "필터" in requests[2]["repair_feedback"]
+    assert [p["steps"][-1]["functionName"] for p in projects] == ["long_tracks", "longest"]
+
+
 def test_complete_indexed_series_requires_a_fixture_for_each_position():
     sample = exercise("def compare_innings(a, b):", "    return a == b",
                       [([[1], [2]], False), ([[], []], True), ([[3, 2], [3, 2]], True)])

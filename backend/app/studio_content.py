@@ -213,11 +213,35 @@ def _operation_pattern(fn):
                  for statement in body for node in ast.walk(statement))
 
 
+def _threshold_filter(fn):
+    """Recognize a single pass that collects matches, including when it collects their indices."""
+    body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
+    if len(body) != 3:
+        return False
+    initialize, loop, finish = body
+    match initialize, finish:
+        case ast.Assign(targets=[ast.Name(id=target)], value=ast.List(elts=[])), ast.Return(value=ast.Name(id=result)) if target == result:
+            pass
+        case _:
+            return False
+    if not isinstance(loop, ast.For) or loop.orelse or len(loop.body) != 1:
+        return False
+    match loop.body[0]:
+        case ast.If(test=ast.Compare(ops=[ast.Lt() | ast.LtE() | ast.Gt() | ast.GtE() | ast.Eq()], comparators=[bound]),
+                    body=[ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Name(id=out), attr="append"), args=[_]))], orelse=[]):
+            return (out == target and (isinstance(bound, ast.Constant) and type(bound.value) in (int, float)
+                                       or isinstance(bound, ast.Name) and bound.id in {a.arg for a in fn.args.args}))
+    return False
+
+
 def _different_operation_feedback(reference):
     fn, cases = reference
     labels = {**OPERATORS, ast.For: "순회", ast.If: "조건", ast.In: "포함 검사", ast.NotIn: "제외 검사"}
     operations = [builtin or labels[node] for node, builtin in _operation_pattern(fn) if builtin or node in labels]
     operations = ", ".join(dict.fromkeys(operations)) or "값 반환"
+    if _threshold_filter(fn):
+        return ("앞선 후보는 임계값 필터입니다. 비교 기준이나 반환 항목을 값에서 인덱스로만 바꾸지 마세요. "
+                "같은 주제에서 필터링과 다른 풀이가 필요한 문제를 출제하세요.")
     outputs = ", ".join(dict.fromkeys(type(c["output"]).__name__ for c in cases))
     return (f"앞선 후보는 인수 {len(fn.args.args)}개, 반환 유형 {outputs}, 연산 {operations}을 사용합니다. "
             "같은 주제에서 다른 결과를 요구하는 문제를 만드세요. 변수명과 상수만 바꾸면 안 됩니다.")
@@ -226,6 +250,8 @@ def _different_operation_feedback(reference):
 def _similar_reference(first, other):
     first_fn, first_cases = first
     other_fn, other_cases = other
+    if _threshold_filter(first_fn) and _threshold_filter(other_fn):
+        return True
     if len(first_fn.args.args) != len(other_fn.args.args):
         return False
     if _operation_pattern(first_fn) == _operation_pattern(other_fn):

@@ -35,7 +35,7 @@ def coursework_result(data):
         return {**exercise, "concept": concept, "concepts": [concept]}
     if step == "rubric" and data.get("answer") == EXERCISE["solution"]:
         return {"criteria": CRITERIA}
-    if step == "grade" and data["criteria"][0]["item"] == "제목과 결과의 일치":
+    if step == "grade" and data["criteria"][0]["item"] in ("제목과 결과의 일치", "제목이 약속한 산출물"):
         return studio_review_result(data)
     if (step != "grade" or data.get("criteria") != CRITERIA
             or {"answer", "solution"}.intersection(data) or not isinstance(data.get("submission"), str)):

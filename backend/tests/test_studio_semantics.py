@@ -96,7 +96,7 @@ def test_semantic_rejection_regenerates_only_the_failed_slot(monkeypatch, caplog
     def review(body):
         reviewed = studio_review_result(body)
         seen.append(body["request_id"])
-        if len(seen) == 2:
+        if len(seen) == 4:
             reviewed["items"][2].update(earned=0, reason="이 값은 가상 관측 단위와 맞지 않습니다.")
             reviewed.update(score=75, verdict="오류")
         return reviewed
@@ -104,5 +104,25 @@ def test_semantic_rejection_regenerates_only_the_failed_slot(monkeypatch, caplog
     requests = provider(monkeypatch, [EXERCISE, LONGEST, LONGEST], review)
     first, second = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
     assert "가상 관측 단위" in requests[-1]["repair_feedback"]
-    assert seen[1] in caplog.text and "가상 관측 단위" not in caplog.text
-    assert [p["generation"]["reviewId"] for p in (first, second)] == [seen[0], seen[2]]
+    assert seen[3] in caplog.text and "가상 관측 단위" not in caplog.text
+    assert [p["generation"]["reviewId"] for p in (first, second)] == [seen[1], seen[5]]
+
+
+def test_title_only_review_cannot_borrow_the_answer_from_the_description(monkeypatch):
+    seen = []
+
+    def review(body):
+        seen.append(body)
+        grade = studio_review_result(body)
+        if body["run_result"]["type"] == "run" and "연주 순서 계산" in body["problem"]["story"]:
+            assert "실제 비공개 지문" not in str(body)
+            grade["items"][0].update(earned=0, reason="순서를 약속했지만 실제 결과는 시간의 합계입니다.")
+            grade.update(score=0, verdict="오류")
+        return grade
+
+    off = EXERCISE | {"title": "연주 순서 계산", "story": "실제 비공개 지문. 곡 길이를 더하세요."}
+    requests = provider(monkeypatch, [off, EXERCISE, LONGEST], review)
+    first, second = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
+    assert "순서를 약속" in requests[1]["repair_feedback"]
+    assert seen[0]["run_result"]["type"] == "run"
+    assert seen[0]["request_id"] not in (first["generation"]["titleReviewId"], second["generation"]["titleReviewId"])

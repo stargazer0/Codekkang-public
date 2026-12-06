@@ -313,7 +313,7 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                         tried.add(result["concept"])
                         project, reference = await asyncio.to_thread(
                             _build_candidate, result, concepts, interest, weak, {**meta, "attempts": attempt}, previous)
-                        project["generation"]["reviewId"] = await review_candidate(client, interest, payload["level"], result, project)
+                        project["generation"].update(await review_candidate(client, interest, payload["level"], result, project))
                     except CourseworkError as error:
                         reason = str(error)
                         detail = error.feedback if isinstance(error, RejectedExercise) else GENERATION_CORRECTIONS.get(reason)

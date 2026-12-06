@@ -170,6 +170,80 @@ def test_real_coursework_validates_generation_and_grades_learner_evidence(monkey
     assert marked["verdict"] == "오류" and not marked["fixed_code"] and not marked["concepts_to_review"]
 
 
+def test_local_evidence_is_saved_before_an_unavailable_grade_service(monkeypatch):
+    from backend.app.integrations import coursework_ai as ai
+
+    saved = []
+    test = "assert total_minutes([1, 2]) == 3"
+    snapshot = {"level": "중급", "form": "function", "problem": ai.PROBLEM,
+                "concept_list": ["함수"], "rubric": {"criteria": CRITERIA}, "tests": [test]}
+
+    def unavailable(request):
+        assert saved == [{"type": "tests", "total": 1, "passed": 0,
+                          "failures": [{"test": test, "error": "AssertionError"}]}]
+        assert json.loads(request.content)["run_result"] == saved[0]
+        raise httpx.ReadTimeout("unavailable", request=request)
+
+    monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
+        ENDPOINT, KEY, transport=httpx.MockTransport(unavailable)))
+    with pytest.raises(ai.CourseworkError, match="grade: timeout"):
+        asyncio.run(ai.grade_coursework(snapshot, "def total_minutes(minutes): return 0", save_evidence=saved.append))
+
+
+@pytest.mark.parametrize("field", ["title", "concept", "story", "intent", "signature"])
+def test_live_generation_repairs_a_problem_that_exceeds_its_v12_column(monkeypatch, field):
+    from backend.app.integrations import coursework_ai as ai
+
+    long_concept = "가" * 201
+    steps = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        step = payload["step"]
+        steps.append(step)
+        envelope = response(step, payload).json()
+        if len(steps) == 1:
+            problem = envelope["result"]
+            if field == "signature":
+                for name in ("signature", "solution"):
+                    problem[name] = problem[name].replace("values", "p" * 301)
+            else:
+                problem[field] = {"title": "가" * 151, "concept": long_concept,
+                                  "story": "가" * 21846, "intent": "가" * 301}[field]
+        return httpx.Response(200, json=envelope)
+
+    monkeypatch.setenv("CODEGANG_COURSEWORK_ENABLED", "1")
+    monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
+        ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
+    saved = asyncio.run(ai.generate_coursework(concept="auto", concept_list=["함수", long_concept]))
+    assert steps == ["generate", "generate", "rubric"]
+    assert saved["problem"]["title"] == "합계"
+
+
+def test_live_grading_replays_a_list_rubric_and_repairs_oversized_feedback(monkeypatch):
+    from backend.app.integrations import coursework_ai as ai
+
+    requests = []
+    snapshot = {"level": "중급", "form": "function", "problem": ai.PROBLEM, "solution": ai.REFERENCE_CODE,
+                "concept_list": ["함수"], "rubric": CRITERIA, "tests": ["assert total_minutes([1, 2]) == 3"]}
+
+    def handler(request):
+        payload = json.loads(request.content)
+        requests.append(payload)
+        assert payload["criteria"] == CRITERIA
+        envelope = response("grade", payload).json()
+        if len(requests) == 1:
+            envelope["result"]["feedback"] = "가" * 21846
+        return httpx.Response(200, json=envelope)
+
+    monkeypatch.setenv("CODEGANG_COURSEWORK_ENABLED", "1")
+    monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
+        ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
+    marked = asyncio.run(ai.grade_coursework(snapshot, ai.REFERENCE_CODE))
+    assert len(requests) == 2 and marked["feedback"] == "통과"
+    assert marked["run_result"]["passed"] == 1
+
+
 def test_unsafe_and_oversized_submissions_are_never_sent_for_grading():
     from backend.app.integrations.coursework_runner import UnsupportedProgram, run_tests
 

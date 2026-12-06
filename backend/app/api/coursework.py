@@ -1,6 +1,7 @@
 """Authenticated, persisted function exercises from the department coursework service."""
 
 from dataclasses import dataclass
+from functools import partial
 from hashlib import sha256
 import json
 import logging
@@ -13,8 +14,10 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
+from .. import coursework_store
+from ..coursework_store import enabled as _live_enabled
 from ..concept_catalog import coursework_concept_names
-from ..database import transaction
+from ..database import DatabaseUnavailable, transaction
 from ..integrations import coursework_ai
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
 
@@ -113,6 +116,9 @@ class StoredAssignment:
 
 
 def _read(cursor, user_id, *, key=None, published=True):
+    if _live_enabled():
+        row = coursework_store.read(cursor, user_id, key=key, published=published)
+        return StoredAssignment(*row) if row is not None else None
     filters = ["a.user_id=%s"]
     params = [user_id]
     if key is not None:
@@ -210,6 +216,8 @@ def current(token: SessionToken, response: Response) -> CourseworkCurrent:
     with transaction() as cursor:
         user = current_learner(cursor, digest)
         row = _read(cursor, user.id)
+        if _live_enabled():
+            response.headers["X-Coursework-Source"] = "codegang-v1.2"
         return row.public() if row else CourseworkCurrent(assignment=None)
 
 
@@ -232,7 +240,7 @@ def available_concepts(token: SessionToken) -> CourseworkConcepts:
         return CourseworkConcepts(concepts=_concept_titles(cursor, user.id))
 
 
-def _generation_context(cursor, user_id, concept, concepts):
+def _legacy_history(cursor, user_id):
     cursor.execute("""
         SELECT JSON_UNQUOTE(JSON_EXTRACT(snapshot_json,'$.problem.concept')) FROM coursework_assignments
         WHERE user_id=%s AND snapshot_json IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 5
@@ -244,11 +252,14 @@ def _generation_context(cursor, user_id, concept, concepts):
         WHERE a.user_id=%s AND s.grade_json IS NOT NULL
         ORDER BY s.completed_at DESC, a.id DESC, s.code_hash DESC LIMIT 20
     """, (user_id,))
-    wrong = {}
-    for recorded, in cursor.fetchall():
-        for item in json.loads(recorded or "[]"):
-            if item["concept"] in concepts:
-                wrong[item["concept"]] = None
+    reviewed = [item["concept"] for recorded, in cursor.fetchall() for item in json.loads(recorded or "[]")]
+    return practiced, reviewed
+
+
+def _generation_context(cursor, user_id, concept, concepts):
+    history = coursework_store.generation_history if _live_enabled() else _legacy_history
+    practiced, reviewed = history(cursor, user_id)
+    wrong = dict.fromkeys(title for title in reviewed if title in concepts)
     return {"concept": concept, "concept_list": concepts, "recent_practiced_concepts": practiced,
             "recent_wrong_concepts": list(wrong)}
 
@@ -282,6 +293,8 @@ def _reserve_generation(digest, lease, concept):
                 INSERT INTO coursework_assignments(id,user_id,generation_token,lease_until)
                 VALUES (%s,%s,%s,TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)))
             """, (key, user.id, lease, GENERATION_LEASE_SECONDS))
+        if _live_enabled():
+            coursework_store.ensure_owner(cursor, user.id)
         return None, (user.id, key, _generation_context(cursor, user.id, concept, concepts))
 
 
@@ -295,16 +308,20 @@ def _finish_generation(user_id, key, lease, snapshot):
         if cursor.rowcount != 1:
             raise HTTPException(409, "Generation request expired. Reload the assignment.")
         if snapshot is not None:
+            if _live_enabled():
+                coursework_store.sync_assignment(cursor, user_id, key)
             return _read(cursor, user_id, key=key).public()
 
 
 @router.post("/generate", dependencies=mutation, responses=MUTATION_ERRORS | {
     409: {"description": "Generation already in progress or unfinished assignment uses a different concept"},
 })
-async def generate(token: SessionToken, body: GenerateRequest) -> CourseworkCurrent:
+async def generate(token: SessionToken, body: GenerateRequest, response: Response) -> CourseworkCurrent:
     if _rehearsal_archive_enabled():
         await run_in_threadpool(_archived_assignment, require_token(token))
         raise HTTPException(409, "Project generation is closed in this frozen rehearsal.")
+    if _live_enabled():
+        response.headers["X-Coursework-Source"] = "codegang-v1.2"
     lease = str(uuid4())
     current, work = await run_in_threadpool(_reserve_generation, require_token(token), lease, body.concept)
     if work is None:
@@ -319,6 +336,22 @@ async def generate(token: SessionToken, body: GenerateRequest) -> CourseworkCurr
     return await run_in_threadpool(_finish_generation, user_id, key, lease, snapshot)
 
 
+def _submission_state(cursor, user_id, assignment, code, code_hash):
+    if _live_enabled():
+        previous = assignment
+        if code != assignment.code:
+            row = coursework_store.read(cursor, user_id, key=assignment.id, code_hash=code_hash)
+            previous = StoredAssignment(*row)
+        if previous.code is not None and previous.code != code:
+            raise DatabaseUnavailable("Stored answer differs from the requested submission.")
+        return previous.code is not None, previous.grade is not None
+    cursor.execute("""
+        SELECT grade_json FROM coursework_submissions WHERE assignment_id=%s AND code_hash=%s
+    """, (assignment.id, code_hash))
+    existing = cursor.fetchone()
+    return existing is not None, existing is not None and existing[0] is not None
+
+
 def _reserve_grade(digest, key, code, code_hash, lease):
     with transaction() as cursor:
         cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
@@ -330,12 +363,13 @@ def _reserve_grade(digest, key, code, code_hash, lease):
             if assignment.code == code:
                 return assignment.public(), None
             raise HTTPException(409, "Another submission is being graded.")
-        cursor.execute("""
-            SELECT grade_json FROM coursework_submissions WHERE assignment_id=%s AND code_hash=%s
-        """, (key, code_hash))
-        existing = cursor.fetchone()
+        existing, graded = _submission_state(cursor, user.id, assignment, code, code_hash)
+        if graded and assignment.code == code:
+            return assignment.public(), None
         cursor.execute("UPDATE coursework_assignments SET latest_code_hash=%s WHERE id=%s", (code_hash, key))
-        if existing and existing[0] is not None:
+        if graded:
+            if _live_enabled():
+                coursework_store.sync_progress(cursor, user.id, key)
             return _read(cursor, user.id, key=key).public(), None
         if existing:
             cursor.execute("""
@@ -347,7 +381,21 @@ def _reserve_grade(digest, key, code, code_hash, lease):
                 INSERT INTO coursework_submissions(assignment_id,code_hash,code,grading_token,lease_until)
                 VALUES (%s,%s,%s,%s,TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)))
             """, (key, code_hash, code, lease, GRADING_LEASE_SECONDS))
+        if _live_enabled():
+            coursework_store.sync_submission(cursor, user.id, key, code_hash)
         return None, (user.id, assignment.snapshot)
+
+
+def _record_evidence(user_id, key, code_hash, lease, evidence):
+    with transaction() as cursor:
+        cursor.execute("""
+            SELECT 1 FROM coursework_submissions s JOIN coursework_assignments a ON a.id=s.assignment_id
+            WHERE a.user_id=%s AND s.assignment_id=%s AND s.code_hash=%s
+              AND s.grading_token=%s AND s.lease_until > UTC_TIMESTAMP(6) FOR UPDATE
+        """, (user_id, key, code_hash, lease))
+        if cursor.fetchone() is None:
+            raise HTTPException(409, "Grading request expired. Reload the assignment.")
+        coursework_store.save_evidence(cursor, user_id, key, code_hash, evidence)
 
 
 def _finish_grade(user_id, key, code_hash, lease, grade):
@@ -360,6 +408,8 @@ def _finish_grade(user_id, key, code_hash, lease, grade):
         """, (saved, grade is not None, key, code_hash, lease))
         if cursor.rowcount != 1:
             raise HTTPException(409, "Grading request expired. Reload the assignment.")
+        if _live_enabled():
+            coursework_store.sync_submission(cursor, user_id, key, code_hash)
         return _read(cursor, user_id, key=key).public()
 
 
@@ -372,13 +422,16 @@ async def submit(id: UUID, body: CodeSubmission, token: SessionToken, response: 
         result = await run_in_threadpool(_archived_assignment, require_token(token), key, body.code)
         response.headers["X-Coursework-Source"] = "codegang-v1.2"
         return result
+    if _live_enabled():
+        response.headers["X-Coursework-Source"] = "codegang-v1.2"
     code_hash = sha256(body.code.encode("utf-8")).digest()
     current, work = await run_in_threadpool(_reserve_grade, require_token(token), key, body.code, code_hash, lease)
     if work is None:
         return current
     user_id, snapshot = work
     try:
-        grade = await coursework_ai.grade_coursework(snapshot, body.code)
+        save = partial(_record_evidence, user_id, key, code_hash, lease) if _live_enabled() else None
+        grade = await coursework_ai.grade_coursework(snapshot, body.code, save_evidence=save)
     except coursework_ai.CourseworkError as error:
         _log_failure(error)
         await run_in_threadpool(_finish_grade, user_id, key, code_hash, lease, None)

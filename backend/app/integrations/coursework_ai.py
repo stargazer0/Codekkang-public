@@ -16,6 +16,7 @@ import warnings
 
 import httpx
 
+from ..coursework_store import enabled as _live_enabled
 from .department_ai import _object
 from . import coursework_runner as runner
 
@@ -29,6 +30,7 @@ PROBLEM = {
 }
 REFERENCE_CODE = "def total_minutes(minutes: list[int]) -> int:\n    return sum(minutes)"
 TEST_CASES = [([], 0), ([4], 4), ([2, 3, 5], 10)]
+TEXT_BYTES = 65_535
 
 
 class CourseworkError(Exception):
@@ -335,6 +337,12 @@ def _prepare_exercise(result, concepts):
         raise RejectedExercise("Use small literal inputs and a short, non-recursive function.") from None
     problem = {k: result[k] for k in ("title", "story", "intent", "concept")}
     problem["signature"] = sig
+    if _live_enabled():
+        for field, limit in (("title", 150), ("concept", 200), ("intent", 300), ("signature", 300)):
+            if len(problem[field]) > limit:
+                raise RejectedExercise(f"Keep {field} within {limit} characters.", "invalid_response")
+        if len(problem["story"].encode("utf-8")) > TEXT_BYTES:
+            raise RejectedExercise("Shorten the story to fit the exercise description.", "invalid_response")
     return {"level": "중급", "form": "function", "concept_list": list(concepts),
             "problem": problem, "starter_code": sig + "\n    pass", "tests": tests,
             "solution": result["solution"], "generation": result}
@@ -406,6 +414,8 @@ async def generate_coursework(*, concept, concept_list, interest=None, recent_wr
 
 async def _request_grade(client, snapshot, code, evidence):
     rubric = snapshot["rubric"]
+    if isinstance(rubric, list):
+        rubric = {"criteria": rubric}
     points = _rubric(rubric)
     payload = {**_problem_request(snapshot), "criteria": rubric["criteria"], "concept_list": snapshot["concept_list"],
                "run_result": evidence, "submission": code}
@@ -423,6 +433,9 @@ async def _request_grade(client, snapshot, code, evidence):
         try:
             result, meta = await client.request("grade", payload)
             _grade(result, points)
+            result["feedback"] = result["feedback"].replace(snapshot["solution"].strip(), "[풀이 코드 생략]")
+            if _live_enabled() and len(result["feedback"].encode("utf-8")) > TEXT_BYTES:
+                raise RejectedGrade("feedback에 학습자가 읽을 짧은 피드백을 작성하세요.")
             return result, {**meta, **retry_metadata, "grade_attempts": attempt}
         except RejectedGrade as error:
             if attempt == 2:
@@ -433,20 +446,21 @@ async def _request_grade(client, snapshot, code, evidence):
                 "반환 직전 항목 개수와 이름, 각 max를 기준표와 대조하고 모든 earned의 합과 score가 같은지 검산하세요.")
 
 
-async def grade_coursework(snapshot, code):
-    client = configured_client()
+async def grade_coursework(snapshot, code, *, save_evidence=None):
+    client = configured_client() if save_evidence is None else None
     try:
         evidence = await asyncio.to_thread(runner.run_tests, code, snapshot["tests"])
     except (runner.UnsupportedProgram, RecursionError):
         raise CourseworkError("grade: unsupported_submission") from None
+    if save_evidence is not None:
+        await asyncio.to_thread(save_evidence, evidence)
+        client = configured_client()
     result, meta = await _request_grade(client, snapshot, code, evidence)
     graded = {k: result[k] for k in ("score", "verdict", "feedback", "items", "errors", "improvements")}
     if evidence["passed"] != evidence["total"] and graded["verdict"] == "정답":
         graded["verdict"] = "오류"
     graded["concepts_to_review"] = [x for x in result["concepts_to_review"]
                                     if isinstance(x, dict) and x.get("concept") in snapshot["concept_list"]]
-    if snapshot["solution"].strip() in graded["feedback"]:
-        graded["feedback"] = graded["feedback"].replace(snapshot["solution"].strip(), "[풀이 코드 생략]")
     graded["fixed_code"] = ""
     if result["fixed_code"].strip():
         try:

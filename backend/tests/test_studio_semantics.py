@@ -24,6 +24,21 @@ def test_inconsistent_publication_is_rejected_with_a_repair_reason(problem, reas
         studio._analysis(problem, ["반복문"])
 
 
+def test_complete_indexed_series_requires_a_fixture_for_each_position():
+    sample = exercise("def compare_innings(a, b):", "    return a == b",
+                      [([[1], [2]], False), ([[], []], True), ([[3, 2], [3, 2]], True)])
+    with pytest.raises(RejectedExercise, match="input_length"):
+        studio._analysis(sample | {"story": "1회부터 9회까지 타수 기록을 두 개의 리스트로 받습니다."}, ["반복문"])
+    partial = "1회부터 9회까지 진행되는 경기에서 현재까지 기록한 두 목록을 비교합니다."
+    assert studio._analysis(sample | {"story": partial}, ["반복문"])
+
+
+def test_note_duration_bound_constrains_each_measurement_and_allows_an_empty_input():
+    sample = exercise("def longest(notes):", "    return max(notes) if notes else -1",
+                      [([[5, 3]], 5), ([[]], -1), ([[2]], 2)])
+    assert studio._analysis(sample | {"story": "입력 원소는 음표의 길이입니다. 각 길이는 1 이상의 정수입니다."}, ["반복문"])
+
+
 def test_each_new_project_finishes_with_the_department_task_it_advertises(monkeypatch):
     provider(monkeypatch, [EXERCISE, LONGEST])
     projects = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))

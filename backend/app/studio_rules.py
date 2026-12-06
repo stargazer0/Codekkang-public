@@ -26,6 +26,8 @@ COUNTED_INPUT = re.compile(r"(?<![\d.])(?P<count>\d+)\s*개(?:의)?\s*(?:점수|
 EVALUATIONS = re.compile(r"(?P<person>참가자|지원자|선수|학생|연주자)(?:들)?(?:은|는|이|가|마다)\s*"
                          r"(?:각각\s*|총\s*|정확히\s*)*(?P<count>\d+)\s*(?:번|회)(?:의)?\s*"
                          r"(?:(?:실력|기량|수행|연주)(?:을|를)?\s*)?(?:평가|채점)(?:를|을)?\s*받")
+SERIES = re.compile(r"(?P<first>\d+)\s*(?P<unit>이닝|회|마디|라운드|일차)\s*(?:부터|에서)\s*"
+                    r"(?P<last>\d+)\s*(?P=unit)\s*까지")
 
 
 def _fail(code, message):
@@ -42,6 +44,15 @@ def _check_fixed_counts(sentences, names, cases):
     for i, sentence in enumerate(sentences):
         if re.search(r"예를\s*들|예시|가령", sentence):
             continue
+        span = SERIES.search(sentence)
+        if (span and re.search(r"기록|점수|데이터", sentence[span.end():]) and re.search(r"목록|리스트|배열", sentence)
+                and not re.search(r"일부|최대|현재까지|중에서|선택|누락|생략|진행된", sentence)):
+            count = int(span["last"]) - int(span["first"]) + 1
+            named = [j for j in _named_parameters(sentence, names) if j in list_indices]
+            targets = named or list_indices
+            if any(len(c["args"][j]) != count for c in cases for j in targets):
+                _fail("input_length", "지문은 시작부터 끝까지 모든 회차의 기록을 요구하지만 채점 목록의 길이가 다릅니다. "
+                      "전체 회차를 제공하거나 실제로 기록된 회차만 받는다고 명시하세요.")
         claims = list(COUNTED_INPUT.finditer(sentence))
         # An output length or an input range is not an exact input length.
         claims.extend(m for m in FIXED_LENGTH.finditer(sentence)
@@ -90,7 +101,7 @@ def _bounds(sentence):
             yield m, m["value"] if lower else None, None if lower else m["value"], m["kind"] == "초과", m["kind"] == "미만"
 
 
-def _check_ranges(sentence, names, cases):
+def _check_ranges(sentence, names, cases, measurement_lengths=False):
     for match, lo, hi, strict_lo, strict_hi in _bounds(sentence):
         before = sentence[:match.start()]
         after = sentence[match.end():]
@@ -99,6 +110,8 @@ def _check_ranges(sentence, names, cases):
                 or re.search(r"(?:만\s*(?:선택|골라|반환|포함|추출|합산)|(?:골라|걸러|필터링))", after)):
             continue
         lengths = bool(re.search(r"(?:길이|원소\s*수|항목\s*수)(?:는|가|가\s*각각)?\s*[:(]?\s*$", before))
+        if measurement_lengths and re.search(r"(?:각|음표의?|곡의?|트랙의?)\s*길이(?:는|가)?\s*$", before):
+            lengths = False
         output_range = re.search(r"(?:출력|결과|반환)(?:값|물)?(?:의\s*길이|의\s*범위)?(?:은|는|가)?\s*[:(]?\s*$", before)
         indices = _named_parameters(before.rsplit(",", 1)[-1], names)
         if not indices and not output_range:
@@ -260,8 +273,9 @@ def grading_rules(text, fn, cases, deadline):
                 rules.append("오름차순으로 정렬하고, 중복된 값은 입력에 등장한 횟수만큼 담습니다.")
     _check_fixed_counts(sentences, names, cases)
     _check_run_counts(text, names, cases)
+    measurement_lengths = bool(re.search(r"(?:음표|곡|트랙)(?:의|별)?\s*길이", text))
     for sentence in sentences:
-        _check_ranges(sentence, names, cases)
+        _check_ranges(sentence, names, cases, measurement_lengths)
         _check_list_claims(sentence, names, cases)
     if list_results and not any("순서" in line or "차순" in line for line in rules):
         rules.append("반환 목록은 예시의 항목 순서와 같은 값의 등장 횟수까지 일치해야 합니다.")

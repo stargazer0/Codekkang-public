@@ -1,15 +1,29 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const sections = ["welcome", "registration", "placement", "assignment", "lesson", "coursework", "words", "review", "recommendation"];
+const sections = ["welcome", "registration", "placement", "assignment", "lesson", "coursework", "words", "review", "recommendation", "email-link"];
 const levels = {beginner: "입문", basic: "기초", intermediate: "중급"};
 let learner, project, placement, pendingAnswer, pendingPlacement, recommendation;
 let explanationAttempt, pendingExplanation;
 let coursework;
 let busy = false;
+let emailToken = takeEmailFragment();
+let emailNavigationPending = false;
+
+function takeEmailFragment() {
+  if (!location.hash.startsWith("#verify-email=")) return null;
+  const value = location.hash.slice("#verify-email=".length);
+  history.replaceState(null, "", location.pathname + location.search);
+  return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : "";
+}
 
 function show(section) {
   for (const id of sections) byId(id).hidden = id !== section;
+  if (section !== "email-link") byId("email-form").elements.password.value = "";
+  byId("email-login-notice").hidden = emailToken === null;
+  byId("email-login-notice").textContent = emailToken
+    ? "이메일 인증을 요청한 기존 계정으로 로그인해 주세요."
+    : "인증 링크를 다시 확인해 주세요.";
   byId("logout").hidden = section === "welcome" || section === "registration";
   byId("study-nav").hidden = !learner || byId("logout").hidden;
   for (const id of ["nav-words", "nav-review", "nav-next"]) byId(id).hidden = !learner?.projectSlug;
@@ -31,6 +45,11 @@ function clearAccount() {
   for (const id of ["past-projects", "word-list", "dictionary-list", "review-list", "recommended-reason"]) byId(id).replaceChildren();
   byId("register-form").reset();
   byId("login-form").reset();
+  byId("email-form").reset();
+  byId("email-form").hidden = true;
+  byId("email-confirm").hidden = true;
+  byId("email-account").textContent = "";
+  byId("email-status").textContent = "";
 }
 
 async function request(path, body, method = "POST") {
@@ -52,6 +71,19 @@ async function request(path, body, method = "POST") {
       if (response.status === 409) throw new Error("이미 사용 중인 아이디입니다.");
       if (response.status === 422) throw new Error("아이디와 비밀번호의 입력 조건을 확인해 주세요.");
     }
+    if (path.startsWith("/api/account/email-link")) {
+      const messages = {
+        400: "링크가 만료되었거나 이 계정의 요청과 일치하지 않습니다. 인증을 요청한 계정을 확인한 뒤 새 링크를 받아 주세요.",
+        403: "현재 비밀번호를 확인해 주세요.",
+        409: "이 계정 또는 이메일에 연결 정보가 있습니다. 이메일 연결 화면에서 상태를 확인해 주세요.",
+        422: "입력한 이메일 주소와 비밀번호를 확인해 주세요.",
+        429: "방금 인증 메일을 요청했습니다. 잠시 후 다시 시도해 주세요.",
+        503: "지금은 이메일 연결 서비스를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.",
+      };
+      const error = new Error(messages[response.status] || "이메일 연결 상태를 확인한 후 다시 시도해 주세요.");
+      error.status = response.status;
+      throw error;
+    }
     if (path.startsWith("/api/coursework/")) {
       if (response.status === 409) throw new Error("과제 상태가 바뀌었습니다. 저장 상태를 확인해 주세요.");
       if (response.status === 422 && path.endsWith("/generate")) {
@@ -72,6 +104,11 @@ function setBusy(value) {
   busy = value;
   byId("coursework-concept-choice").disabled = value;
   for (const button of document.querySelectorAll("button")) button.disabled = value;
+  if (!value && emailNavigationPending) {
+    emailNavigationPending = false;
+    if (learner) byId("nav-email").click();
+    else show("welcome");
+  }
 }
 
 function listen(element, eventName, handler) {
@@ -153,6 +190,10 @@ async function showAssignment(user, result) {
 }
 
 async function enterAccount(user) {
+  if (emailToken !== null) {
+    learner = user;
+    return openEmailLink();
+  }
   if (location.hash === "#coursework") {
     learner = user;
     await openCoursework();
@@ -227,8 +268,75 @@ action("placement-form", "submit", async () => {
 
 action("logout", "click", async () => {
   await request("/api/auth/logout", {});
+  emailToken = null;
   clearAccount();
   show("welcome");
+});
+
+function renderEmailLink({email, deliveryAvailable}) {
+  const canConfirm = !!emailToken && !email;
+  byId("email-confirm").hidden = !canConfirm;
+  byId("email-form").hidden = !!email || canConfirm;
+  byId("email-fields").disabled = !deliveryAvailable;
+  let status;
+  if (email) {
+    status = "연결된 이메일 · " + email;
+    if (emailToken !== null) status += " · 이 계정에는 이미 이메일이 연결되어 있습니다.";
+    emailToken = null;
+  } else if (canConfirm) {
+    status = "인증 메일을 요청한 계정이 맞으면 아래 버튼을 눌러 연결을 완료하세요.";
+  } else {
+    status = deliveryAvailable
+      ? "인증 메일에 있는 링크를 열면 이 계정에 이메일을 연결할 수 있습니다."
+      : "메일 발송 설정을 준비 중입니다. 기존 아이디로 계속 학습할 수 있습니다.";
+    if (emailToken === "") status = "인증 링크가 올바르지 않습니다. " + status;
+    emailToken = null;
+  }
+  byId("email-status").textContent = status;
+}
+
+async function openEmailLink() {
+  show("email-link");
+  byId("email-account").textContent = "현재 로그인한 아이디 · " + learner.username;
+  byId("email-form").hidden = true;
+  byId("email-confirm").hidden = true;
+  byId("email-status").textContent = "연결 상태를 확인하고 있습니다.";
+  try {
+    renderEmailLink(await request("/api/account/email-link"));
+  } catch (error) {
+    byId("email-status").textContent = "";
+    throw error;
+  }
+}
+
+action("nav-email", "click", openEmailLink);
+window.addEventListener("hashchange", () => {
+  const token = takeEmailFragment();
+  if (token === null) return;
+  emailToken = token;
+  emailNavigationPending = true;
+  if (!busy) setBusy(false);
+});
+action("email-form", "submit", async () => {
+  const form = byId("email-form");
+  const fields = Object.fromEntries(new FormData(form));
+  form.elements.password.value = "";
+  await request("/api/account/email-link/request", fields);
+  byId("email-status").textContent = "인증 메일을 요청했습니다. 받은편지함에서 링크를 열어 주세요.";
+});
+action("email-confirm", "click", async () => {
+  if (!emailToken) return;
+  try {
+    const linked = await request("/api/account/email-link/confirm", {token: emailToken});
+    emailToken = null;
+    renderEmailLink(linked);
+  } catch (error) {
+    if (error.status === 400 || error.status === 409) {
+      emailToken = null;
+      await openEmailLink();
+    }
+    throw error;
+  }
 });
 
 function showProgress(progress) {

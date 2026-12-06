@@ -21,16 +21,32 @@
           <button id="nav-words" type="button">단어장</button>
           <button id="nav-review" type="button">오답 복습</button>
           <button id="nav-next" type="button">다음 프로젝트 추천</button>
+          <button id="nav-email" type="button">이메일 연결</button>
         </nav>
         <section id="welcome">
           <h1>파이썬 프로젝트 학습</h1>
           <p>로그인하면 마지막으로 학습한 단계에서 이어갈 수 있습니다.</p>
+          <p id="email-login-notice" hidden></p>
           <form id="login-form">
             <label>아이디 <input name="username" autocomplete="username" required maxlength="64"></label>
             <label>비밀번호 <input name="password" type="password" autocomplete="current-password" required maxlength="256"></label>
             <button>로그인</button>
           </form>
           <button id="register-toggle" class="secondary" type="button">새 계정 만들기</button>
+        </section>
+        <section id="email-link" hidden>
+          <h1>이메일 연결</h1>
+          <p id="email-account"></p>
+          <p id="email-status" role="status"></p>
+          <button id="email-confirm" type="button" hidden>이 계정에 이메일 연결</button>
+          <form id="email-form" hidden>
+            <fieldset id="email-fields" disabled>
+              <legend>인증 메일 요청</legend>
+              <label>연결할 이메일 <input name="email" type="email" maxlength="254" autocomplete="email" required></label>
+              <label>현재 비밀번호 <input name="password" type="password" maxlength="256" autocomplete="current-password" required></label>
+              <button type="submit">인증 메일 받기</button>
+            </fieldset>
+          </form>
         </section>
         <section id="registration" hidden>
           <h1>회원가입</h1>

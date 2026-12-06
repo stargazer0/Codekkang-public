@@ -1,0 +1,64 @@
+# Disposable SMTP capture and web binding for the email-link integration test.
+services:
+  smtp-cert:
+    image: python:3.12-slim
+    command:
+      - openssl
+      - req
+      - -x509
+      - -newkey
+      - rsa:2048
+      - -nodes
+      - -days
+      - "1"
+      - -subj
+      - /CN=smtp-test
+      - -addext
+      - subjectAltName=DNS:smtp-test
+      - -addext
+      - basicConstraints=critical,CA:TRUE
+      - -addext
+      - keyUsage=critical,keyCertSign,digitalSignature,keyEncipherment
+      - -keyout
+      - /private/key.pem
+      - -out
+      - /trust/cert.pem
+    volumes:
+      - smtp-test-key:/private
+      - smtp-test-ca:/trust
+  smtp-test:
+    image: axllent/mailpit:v1.34.1
+    depends_on:
+      smtp-cert:
+        condition: service_completed_successfully
+    environment:
+      MP_SMTP_TLS_CERT: /trust/cert.pem
+      MP_SMTP_TLS_KEY: /private/key.pem
+      MP_SMTP_REQUIRE_STARTTLS: "true"
+      MP_SMTP_ALLOWED_RECIPIENTS: '@example\.test$$'
+      MP_DISABLE_VERSION_CHECK: "true"
+      MP_QUIET: "true"
+    volumes:
+      - smtp-test-key:/private:ro
+      - smtp-test-ca:/trust:ro
+  web:
+    depends_on:
+      smtp-test:
+        condition: service_healthy
+    environment:
+      SMTP_HOST: smtp-test
+      SMTP_PORT: "1025"
+      SMTP_SECURITY: starttls
+      SMTP_FROM: classroom@example.test
+      SMTP_USERNAME: ""
+      SMTP_PASSWORD: ""
+      EMAIL_PUBLIC_ORIGIN: https://learning.example.test
+      SSL_CERT_FILE: /trust/cert.pem
+    volumes:
+      - smtp-test-ca:/trust:ro
+    ports: !override
+      - "127.0.0.1::8000"
+
+volumes:
+  smtp-test-key:
+  smtp-test-ca:

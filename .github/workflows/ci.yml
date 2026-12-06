@@ -137,9 +137,18 @@ jobs:
       - name: Verify the design dictionary switch and existing learner progress
         if: matrix.baseline == 'fresh'
         run: python -m backend.tests.design.catalog_flow
+      - name: Verify email delivery, account linking and re-login with the isolated SMTP inbox
+        if: matrix.baseline == 'fresh'
+        env:
+          COMPOSE_FILE: infra/local/compose.yaml:infra/local/ai-test.compose.yaml:infra/local/email-test.compose.yaml
+        run: |
+          docker compose up -d --wait --wait-timeout 150 web
+          python -m backend.tests.design.email_link_flow
       - name: Print service logs on failure
         if: failure()
         run: docker compose logs --no-color
       - name: Stop the CI stack
         if: always()
+        env:
+          COMPOSE_FILE: infra/local/compose.yaml:infra/local/ai-test.compose.yaml:infra/local/email-test.compose.yaml
         run: docker compose down --volumes

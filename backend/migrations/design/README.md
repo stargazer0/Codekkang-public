@@ -23,7 +23,9 @@ python -m backend.migrations.design.provision live
 python -m backend.migrations.design.provision check --database codegang
 ```
 
-`live`는 19개 테이블을 생성하고 설계서의 기본 개념 6개 중 이름이 없는 행을 추가한다. 기존 개념 설명과 학습 기록을 보존한다. 관리자 계정은 실제 관리자 등록 절차를 통해 생성한다.
+`live`는 19개 테이블을 생성하고 설계서의 원본 6개와 [공용 사전 교육과정](../../app/data/dictionary-curriculum.json)에서 새 이름을 추가한다. 기존 행의 검수 상태와 설명은 유지한다. 관리자 계정은 실제 관리자 등록 절차를 통해 생성한다.
+
+이미 설치된 운영 DB에 사전만 추가할 때는 `DESIGN_DB_PASSWORD`를 공급하고 `python -m backend.migrations.design.provision publish-dictionary`를 실행한다. 이 명령은 전용 `codegang_app` 계정으로 한 트랜잭션에서 반영한다. 문제 풀이 기법은 DB의 `ALGORITHM` 분류를 사용하고 화면에서는 별도 섹션으로 표시한다.
 
 ## 시험 시나리오
 

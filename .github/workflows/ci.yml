@@ -44,6 +44,7 @@ jobs:
           done
           python -m backend.migrations.design.provision live
           python -m backend.migrations.design.provision live
+          python -m backend.migrations.design.provision publish-dictionary
           python -m backend.migrations.design.provision test-fixtures
           python -m backend.migrations.design.provision check --database codegang
           python -m backend.migrations.design.provision check --database codegang_test

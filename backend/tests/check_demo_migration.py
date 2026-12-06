@@ -161,10 +161,10 @@ def check_runtime_grants():
     for grant in grants:
         privileges, delimiter, _ = grant.upper().removeprefix("GRANT ").partition(" ON ")
         # The rest of SHOW GRANTS can contain credential metadata. Exclude it from failure messages.
-        privileges = re.sub(r"UPDATE\s*\([^()]+\)", "UPDATE", privileges)
+        privileges = re.sub(r"(UPDATE|INSERT)\s*\([^()]+\)", r"\1", privileges)
         assert delimiter and set(privileges.split(", ")).issubset(allowed), "Unexpected runtime privileges"
         assert "WITH GRANT OPTION" not in grant.upper(), "Runtime account can grant privileges"
-    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2", "3", "4", "5", "6", "8"]
+    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2", "3", "4", "5", "6", "8", "9"]
 
 
 def verify(mode):

@@ -8,7 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from pymysql.err import IntegrityError
 
 from ..attribution import Attribution
-from ..concept_catalog import public_concepts
+from ..concept_catalog import DictionaryEntry, dictionary_entries, vocabulary_term
 from ..database import transaction
 from ..history import Attempt, Concept, load_recent_misses
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
@@ -20,12 +20,6 @@ router = APIRouter(prefix="/api", responses={
 REVIEW_LIMIT = 20
 
 
-class DictionaryEntry(BaseModel):
-    name: str
-    summary: str
-    description: str
-
-
 class ConceptDictionary(BaseModel):
     items: list[DictionaryEntry]
 
@@ -35,10 +29,7 @@ def concept_dictionary(token: SessionToken) -> ConceptDictionary:
     digest = require_token(token)
     with transaction() as cursor:
         current_learner(cursor, digest)
-        return ConceptDictionary(items=[
-            DictionaryEntry(name=name, summary=summary, description=description)
-            for name, summary, description in public_concepts(cursor)
-        ])
+        return ConceptDictionary(items=dictionary_entries(cursor))
 
 
 class Vocabulary(BaseModel):
@@ -78,11 +69,7 @@ def save_vocabulary(
     digest = require_token(token)
     with transaction() as cursor:
         user = current_learner(cursor, digest)
-        cursor.execute(
-            "SELECT concept_id, title, description FROM concepts WHERE concept_id = %s",
-            (conceptId,),
-        )
-        row = cursor.fetchone()
+        row = vocabulary_term(cursor, conceptId)
         if row is None:
             raise HTTPException(404, "Concept not found.")
         try:

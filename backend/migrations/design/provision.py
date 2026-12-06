@@ -10,6 +10,7 @@ import sys
 
 import pymysql
 
+from backend.app.concept_catalog import load_curriculum
 from .structure import signatures
 
 
@@ -96,12 +97,30 @@ def check_runtime_account(cursor, database, account, password):
 
 def seed_live(cursor):
     rows = json.loads((HERE / "base_concepts.json").read_text(encoding="utf8"))
+    supplied = {row[0] for row in rows}
+    categories = {"python": "PYTHON", "structures": "DATA_STRUCTURE",
+                  "algorithms": "ALGORITHM", "techniques": "ALGORITHM"}
+    for name, entry in load_curriculum().items():
+        if name not in supplied:
+            rows.append((name, categories[entry["section"]], entry["summary"], entry["description"], "BASIC"))
     for row in rows:
         cursor.execute("""
             INSERT INTO concepts(name,category,summary,description,source)
             SELECT %s,%s,%s,%s,%s FROM DUAL WHERE NOT EXISTS
                 (SELECT 1 FROM concepts WHERE name=%s)
         """, (*row, row[0]))
+
+
+def publish_dictionary():
+    account, variable = ACCOUNTS["codegang"]
+    with closing(connect(account, os.environ[variable])) as connection, connection.cursor() as cursor:
+        connection.select_db("codegang")
+        cursor.execute("SELECT GET_LOCK(%s,30)", ("ccleccle.design.codegang",))
+        if cursor.fetchone() != (1,):
+            raise ProvisionError("Another provisioner holds the design lock.")
+        connection.begin()
+        seed_live(cursor)
+        connection.commit()
 
 
 def run(command, database):
@@ -169,10 +188,17 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("live").set_defaults(database="codegang")
+    commands.add_parser("publish-dictionary").set_defaults(database="codegang")
     commands.add_parser("test-fixtures").set_defaults(database="codegang_test")
     commands.add_parser("check").add_argument("--database", required=True, choices=ACCOUNTS)
     args = parser.parse_args()
     try:
+        if args.command == "publish-dictionary":
+            if not os.getenv("DESIGN_DB_PASSWORD"):
+                raise ProvisionError("Supply DESIGN_DB_PASSWORD for the existing codegang publisher.")
+            publish_dictionary()
+            print("codegang: published the shared dictionary.")
+            return 0
         run(args.command, args.database)
     except ProvisionError as error:
         print(error, file=sys.stderr)

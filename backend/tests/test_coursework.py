@@ -51,7 +51,7 @@ def test_generation_requires_concept_in_request(body):
 
 @pytest.mark.parametrize(("rows", "expected"), [
     ([[("리스트",)]], ["리스트"]),
-    ([[], [("리스트",), ("반복",)]], ["리스트", "반복"]),
+    ([[], [("list", "리스트"), ("loop", "반복")]], ["리스트", "반복"]),
 ])
 def test_authenticated_concept_picker_uses_saved_titles_or_catalog(monkeypatch, rows, expected):
     cursor = MagicMock()

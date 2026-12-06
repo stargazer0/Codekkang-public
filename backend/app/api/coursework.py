@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from ..concept_catalog import public_concepts
+from ..concept_catalog import coursework_concept_names
 from ..database import transaction
 from ..integrations import coursework_ai
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
@@ -149,7 +149,7 @@ def _concept_titles(cursor, user_id):
     """, (user_id,))
     vocabulary = cursor.fetchall()
     if not vocabulary:
-        vocabulary = public_concepts(cursor, names_only=True)
+        vocabulary = coursework_concept_names(cursor)
     return [title for title, in vocabulary]
 
 

@@ -102,8 +102,41 @@ summary { width: fit-content; cursor: pointer; }
 #study-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; padding-bottom: 1rem; border-bottom: 1px solid var(--xp-line-soft); }
 #study-nav button { padding: .35rem .65rem; background: white; color: var(--xp-blue-deep); }
 #past-projects button { display: block; }
-#word-list article, #dictionary-list article, #review-list article { margin: 1rem 0; padding: .85rem 1rem; border: 1px solid var(--xp-line-soft); background: white; overflow-wrap: anywhere; }
-article h2, #dictionary-list h3, .review-entry h3 { margin-top: 0; }
+#word-list article, #review-list article { margin: 1rem 0; padding: .85rem 1rem; border: 1px solid var(--xp-line-soft); background: white; overflow-wrap: anywhere; }
+article h2, #word-list h3, .review-entry h3 { margin-top: 0; }
+.dictionary-preview { margin: 1.3rem 0 1.8rem; padding: 1rem; border: 1px solid #aebbd0; border-top: 3px solid var(--xp-blue); background: white; }
+.dictionary-preview-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.dictionary-preview-heading h2 { margin: 0; }
+.dictionary-preview-heading button { padding: .45rem .7rem; }
+#dictionary-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .45rem; margin-top: .9rem; }
+#dictionary-list button { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; min-height: 2.75rem; padding: .45rem .65rem; border: 1px solid #c3d2ea; background: #f4f8ff; color: #173c77; box-shadow: none; }
+#dictionary-list button span { color: var(--text-muted); font-size: .85rem; font-weight: normal; }
+.dictionary-back { min-height: 2.75rem; margin-bottom: .45rem; padding: .3rem 0; border: 0; background: transparent; box-shadow: none; color: var(--xp-blue-deep); }
+.dictionary-tools { margin-top: 1.2rem; }
+.dictionary-tools label { display: block; margin-bottom: .25rem; font-weight: bold; }
+#dictionary-filters, #dictionary-pages { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; }
+#dictionary-filters { margin-top: .7rem; }
+#dictionary-filters button, #dictionary-pages button, .dictionary-save {
+  border: 1px solid #9ca9bc; background: white; color: #22406d; box-shadow: none;
+  min-height: 2.75rem; padding: .35rem .65rem; font-size: .9rem;
+}
+#dictionary-list button:hover, #dictionary-filters button:hover, #dictionary-pages button:not(:disabled):hover, .dictionary-save:not(:disabled):hover { border-color: var(--xp-blue); background: #e7efff; }
+#dictionary-filters button[aria-pressed="true"], #dictionary-pages button[aria-current="page"] { border-color: var(--xp-blue-deep); background: var(--xp-blue-deep); color: white; }
+#dictionary-count { margin: 1.4rem 0 .4rem; scroll-margin-top: 1rem; }
+#dictionary-results h2 { margin: 1rem 0 0; padding: .45rem .8rem; border-top: 2px solid #7995c1; background: #e3ebf7; color: #263f68; font-size: 1rem; }
+#dictionary-results article { display: grid; align-items: start; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem .9rem; padding: .8rem; border: 1px solid var(--xp-line-soft); border-top: 0; background: white; overflow-wrap: anywhere; }
+#dictionary-results article h3 { margin: 0; font-size: 1.06rem; }
+#dictionary-results article p { margin: .2rem 0 0; }
+#dictionary-results details { margin-top: .35rem; }
+#dictionary-results summary { color: var(--xp-blue-deep); font-size: .9rem; }
+.dictionary-save:disabled, #dictionary-pages button:disabled { cursor: default; }
+#dictionary-pages { justify-content: center; margin-top: 1.1rem; }
+#dictionary-pages button { min-width: 2.75rem; }
+@media (max-width: 34rem) {
+  #dictionary-results article { grid-template-columns: minmax(0, 1fr); }
+  #dictionary-pages { gap: .25rem; }
+  #dictionary-pages button { min-width: 2.6rem; }
+}
 .review-entry { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--xp-line-soft); }
 .review-entry p { white-space: pre-wrap; }
 #explanation { margin-top: 1.75rem; padding-top: .75rem; border-top: 1px solid var(--xp-line-soft); }

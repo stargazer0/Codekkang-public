@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Codekkang | 파이썬 코딩 학습</title>
     <link rel="stylesheet" href="/static/css/theme-xp.css">
+    <script src="/static/js/dictionary.js" defer></script>
     <script src="/static/js/learning.js" defer></script>
   </head>
   <body>
@@ -122,9 +123,27 @@
         </section>
         <section id="words" hidden>
           <h1>내 단어장</h1>
+          <section class="dictionary-preview" aria-labelledby="dictionary-preview-title">
+            <div class="dictionary-preview-heading">
+              <h2 id="dictionary-preview-title">공용 개념 사전</h2>
+              <button id="dictionary-open" type="button" aria-label="공용 개념 사전 전체 목록 보기">전체 목록 보기 <span aria-hidden="true">→</span></button>
+            </div>
+            <div id="dictionary-list"></div>
+          </section>
+          <h2>저장한 개념</h2>
           <div id="word-list" aria-live="polite"></div>
-          <h2>공용 개념 사전</h2>
-          <div id="dictionary-list" aria-live="polite"></div>
+        </section>
+        <section id="dictionary" hidden>
+          <button id="dictionary-back" class="dictionary-back" type="button"><span aria-hidden="true">← </span>내 단어장</button>
+          <h1>공용 개념 사전</h1>
+          <div class="dictionary-tools">
+            <label for="dictionary-search">개념 검색</label>
+            <input id="dictionary-search" type="search" placeholder="개념 이름이나 설명으로 검색" autocomplete="off">
+            <div id="dictionary-filters" role="group" aria-label="개념 분야"></div>
+          </div>
+          <p id="dictionary-count" class="metadata" role="status" tabindex="-1"></p>
+          <div id="dictionary-results"></div>
+          <nav id="dictionary-pages" aria-label="개념 사전 페이지" hidden></nav>
         </section>
         <section id="review" hidden>
           <h1>오답 복습</h1>

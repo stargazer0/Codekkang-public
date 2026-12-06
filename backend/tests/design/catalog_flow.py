@@ -1,5 +1,6 @@
 """Verify the catalog read switch against a disposable Compose learner database."""
 
+from concurrent.futures import ThreadPoolExecutor
 import os
 from pathlib import Path
 import subprocess
@@ -55,16 +56,32 @@ def run():
     assert before["progress"] == COMPLETE
     saved = demo.request("PUT", "/api/vocabulary/arithmetic", {})
     demo.request("POST", "/api/auth/logout", {}, status=204)
-    empty, _ = register(port)
+    empty, credentials = register(port)
     legacy_choices = empty.request("GET", CONCEPTS)
     assert saved["term"] in legacy_choices["concepts"]
 
     provision_dictionary()
     switch_catalog(True)
     Client(port).request("GET", DICTIONARY, status=401)
-    expected = {"name": "CI queue", "summary": "First in, first out", "description": "Remove the oldest item first."}
-    assert empty.request("GET", DICTIONARY) == {"items": [expected]}
+    [entry] = empty.request("GET", DICTIONARY)["items"]
+    concept_id = entry["id"]
+    expected = {"name": "CI queue", "section": "other", "id": concept_id,
+                "summary": "First in, first out", "description": "Remove the oldest item first."}
+    assert entry == expected
     assert empty.request("GET", CONCEPTS) == {"concepts": [expected["name"]]}
+
+    save_path = "/api/vocabulary/" + concept_id
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        jobs = [pool.submit(empty.request, "PUT", save_path, {}) for _ in range(2)]
+        first, second = (job.result() for job in jobs)
+    assert first == second == {"id": concept_id, "term": expected["name"], "definition": expected["description"]}
+    empty.request("POST", "/api/auth/logout", {}, status=204)
+    empty = Client(port)
+    empty.request("POST", "/api/auth/login", credentials)
+    assert empty.request("GET", "/api/vocabulary") == {"items": [first]}
+    query("UPDATE codegang.concepts SET is_verified = FALSE WHERE name='CI queue'")
+    assert empty.request("GET", DICTIONARY) == {"items": []}
+    empty.request("PUT", save_path, {}, status=404)
 
     returning = Client(port)
     returning.login()
@@ -72,7 +89,10 @@ def run():
     assert returning.request("GET", "/api/vocabulary") == {"items": [saved]}
     assert returning.request("GET", CONCEPTS) == {"concepts": [saved["term"]]}
     switch_catalog(False)
-    assert empty.request("GET", CONCEPTS) == legacy_choices
+    fresh, _ = register(port)
+    assert fresh.request("GET", CONCEPTS) == legacy_choices
+    assert concept_id not in {item["id"] for item in fresh.request("GET", DICTIONARY)["items"]}
+    assert empty.request("GET", CONCEPTS) == {"concepts": [first["term"]]}
     assert returning.request("GET", PROJECT) == before
     print("Verified the design catalog, grants, personal vocabulary priority, re-login and rollback.")
 

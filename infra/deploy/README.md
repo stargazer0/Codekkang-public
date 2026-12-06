@@ -18,7 +18,7 @@
 
 ## 공용 개념 사전 전환
 
-[설계 DB 설치](../../backend/migrations/design/README.md) 후 운영 MariaDB에서 기존 웹 계정 `codekkang_app`에 [사전 조회 권한](../../backend/migrations/design/catalog_reader.sql)을 한 번 적용한다. 이 권한은 공용 개념 표의 다섯 컬럼에만 적용된다. 웹의 `DB_NAME=codekkang`과 기존 접속 정보를 유지하고, 서버의 Compose 환경 파일에 `CODEGANG_CATALOG_ENABLED=1`을 설정한 뒤 웹을 배포한다. 웹만 다시 적용할 때는 배포 체크아웃에서 다음 명령을 실행한다.
+[설계 DB 설치](../../backend/migrations/design/README.md) 후 운영 MariaDB에서 기존 웹 계정 `codekkang_app`에 [사전 조회 권한](../../backend/migrations/design/catalog_reader.sql)을 적용한다. 이전 권한을 사용하던 설치도 섹션별 사전 첫 배포 전에 같은 SQL을 실행해 `category`를 읽을 수 있게 한다. 이후 교육과정 추가분은 설계 DB의 `publish-dictionary` 명령으로 반영한다. 웹의 `DB_NAME=codekkang`과 기존 접속 정보를 유지하고, 서버의 Compose 환경 파일에 `CODEGANG_CATALOG_ENABLED=1`을 설정한 뒤 웹을 배포한다. 웹만 다시 적용할 때는 배포 체크아웃에서 다음 명령을 실행한다.
 
 ```sh
 sudo -n /usr/bin/docker compose --env-file /home/deploy/CcleCcle/.env -f infra/local/compose.yaml -p codekkang up -d --no-deps --wait web

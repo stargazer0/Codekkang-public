@@ -603,8 +603,23 @@
             "title": "Description",
             "type": "string"
           },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
           "name": {
             "title": "Name",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "python",
+              "structures",
+              "algorithms",
+              "techniques",
+              "other"
+            ],
+            "title": "Section",
             "type": "string"
           },
           "summary": {
@@ -613,7 +628,9 @@
           }
         },
         "required": [
+          "id",
           "name",
+          "section",
           "summary",
           "description"
         ],

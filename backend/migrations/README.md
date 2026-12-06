@@ -40,6 +40,8 @@ Schema version 6 adds `coursework_assignments` and `coursework_submissions`. A p
 
 Migration `010_level_check_schema.sql` records version 8 and adds `level_check_attempts` for the next-project function assessment. Version 7 is reserved for the separately staged email-link rollout. Level checks and project grades have independent submission histories. The recommendation decision pins the selected course version and its new level when the learner starts it.
 
+Version 9 lets the web account insert the ID, title and definition of a verified dictionary entry into the learning catalog when a learner first saves it. Existing vocabulary memberships continue to use the same primary keys.
+
 A named lock serializes provisioners for the database. While version 2 is pending, `003_learning_schema.sql` creates the legacy learning tables. While version 3 is pending, `005_catalog_schema.sql` creates the course, placement, and response tables and grants table-level runtime access. MariaDB commits DDL and grants implicitly. These operations are repeatable after interruption.
 
 While version 4 is pending, `006_personalization_schema.sql` adds the concept registry and step mappings, recommendation candidates and decision records, learner project history, and vocabulary. It adds nullable UTC attempt timestamps to both quiz stores. Attempts recorded before the upgrade retain an unknown time.

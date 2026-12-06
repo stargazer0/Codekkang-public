@@ -1,0 +1,68 @@
+{
+  "slug": "exercism-darts",
+  "version": 1,
+  "title": "다트 점수판",
+  "isSample": false,
+  "nextLevel": "BEGINNER",
+  "attribution": {
+    "provider": "Exercism",
+    "title": "Darts",
+    "url": "https://github.com/exercism/problem-specifications/tree/81954f93026566a011560c8ae3a9a58f18c6b0fd/exercises/darts",
+    "revision": "81954f93026566a011560c8ae3a9a58f18c6b0fd",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/exercism/problem-specifications/blob/81954f93026566a011560c8ae3a9a58f18c6b0fd/LICENSE",
+    "noticeUrl": "/static/licenses/exercism-mit.txt",
+    "changes": "Exercism의 다트 규칙을 한국어로 풀어 쓰고, 거리 계산과 점수 판정을 코드 빈칸 두 단계로 구성했습니다. 원문은 Della Paolera 교수의 연습 문제에서 영감을 받았습니다."
+  },
+  "steps": [
+    {
+      "id": "distance",
+      "title": "다트가 중심에서 얼마나 떨어졌을까?",
+      "conceptId": "arithmetic",
+      "code": "def squared_distance(x, y):\n    return x * x ___ y * y",
+      "concept": "표적의 중심은 (0, 0)입니다. 가로로 3, 세로로 4만큼 떨어진 점의 거리 제곱은 9 + 16 = 25입니다. 좌표가 음수여도 각 좌표의 제곱은 양수 또는 0입니다.",
+      "hint": "가로 방향의 제곱과 세로 방향의 제곱을 하나의 합으로 모아 보세요.",
+      "quiz": {
+        "id": "combine-squares",
+        "kind": "blank",
+        "prompt": "(3, 4)에서 25를 반환하도록 ___에 연산자 한 글자를 입력하세요.",
+        "answer": "+"
+      },
+      "explanation": {
+        "id": "explain-distance",
+        "prompt": "좌표 (3, 4)와 (-3, 4)에 다트가 꽂혔습니다. 두 다트의 거리 제곱은 각각 얼마인가요? 결과가 같은 이유도 적어 보세요.",
+        "rubric": {
+          "version": 1,
+          "criteria": [
+            {
+              "id": "calculation",
+              "title": "거리 제곱 계산",
+              "description": "두 거리 제곱이 모두 25라고 구하면 5점, 한 점의 계산만 보이면 3점입니다.",
+              "maxPoints": 5
+            },
+            {
+              "id": "sign",
+              "title": "좌표 부호의 영향",
+              "description": "3과 -3의 제곱이 모두 9이고 y좌표가 같아 합도 같다고 설명하면 5점, 제곱하면 부호가 사라진다고만 하면 3점입니다.",
+              "maxPoints": 5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rings",
+      "title": "경계선에 꽂힌 다트 채점하기",
+      "conceptId": "branching",
+      "code": "def dart_score(x, y):\n    d = x * x + y * y\n    if d <= 1:\n        return 10\n    if d ___ 25:\n        return 5\n    if d <= 100:\n        return 1\n    return 0",
+      "concept": "표적의 반지름은 안에서부터 1, 5, 10입니다. 점수는 차례로 10점, 5점, 1점이며 바깥은 0점입니다. 경계선은 안쪽 원에 포함되므로 거리의 제곱을 1, 25, 100과 비교합니다.",
+      "hint": "거리 제곱이 25인 (-5, 0)에도 5점을 줘야 합니다.",
+      "quiz": {
+        "id": "middle-boundary",
+        "kind": "blank",
+        "prompt": "가운데 원의 내부와 경계에서 5점을 주도록 ___에 비교 연산자 하나를 입력하세요.",
+        "answer": "<="
+      }
+    }
+  ]
+}

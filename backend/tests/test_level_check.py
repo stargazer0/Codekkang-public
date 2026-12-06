@@ -13,12 +13,12 @@ from backend.app.main import app
 
 PATH = "/api/recommendations/level-check"
 HEADERS = {"X-Codekkang-Request": "1"}
-PARTIAL = "def count_at_least(scores, minimum):\n    return 0"
-CORRECT = """def count_at_least(scores, minimum):
-    count = len(scores)
-    for score in scores:
-        if score < minimum:
-            count -= 1
+PARTIAL = "def hamming_distance(left, right):\n    return 0"
+CORRECT = """def hamming_distance(left, right):
+    count = 0
+    for i in range(len(left)):
+        if left[i] != right[i]:
+            count += 1
     return count"""
 
 
@@ -70,13 +70,14 @@ def test_level_check_requires_session_origin_and_existing_placement(api):
 def test_form_and_validation_keep_private_cases_and_student_code_out_of_responses(api):
     web, _, _ = api
     form = web.get(PATH).json()
-    assert set(form) == {"version", "title", "prompt", "starterCode", "result"}
+    assert set(form) == {"version", "title", "prompt", "starterCode", "attribution", "result"}
+    assert (form["attribution"]["title"], form["attribution"]["license"]) == ("Hamming", "MIT")
     assert form["result"] is None
-    assert form["starterCode"].startswith("def count_at_least(")
+    assert form["starterCode"].startswith("def hamming_distance(")
     assert all(case not in str(form) for case in level_check.EXERCISE["tests"])
     response = web.post(PATH, json={**attempt(CORRECT), "qualified": True}, headers=HEADERS)
     assert response.status_code == 422
-    assert "count_at_least" not in response.text
+    assert "hamming_distance" not in response.text
 
 
 def test_retry_retains_original_grade_and_correct_alternative_qualifies_once(api):
@@ -106,12 +107,25 @@ def test_retry_retains_original_grade_and_correct_alternative_qualifies_once(api
 
 def test_syntax_error_is_graded_and_unsupported_syntax_is_rejected(api):
     web, db, _ = api
-    broken = attempt("def count_at_least(scores, minimum)\n    return 1")
+    broken = attempt("def hamming_distance(left, right)\n    return 1")
     response = web.post(PATH, json=broken, headers=HEADERS)
     assert response.status_code == 200
     assert response.json() == {"version": broken["version"], "passed": 0, "total": 6, "qualified": False}
-    unsupported = attempt("def count_at_least(scores, minimum):\n    return {score for score in scores}")
+    unsupported = attempt("def hamming_distance(left, right):\n    return {c for c in left}")
     response = web.post(PATH, json=unsupported, headers=HEADERS)
     assert response.status_code == 422
-    assert "count_at_least" not in response.text
+    assert "hamming_distance" not in response.text
     assert db.execute("SELECT COUNT(*) FROM level_check_attempts").fetchone() == (1,)
+
+
+def test_passing_the_previous_form_remains_valid_after_switching_to_hamming(api):
+    web, db, learner = api
+    key = str(uuid4())
+    db.execute("INSERT INTO level_check_attempts VALUES (1, ?, ?, ?, ?, 6, 6)",
+               (learner.id, key, "count-at-least-v1", "saved submission"))
+    current = web.get(PATH).json()
+    assert current["version"] == "exercism-hamming-v1"
+    assert current["result"] == {"version": "count-at-least-v1", "passed": 6, "total": 6, "qualified": True}
+    replay = {"submissionKey": key, "version": "count-at-least-v1", "code": "saved submission"}
+    assert web.post(PATH, json=replay, headers=HEADERS).json() == current["result"]
+    assert web.post(PATH, json=attempt(CORRECT), headers=HEADERS).status_code == 409

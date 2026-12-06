@@ -1,0 +1,81 @@
+{
+  "placementForm": "placement/sample-v4.json",
+  "projects": [
+    "projects/sample-pocket-money-v2.json",
+    "projects/sample-market-list-v3.json",
+    "projects/sample-scoreboard-v1.json"
+  ],
+  "practiceProjects": [
+    "projects/sample-snack-change-v1.json",
+    "projects/sample-name-tag-v1.json",
+    "projects/sample-playlist-add-v1.json",
+    "projects/sample-team-count-v1.json",
+    "projects/sample-walk-total-v1.json",
+    "projects/sample-ticket-rule-v1.json",
+    "projects/sample-bus-fare-v1.json",
+    "projects/sample-library-count-v1.json",
+    "projects/sample-delivery-fee-v1.json",
+    "projects/sample-warm-days-v1.json"
+  ],
+  "concepts": "concepts.json",
+  "candidates": {
+    "beginner": [
+      {
+        "projectSlug": "sample-pocket-money",
+        "projectVersion": 2
+      },
+      {
+        "projectSlug": "sample-snack-change",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-name-tag",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-bus-fare",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-library-count",
+        "projectVersion": 1
+      }
+    ],
+    "basic": [
+      {
+        "projectSlug": "sample-market-list",
+        "projectVersion": 3
+      },
+      {
+        "projectSlug": "sample-playlist-add",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-team-count",
+        "projectVersion": 1
+      }
+    ],
+    "intermediate": [
+      {
+        "projectSlug": "sample-scoreboard",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-walk-total",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-ticket-rule",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-delivery-fee",
+        "projectVersion": 1
+      },
+      {
+        "projectSlug": "sample-warm-days",
+        "projectVersion": 1
+      }
+    ]
+  }
+}

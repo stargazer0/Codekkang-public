@@ -1,0 +1,24 @@
+{
+  "version": "exercism-hamming-v1",
+  "title": "두 문자열의 해밍 거리",
+  "prompt": "길이가 같은 두 문자열 left와 right를 받아 같은 위치의 글자가 다른 횟수를 반환하는 함수를 작성하세요. 입력에는 A, C, G, T만 등장합니다. 예를 들어 'ACG'와 'ATG'는 두 번째 글자만 달라 거리가 1입니다. 두 문자열이 모두 비어 있으면 0입니다. 여섯 테스트를 모두 통과하면 중급 프로젝트를 추천받습니다.",
+  "starterCode": "def hamming_distance(left, right):\n    pass",
+  "attribution": {
+    "provider": "Exercism",
+    "title": "Hamming",
+    "url": "https://github.com/exercism/problem-specifications/tree/81954f93026566a011560c8ae3a9a58f18c6b0fd/exercises/hamming",
+    "revision": "81954f93026566a011560c8ae3a9a58f18c6b0fd",
+    "license": "MIT",
+    "licenseUrl": "https://github.com/exercism/problem-specifications/blob/81954f93026566a011560c8ae3a9a58f18c6b0fd/LICENSE",
+    "noticeUrl": "/static/licenses/exercism-mit.txt",
+    "changes": "Exercism이 Rosalind의 Calculating Point Mutations에서 착안한 문제입니다. 길이가 같은 입력으로 범위를 정하고 원문 테스트 네 개와 자체 테스트 두 개로 평가합니다."
+  },
+  "tests": [
+    "assert hamming_distance('', '') == 0",
+    "assert hamming_distance('A', 'A') == 0",
+    "assert hamming_distance('G', 'T') == 1",
+    "assert hamming_distance('GGACGGATTCTG', 'AGGACGGATTCT') == 9",
+    "assert hamming_distance('ACTT', 'TCGA') == 3",
+    "assert hamming_distance('AAAA', 'AAAC') == 1"
+  ]
+}

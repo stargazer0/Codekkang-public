@@ -152,21 +152,24 @@ def run():
     first.request("POST", "/api/auth/logout", {}, status=204)
     delayed, _ = register(port)
     assert delayed.request("GET", "/api/placement")["version"] == form["version"]
-    with TemporaryDirectory() as tmp:
-        new_form, new_course = publish_revision(Path(tmp), form, projects, old_course)
-        returning = Client(port)
-        returning.request("POST", "/api/auth/login", credentials)
-        after = returning.request("GET", path)
-        assert after["version"] == old_course["version"] and after["progress"] == saved
-        assert before["step"]["id"] == after["step"]["id"]
-        assert returning.request("POST", PLACEMENT, body) == original
-        assert delayed.request("GET", "/api/placement")["version"] == form["version"]
-        assert delayed.request("POST", PLACEMENT, submit_body(form, target["minScore"]))["projectVersion"] == old_course["version"]
-        new, _ = register(port)
-        new.request("POST", PLACEMENT, submit_body(form, target["minScore"]), status=409)
-        assert new.request("GET", "/api/placement")["version"] == new_form["version"]
-        assigned = new.request("POST", PLACEMENT, submit_body(new_form, target["minScore"]))
-        assert assigned["projectVersion"] == new_course["version"] and new.request("GET", path)["progress"]["completed"] == 0
+    try:
+        with TemporaryDirectory() as tmp:
+            new_form, new_course = publish_revision(Path(tmp), form, projects, old_course)
+            returning = Client(port)
+            returning.request("POST", "/api/auth/login", credentials)
+            after = returning.request("GET", path)
+            assert after["version"] == old_course["version"] and after["progress"] == saved
+            assert before["step"]["id"] == after["step"]["id"]
+            assert returning.request("POST", PLACEMENT, body) == original
+            assert delayed.request("GET", "/api/placement")["version"] == form["version"]
+            assert delayed.request("POST", PLACEMENT, submit_body(form, target["minScore"]))["projectVersion"] == old_course["version"]
+            new, _ = register(port)
+            new.request("POST", PLACEMENT, submit_body(form, target["minScore"]), status=409)
+            assert new.request("GET", "/api/placement")["version"] == new_form["version"]
+            assigned = new.request("POST", PLACEMENT, submit_body(new_form, target["minScore"]))
+            assert assigned["projectVersion"] == new_course["version"] and new.request("GET", path)["progress"]["completed"] == 0
+    finally:
+        provision(os.environ["DEMO_TEST_PASSWORD"])
     print("Signup, all placement band edges, concurrent submissions, quizzes and version-pinned resume passed.")
 
 

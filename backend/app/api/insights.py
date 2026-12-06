@@ -4,9 +4,10 @@ import json
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Path
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from pymysql.err import IntegrityError
 
+from ..attribution import Attribution
 from ..concept_catalog import public_concepts
 from ..database import transaction
 from ..history import Attempt, Concept, load_recent_misses
@@ -108,6 +109,7 @@ class ReviewItem(BaseModel):
     submittedAnswer: str
     attemptedAt: datetime | None
     recovered: bool
+    attribution: Attribution | None = Field(default=None, exclude_if=lambda value: value is None)
 
 
 class ReviewGroup(BaseModel):
@@ -127,6 +129,7 @@ class QuestionDetail:
     hint: str
     prompt: str
     choices: list[str]
+    attribution: Attribution | None = None
 
     def display_answer(self, answer: int | str | list[int]) -> str:
         if isinstance(answer, int):
@@ -144,10 +147,11 @@ def _questions(cursor, slug: str, version: int) -> dict[str, QuestionDetail]:
     row = cursor.fetchone()
     if row:
         doc = json.loads(row[0])
+        credit = Attribution.model_validate(doc["attribution"]) if "attribution" in doc else None
         return {
             step["quiz"]["id"]: QuestionDetail(
                 doc["title"], step["title"], step["hint"], step["quiz"]["prompt"],
-                step["quiz"].get("choices", []),
+                step["quiz"].get("choices", []), credit,
             )
             for step in doc["steps"]
         }
@@ -182,7 +186,7 @@ def _review(cursor, wrongs: list[Attempt]) -> Review:
             projectSlug=miss.project_slug, version=miss.version, projectTitle=question.project_title,
             stepId=miss.step_id, stepTitle=question.step_title, questionId=miss.question_id,
             prompt=question.prompt, hint=question.hint, submittedAnswer=question.display_answer(miss.answer),
-            attemptedAt=miss.attempted_at, recovered=miss.recovered,
+            attemptedAt=miss.attempted_at, recovered=miss.recovered, attribution=question.attribution,
         ))
         group.wrongCount += 1
     return Review(groups=list(groups.values()))

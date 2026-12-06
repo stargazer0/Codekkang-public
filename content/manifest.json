@@ -1,79 +1,54 @@
 {
-  "placementForm": "placement/sample-v4.json",
+  "placementForm": "placement/licensed-v5.json",
   "projects": [
-    "projects/sample-pocket-money-v2.json",
-    "projects/sample-market-list-v3.json",
-    "projects/sample-scoreboard-v1.json"
+    "projects/exercism-darts-v1.json",
+    "projects/exercism-high-scores-v1.json",
+    "projects/rosetta-sum-of-squares-v1.json"
   ],
   "practiceProjects": [
-    "projects/sample-snack-change-v1.json",
-    "projects/sample-name-tag-v1.json",
-    "projects/sample-playlist-add-v1.json",
-    "projects/sample-team-count-v1.json",
-    "projects/sample-walk-total-v1.json",
-    "projects/sample-ticket-rule-v1.json",
-    "projects/sample-bus-fare-v1.json",
-    "projects/sample-library-count-v1.json",
-    "projects/sample-delivery-fee-v1.json",
-    "projects/sample-warm-days-v1.json"
+    "projects/exercism-difference-of-squares-v1.json",
+    "projects/rosetta-a-plus-b-v1.json",
+    "projects/exercism-leap-v1.json",
+    "projects/rosetta-dot-product-v1.json",
+    "projects/rosetta-factors-v1.json"
   ],
   "concepts": "concepts.json",
   "candidates": {
     "beginner": [
       {
-        "projectSlug": "sample-pocket-money",
-        "projectVersion": 2
-      },
-      {
-        "projectSlug": "sample-snack-change",
+        "projectSlug": "exercism-darts",
         "projectVersion": 1
       },
       {
-        "projectSlug": "sample-name-tag",
-        "projectVersion": 1
-      },
-      {
-        "projectSlug": "sample-bus-fare",
-        "projectVersion": 1
-      },
-      {
-        "projectSlug": "sample-library-count",
+        "projectSlug": "rosetta-a-plus-b",
         "projectVersion": 1
       }
     ],
     "basic": [
       {
-        "projectSlug": "sample-market-list",
-        "projectVersion": 3
-      },
-      {
-        "projectSlug": "sample-playlist-add",
+        "projectSlug": "exercism-high-scores",
         "projectVersion": 1
       },
       {
-        "projectSlug": "sample-team-count",
+        "projectSlug": "rosetta-sum-of-squares",
         "projectVersion": 1
       }
     ],
     "intermediate": [
       {
-        "projectSlug": "sample-scoreboard",
+        "projectSlug": "exercism-leap",
         "projectVersion": 1
       },
       {
-        "projectSlug": "sample-walk-total",
+        "projectSlug": "exercism-difference-of-squares",
         "projectVersion": 1
       },
       {
-        "projectSlug": "sample-ticket-rule",
+        "projectSlug": "rosetta-dot-product",
         "projectVersion": 1
       },
       {
-        "projectSlug": "sample-delivery-fee",
-        "projectVersion": 1
-      },
-      {
-        "projectSlug": "sample-warm-days",
+        "projectSlug": "rosetta-factors",
         "projectVersion": 1
       }
     ]

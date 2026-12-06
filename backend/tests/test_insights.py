@@ -1,6 +1,7 @@
 from contextlib import nullcontext
 from datetime import datetime
 import json
+from pathlib import Path
 from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
@@ -125,3 +126,15 @@ def test_learner_without_misses_has_an_empty_review(learner, cursor):
     cursor.fetchone.return_value = LEARNER
     cursor.fetchall.return_value = []
     assert learner.get("/api/review").json() == {"groups": []}
+
+
+def test_review_includes_credit_from_the_attempted_course_version(learner, cursor):
+    path = Path(__file__).resolve().parents[2] / "content/projects/exercism-darts-v1.json"
+    course = json.loads(path.read_text(encoding="utf-8"))
+    question = course["steps"][0]["quiz"]
+    cursor.fetchall.return_value = [_miss(course["slug"], 1, question["id"], TERM, "2", 2, "-", False)]
+    cursor.fetchone.side_effect = [LEARNER, (json.dumps(course),)]
+    item, = learner.get("/api/review").json()["groups"][0]["items"]
+    assert item["attribution"] == course["attribution"]
+    assert item["prompt"] == question["prompt"] and "answer" not in item
+    assert cursor.execute.call_args.args[1] == (course["slug"], 1)

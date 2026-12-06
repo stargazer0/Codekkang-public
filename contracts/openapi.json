@@ -180,8 +180,59 @@
         "title": "Attempt",
         "type": "object"
       },
+      "Attribution": {
+        "properties": {
+          "changes": {
+            "title": "Changes",
+            "type": "string"
+          },
+          "license": {
+            "title": "License",
+            "type": "string"
+          },
+          "licenseUrl": {
+            "title": "Licenseurl",
+            "type": "string"
+          },
+          "noticeUrl": {
+            "title": "Noticeurl",
+            "type": "string"
+          },
+          "provider": {
+            "title": "Provider",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "title",
+          "url",
+          "revision",
+          "license",
+          "licenseUrl",
+          "noticeUrl",
+          "changes"
+        ],
+        "title": "Attribution",
+        "type": "object"
+      },
       "CheckForm": {
         "properties": {
+          "attribution": {
+            "$ref": "#/components/schemas/Attribution"
+          },
           "prompt": {
             "title": "Prompt",
             "type": "string"
@@ -214,6 +265,7 @@
           "title",
           "prompt",
           "starterCode",
+          "attribution",
           "result"
         ],
         "title": "CheckForm",
@@ -801,6 +853,16 @@
       },
       "LeveledProject": {
         "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attribution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "explanation": {
             "anyOf": [
               {
@@ -950,6 +1012,16 @@
       },
       "PlacementQuestion": {
         "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attribution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "choices": {
             "items": {
               "type": "string"
@@ -1079,6 +1151,16 @@
       },
       "Project": {
         "properties": {
+          "attribution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attribution"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "explanation": {
             "anyOf": [
               {
@@ -1473,6 +1555,16 @@
               }
             ],
             "title": "Attemptedat"
+          },
+          "attribution": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Attribution"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "hint": {
             "title": "Hint",

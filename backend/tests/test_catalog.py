@@ -9,6 +9,11 @@ from backend.migrations import catalog
 
 
 MANIFEST = Path(__file__).resolve().parents[2] / "content" / "manifest.json"
+SOURCE = {
+    "provider": "Exercism", "title": "Darts", "url": "https://github.com/exercism/problem-specifications",
+    "revision": "test-revision", "license": "MIT", "licenseUrl": "https://opensource.org/license/mit",
+    "noticeUrl": "/static/licenses/exercism-mit.txt", "changes": "한국어 연습으로 구성",
+}
 
 
 @pytest.fixture
@@ -36,9 +41,115 @@ def save(path, document):
     path.write_text(json.dumps(document, ensure_ascii=False), encoding="utf-8")
 
 
-def test_active_manifest_is_publishable():
+def test_active_release_only_assigns_and_recommends_sourced_exercises():
     release = catalog.load_catalog(MANIFEST)
-    assert release.form and release.projects
+    assert release.form["isSample"] is False
+    assert all(q["attribution"] for q in release.form["questions"])
+    courses = {(p["slug"], p["version"]): p for p in release.projects}
+    assert all(p["isSample"] is False for p in courses.values())
+    for rank in ("BEGINNER", "INTERMEDIATE"):
+        available = [courses[slug, version] for _, slug, version in release.candidates
+                     if courses[slug, version]["nextLevel"] == rank]
+        assert {p["attribution"]["provider"] for p in available} == {"Exercism", "Rosetta Code"}
+
+
+def test_active_diagnostic_never_allocates_a_function_project_before_qualification():
+    release = catalog.load_catalog(MANIFEST)
+    courses = {(p["slug"], p["version"]): p for p in release.projects}
+    for band in release.form["bands"]:
+        first = courses[band["projectSlug"], band["projectVersion"]]
+        assert first["nextLevel"] == "BEGINNER", band["level"]
+        assert first["steps"][0]["quiz"]["kind"] == "blank"
+    for level, slug, version in release.candidates:
+        assert (level == "intermediate") == (courses[slug, version]["nextLevel"] == "INTERMEDIATE")
+
+
+def test_beginner_bridge_cannot_label_the_next_learner_intermediate(tmp_path):
+    root = tmp_path / "content"
+    shutil.copytree(MANIFEST.parent, root)
+    path = root / "manifest.json"
+    manifest = read(path)
+    form = read(root / manifest["placementForm"])
+    bridge = {key: form["bands"][-1][key] for key in ("projectSlug", "projectVersion")}
+    manifest["candidates"]["basic"].remove(bridge)
+    manifest["candidates"]["intermediate"].append(bridge)
+    save(path, manifest)
+    with pytest.raises(ValueError, match="candidate level"):
+        catalog.load_catalog(path)
+
+
+def test_publisher_rejects_function_assignment_directly_from_multiple_choice_diagnosis(tmp_path):
+    root = tmp_path / "content"
+    shutil.copytree(MANIFEST.parent, root)
+    manifest = read(root / "manifest.json")
+    form_path = root / manifest["placementForm"]
+    form = read(form_path)
+    high_band = form["bands"][-1]
+    replacement = read(root / "projects/exercism-leap-v1.json")
+    high_band.update(projectSlug=replacement["slug"], projectVersion=replacement["version"])
+    bridge_path = manifest["projects"][-1]
+    function_path = "projects/exercism-leap-v1.json"
+    manifest["projects"][-1] = function_path
+    manifest["practiceProjects"].remove(function_path)
+    manifest["practiceProjects"].append(bridge_path)
+    save(root / "manifest.json", manifest)
+    save(form_path, form)
+    with pytest.raises(ValueError, match="function qualification"):
+        catalog.load_catalog(root / "manifest.json")
+
+
+@pytest.mark.parametrize("target", ["project", "question"])
+def test_real_content_requires_credits_while_sample_forms_still_publish(sample, target):
+    manifest = read(sample)
+    if target == "project":
+        path = sample.parent / manifest["projects"][0]
+        document = read(path)
+        item = document
+        validate = catalog._project
+    else:
+        path = sample.parent / manifest["placementForm"]
+        document = read(path)
+        for question in document["questions"][1:]:
+            question["attribution"] = SOURCE
+        item = document["questions"][0]
+        validate = catalog._form
+    document["isSample"] = False
+    with pytest.raises(ValueError, match="attribution"):
+        validate(document, str(path))
+    item["attribution"] = SOURCE
+    validate(document, str(path))
+    for field, value in (("revision", ""), ("url", "javascript:alert(1)"),
+                         ("licenseUrl", "//example.org"), ("noticeUrl", "/static/licenses/../secrets")):
+        item["attribution"] = {**SOURCE, field: value}
+        with pytest.raises(ValueError, match=field):
+            validate(document, str(path))
+
+
+def test_licensed_release_rejects_a_sample_placement_or_practice_project(sample):
+    manifest = read(sample)
+    form_path = sample.parent / manifest["placementForm"]
+    form = read(form_path)
+    form["isSample"] = False
+    for question in form["questions"]:
+        question["attribution"] = SOURCE
+    save(form_path, form)
+    with pytest.raises(ValueError, match="sample project"):
+        catalog.load_catalog(sample)
+    for filename in manifest["projects"]:
+        path = sample.parent / filename
+        project = read(path)
+        project.update(isSample=False, attribution=SOURCE)
+        save(path, project)
+    catalog.load_catalog(sample)
+    project.update(slug="retired-practice", isSample=True)
+    del project["attribution"]
+    project["steps"][0]["conceptId"] = "variables"
+    save(sample.parent / "retired.json", project)
+    manifest["practiceProjects"] = ["retired.json"]
+    manifest["candidates"]["intermediate"].append({"projectSlug": project["slug"], "projectVersion": 1})
+    save(sample, manifest)
+    with pytest.raises(ValueError, match="sample project"):
+        catalog.load_catalog(sample)
 
 
 @pytest.mark.parametrize("defect", ["unknown level", "wrong task", "signature", "test", "answer", "empty tests"])

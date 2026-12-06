@@ -1,0 +1,52 @@
+{
+  "slug": "rosetta-a-plus-b",
+  "version": 1,
+  "title": "두 정수의 합 출력하기",
+  "isSample": false,
+  "nextLevel": "BEGINNER",
+  "attribution": {
+    "provider": "Rosetta Code",
+    "title": "A+B",
+    "url": "https://rosettacode.org/wiki/Special:PermanentLink/145652",
+    "revision": "145652",
+    "license": "GFDL-1.2-only",
+    "licenseUrl": "https://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
+    "noticeUrl": "/static/licenses/rosetta-worksheets.txt",
+    "changes": "원문의 두 정수 입력을 파이썬 변수로 제시하고, 덧셈 연산자 빈칸과 음수 예제를 만들었습니다."
+  },
+  "steps": [
+    {
+      "id": "add-two",
+      "title": "두 수를 한 번에 더하기",
+      "conceptId": "arithmetic",
+      "code": "a = 14\nb = -6\nprint(a ___ b)",
+      "concept": "정수의 부호도 값의 일부입니다. 양수와 음수의 합은 두 절댓값의 차이가 될 수 있습니다.",
+      "hint": "14에 -6을 그대로 더해 보세요.",
+      "quiz": {
+        "id": "addition-symbol",
+        "kind": "blank",
+        "prompt": "a와 b에는 각각 -1000부터 1000까지의 정수가 들어갑니다. 항상 두 정수의 합을 출력하도록 ___를 연산자 한 글자로 채우세요.",
+        "answer": "+"
+      }
+    },
+    {
+      "id": "signed-sum",
+      "title": "부호가 다른 입력 살펴보기",
+      "conceptId": "arithmetic",
+      "code": "values = [-9, 4]\nprint(sum(values))",
+      "concept": "부호가 다른 두 정수의 절댓값이 서로 다르면 합의 부호는 절댓값이 큰 쪽을 따릅니다.",
+      "hint": "수직선에서 -9부터 오른쪽으로 4만큼 이동해 보세요.",
+      "quiz": {
+        "id": "mixed-sign",
+        "kind": "choice",
+        "prompt": "두 입력이 -9와 4라면 무엇을 출력할까요?",
+        "choices": [
+          "-13",
+          "-5",
+          "5"
+        ],
+        "answer": 1
+      }
+    }
+  ]
+}

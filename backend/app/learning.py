@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from .api.auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_learner, mutation, require_token
+from .attribution import Attribution
 from .database import transaction
 from .history import Concept, step_concept
 from .integrations import coursework_runner
@@ -56,6 +57,7 @@ class Project(BaseModel):
     version: int
     title: str
     isSample: bool
+    attribution: Attribution | None = Field(default=None, exclude_if=lambda value: value is None)
     stepNumber: int
     step: Step
     quiz: Quiz | FunctionQuiz
@@ -179,6 +181,7 @@ def project(slug: str, token: SessionToken, version: int | None = None, stepId: 
             task = step.get("explanation")
             response = dict(
                 slug=user.slug, version=user.version, title=document["title"], isSample=document["isSample"],
+                attribution=document.get("attribution"),
                 stepNumber=index + 1, step=Step(**step, vocabulary=step_concept(cursor, slug, user.version, step["id"])),
                 quiz=_public_quiz(quiz),
                 progress=_course_progress(steps, completed),

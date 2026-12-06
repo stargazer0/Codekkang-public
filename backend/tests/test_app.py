@@ -81,7 +81,7 @@ def test_openapi_documents_registration_and_authenticated_placement(client):
     assert {"200", "401", "403", "404", "409", "415", "422", "503"} <= set(attempts["responses"])
     models = schema["components"]["schemas"]
     assert set(models["PlacementForm"]["properties"]) == {"version", "title", "isSample", "questions"}
-    assert set(models["PlacementQuestion"]["properties"]) == {"id", "prompt", "choices"}
+    assert set(models["PlacementQuestion"]["properties"]) == {"id", "prompt", "choices", "attribution"}
 
 
 def test_health_is_ok_without_database_configuration(client):

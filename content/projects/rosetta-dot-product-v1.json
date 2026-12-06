@@ -1,0 +1,42 @@
+{
+  "slug": "rosetta-dot-product",
+  "version": 1,
+  "title": "정수 벡터의 내적 함수",
+  "isSample": false,
+  "nextLevel": "INTERMEDIATE",
+  "attribution": {
+    "provider": "Rosetta Code",
+    "title": "Dot product",
+    "url": "https://rosettacode.org/wiki/Special:PermanentLink/140627",
+    "revision": "140627",
+    "license": "GFDL-1.2-only",
+    "licenseUrl": "https://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
+    "noticeUrl": "/static/licenses/rosetta-worksheets.txt",
+    "changes": "길이가 같은 0~32개 정수 성분을 입력으로 정하고 빈 입력의 반환값과 파이썬 예제를 작성했습니다."
+  },
+  "steps": [
+    {
+      "id": "same-position",
+      "title": "같은 위치의 성분을 짝지어 더하기",
+      "conceptId": "accumulation",
+      "code": "dot_product([2, -3, 1], [4, 5, 2])  # -5",
+      "concept": "내적은 같은 위치의 두 값을 곱한 뒤 그 곱을 모두 더한 수입니다. 예시에서는 8, -15, 2를 더합니다.",
+      "hint": "인덱스로 두 목록의 같은 위치를 읽어 곱을 누적해 보세요.",
+      "quiz": {
+        "id": "write-dot-product",
+        "kind": "function",
+        "prompt": "길이가 같은 두 정수 목록 left와 right의 내적을 반환하는 dot_product를 작성하세요. 각 목록의 길이는 0부터 32까지입니다. 두 목록이 모두 비어 있으면 0을 반환합니다.",
+        "signature": "def dot_product(left, right):",
+        "answer": "def dot_product(left, right):\n    total = 0\n    for index in range(len(left)):\n        total += left[index] * right[index]\n    return total",
+        "tests": [
+          "assert dot_product([], []) == 0",
+          "assert dot_product([5], [-2]) == -10",
+          "assert dot_product([-2, 1, 3], [4, 5, -2]) == -9",
+          "assert dot_product([-1, 1], [3, 3]) == 0",
+          "assert dot_product([0, 2, 4, -1], [9, 3, 1, -2]) == 12",
+          "assert dot_product([2, 0], [0, 2]) == 0"
+        ]
+      }
+    }
+  ]
+}

@@ -9,6 +9,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
 from .api.auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
+from .attribution import Attribution
 from .database import transaction
 from .integrations.coursework_runner import MAX_SOURCE, UnsupportedProgram, run_tests
 
@@ -17,7 +18,7 @@ router = APIRouter(prefix="/api/recommendations", responses={
     **UNAUTHORIZED, 409: {"description": "Placement, version or submission conflict"},
     503: {"description": "Database unavailable"},
 })
-EXERCISE = json.loads((Path(__file__).parent / "data" / "function-entry-v1.json").read_text(encoding="utf8"))
+EXERCISE = json.loads((Path(__file__).parent / "data" / "exercism-hamming-v1.json").read_text(encoding="utf8"))
 
 
 class CheckResult(BaseModel):
@@ -32,6 +33,7 @@ class CheckForm(BaseModel):
     title: str
     prompt: str
     starterCode: str
+    attribution: Attribution
     result: CheckResult | None
 
 
@@ -89,8 +91,7 @@ def level_check(token: SessionToken) -> CheckForm:
     session = require_token(token)
     with transaction() as cursor:
         user = _user(cursor, session)
-        return CheckForm(**{key: EXERCISE[key] for key in ("version", "title", "prompt", "starterCode")},
-                         result=read_result(cursor, user.id))
+        return CheckForm(**EXERCISE, result=read_result(cursor, user.id))
 
 
 @router.post("/level-check", dependencies=mutation, responses=MUTATION_ERRORS)

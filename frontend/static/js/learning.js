@@ -141,6 +141,24 @@ function metadata(isSample, version) {
   return (isSample ? "임시 샘플 · " : "") + "버전 " + version;
 }
 
+function attributionDetails(credit) {
+  const details = document.createElement("details");
+  details.className = "attribution";
+  details.append(element("summary", "출처 · " + credit.provider + " · " + credit.license));
+  const links = element("p", "");
+  for (const [label, href] of [[credit.title + " 원문", credit.url], ["라이선스", credit.licenseUrl],
+                               ["저작권 고지·배포본", credit.noticeUrl]]) {
+    const link = element("a", label);
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    if (links.childElementCount) links.append(" · ");
+    links.append(link);
+  }
+  details.append(links, element("p", credit.changes));
+  return details;
+}
+
 async function showAssignment(user, result) {
   learner = user;
   byId("assignment-title").textContent = user.projectSlug ? "내 프로젝트" : "수준 평가";
@@ -151,6 +169,9 @@ async function showAssignment(user, result) {
   if (result) {
     byId("placement-result").textContent = "평가 결과 " + result.score + "/" + result.maxScore
       + "점 · " + levels[result.level] + " 수준 · 배정 프로젝트 버전 " + result.projectVersion;
+    if (result.level === "intermediate") {
+      byId("placement-result").append(" · 첫 프로젝트를 마치면 함수 평가로 다음 배정 수준을 정합니다.");
+    }
   }
   show("assignment");
   const past = byId("past-projects");
@@ -197,6 +218,7 @@ async function openPlacement() {
     const prompt = document.createElement("legend");
     prompt.textContent = (index + 1) + ". " + question.prompt;
     group.append(prompt, ...choices(question.id, question.choices));
+    if (question.attribution) group.append(attributionDetails(question.attribution));
     return group;
   }));
   show("placement");
@@ -304,6 +326,7 @@ async function openProject(slug = learner.projectSlug, version, stepId) {
   byId("project-title").textContent = project.title;
   const assignedLevel = nextLevels[project.nextLevel];
   byId("project-meta").textContent = (assignedLevel ? assignedLevel + " · " : "") + metadata(project.isSample, project.version);
+  byId("project-credit").replaceChildren(...(project.attribution ? [attributionDetails(project.attribution)] : []));
   byId("step-number").textContent = project.stepNumber + "단계 / 전체 " + project.progress.total + "단계";
   byId("step-title").textContent = project.step.title;
   byId("step-code").textContent = project.step.code;
@@ -560,6 +583,7 @@ action("nav-review", "click", async () => {
       entry.append(element("h3", item.stepTitle), element("small", item.projectTitle + " · 버전 " + item.version),
         element("p", item.prompt), element("p", "내 답 · " + item.submittedAnswer),
         element("p", "힌트 · " + item.hint));
+      if (item.attribution) entry.append(attributionDetails(item.attribution));
       if (item.recovered) entry.append(element("p", "이후 정답을 제출한 문항입니다."));
       entry.append(button("이 문항 다시 풀기", () => openProject(item.projectSlug, item.version, item.stepId)));
       card.append(entry);
@@ -610,6 +634,7 @@ async function openLevelCheck() {
   levelCheck = task;
   byId("level-check-title").textContent = task.title;
   byId("level-check-prompt").textContent = task.prompt;
+  byId("level-check-credit").replaceChildren(attributionDetails(task.attribution));
   byId("level-check-form").hidden = !!task.result?.qualified;
   renderLevelCheckResult(task.result);
   if (!task.result?.qualified) byId("level-check-code").focus();

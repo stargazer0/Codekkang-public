@@ -1,0 +1,87 @@
+{
+  "version": 5,
+  "title": "프로젝트 시작 수준 평가",
+  "isSample": false,
+  "questions": [
+    {
+      "id": "darts-distance",
+      "prompt": "다트가 (3, 4)에 꽂혔습니다. x = 3, y = 4일 때 거리의 제곱을 구하는 x * x + y * y의 값은 얼마인가요?",
+      "choices": [
+        "7",
+        "25",
+        "49"
+      ],
+      "correctIndex": 1,
+      "attribution": {
+        "provider": "Exercism",
+        "title": "Darts",
+        "url": "https://github.com/exercism/problem-specifications/tree/81954f93026566a011560c8ae3a9a58f18c6b0fd/exercises/darts",
+        "revision": "81954f93026566a011560c8ae3a9a58f18c6b0fd",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/exercism/problem-specifications/blob/81954f93026566a011560c8ae3a9a58f18c6b0fd/LICENSE",
+        "noticeUrl": "/static/licenses/exercism-mit.txt",
+        "changes": "원문 다트판에서 거리의 제곱을 구하는 한국어 객관식 문항을 만들었습니다. Della Paolera 교수의 연습 문제에서 유래한 규칙을 사용했습니다."
+      }
+    },
+    {
+      "id": "latest-score",
+      "prompt": "점수는 플레이한 순서로 기록합니다. scores = [16, 31, 24]일 때 가장 최근 점수인 scores[-1]은 무엇인가요?",
+      "choices": [
+        "24",
+        "31",
+        "16"
+      ],
+      "correctIndex": 0,
+      "attribution": {
+        "provider": "Exercism",
+        "title": "High Scores",
+        "url": "https://github.com/exercism/problem-specifications/tree/81954f93026566a011560c8ae3a9a58f18c6b0fd/exercises/high-scores",
+        "revision": "81954f93026566a011560c8ae3a9a58f18c6b0fd",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/exercism/problem-specifications/blob/81954f93026566a011560c8ae3a9a58f18c6b0fd/LICENSE",
+        "noticeUrl": "/static/licenses/exercism-mit.txt",
+        "changes": "점수 기록의 마지막 값을 찾는 요구 사항에 맞춰 한국어 선택지와 예시 데이터를 작성했습니다."
+      }
+    },
+    {
+      "id": "accumulate-squares",
+      "prompt": "total = 0에서 시작해 1, 2, 3을 차례로 n에 넣고 매번 total += n * n을 실행합니다. 마지막 total 값은 얼마인가요?",
+      "choices": [
+        "6",
+        "9",
+        "14"
+      ],
+      "correctIndex": 2,
+      "attribution": {
+        "provider": "Exercism",
+        "title": "Difference of Squares",
+        "url": "https://github.com/exercism/problem-specifications/tree/81954f93026566a011560c8ae3a9a58f18c6b0fd/exercises/difference-of-squares",
+        "revision": "81954f93026566a011560c8ae3a9a58f18c6b0fd",
+        "license": "MIT",
+        "licenseUrl": "https://github.com/exercism/problem-specifications/blob/81954f93026566a011560c8ae3a9a58f18c6b0fd/LICENSE",
+        "noticeUrl": "/static/licenses/exercism-mit.txt",
+        "changes": "원문의 제곱합 계산을 파이썬 반복문 추적 문제로 각색했습니다. 원문의 과제 아이디어는 Project Euler 6번에서 유래했습니다."
+      }
+    }
+  ],
+  "bands": [
+    {
+      "minScore": 0,
+      "level": "beginner",
+      "projectSlug": "exercism-darts",
+      "projectVersion": 1
+    },
+    {
+      "minScore": 2,
+      "level": "basic",
+      "projectSlug": "exercism-high-scores",
+      "projectVersion": 1
+    },
+    {
+      "minScore": 3,
+      "level": "intermediate",
+      "projectSlug": "rosetta-sum-of-squares",
+      "projectVersion": 1
+    }
+  ]
+}

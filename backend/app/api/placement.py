@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
+from ..attribution import Attribution
 from ..database import transaction
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_learner, mutation, require_token
 
@@ -18,6 +19,7 @@ class PlacementQuestion(BaseModel):
     id: str
     prompt: str
     choices: list[str]
+    attribution: Attribution | None = None
 
 
 class PlacementForm(BaseModel):
@@ -52,7 +54,7 @@ def _lock_learner(cursor, digest: str) -> Learner:
     return current_learner(cursor, digest, lock=True)
 
 
-@router.get("", responses={404: {"description": "No active placement form"}})
+@router.get("", response_model_exclude_none=True, responses={404: {"description": "No active placement form"}})
 def active_form(token: SessionToken) -> PlacementForm:
     digest = require_token(token)
     with transaction() as cursor:
@@ -88,7 +90,7 @@ def active_form(token: SessionToken) -> PlacementForm:
     return form
 
 
-def _grade(form: dict, answers: dict[str, int]) -> PlacementResult:
+def _grade(form: dict, answers: dict[str, int], active_form: dict | None = None) -> PlacementResult:
     questions = form["questions"]
     if answers.keys() != {q["id"] for q in questions}:
         raise HTTPException(422, "Answer each question on this form exactly once.")
@@ -102,8 +104,13 @@ def _grade(form: dict, answers: dict[str, int]) -> PlacementResult:
         (rule for rule in form["bands"] if rule["minScore"] <= score),
         key=lambda rule: rule["minScore"],
     )
+    earned_level = band["level"]
+    # A learner may finish a saved sample diagnosis after the licensed release.
+    # Grade the issued questions; start their first project in the earned band.
+    if form["isSample"] and active_form and not active_form["isSample"]:
+        band = next(current for current in active_form["bands"] if current["level"] == earned_level)
     return PlacementResult(
-        score=score, maxScore=len(questions), level=band["level"],
+        score=score, maxScore=len(questions), level=earned_level,
         projectSlug=band["projectSlug"], projectVersion=band["projectVersion"],
         formVersion=form["version"],
     )
@@ -145,9 +152,12 @@ def submit_placement(body: PlacementSubmission, token: SessionToken) -> Placemen
             """
             SELECT f.document, COALESCE(
                 (SELECT form_version FROM placement_drafts WHERE user_id = %s),
-                (SELECT version FROM active_placement WHERE singleton = 1)
-            )
-            FROM placement_forms AS f WHERE f.version = %s
+                a.version
+            ), newer.document
+            FROM placement_forms AS f
+            LEFT JOIN active_placement AS a ON a.singleton = 1
+            LEFT JOIN placement_forms AS newer ON newer.version = a.version AND newer.version <> f.version
+            WHERE f.version = %s
             """,
             (learner.id, body.version),
         )
@@ -156,7 +166,7 @@ def submit_placement(body: PlacementSubmission, token: SessionToken) -> Placemen
             raise HTTPException(404, "Placement form version not found.")
         if body.version != row[1]:
             raise HTTPException(409, "Submit the placement form issued to this learner.")
-        result = _grade(json.loads(row[0]), body.answers)
+        result = _grade(json.loads(row[0]), body.answers, json.loads(row[2]) if row[2] else None)
         cursor.execute(
             "INSERT INTO assignments(user_id, project_slug, version) VALUES (%s, %s, %s)",
             (learner.id, result.projectSlug, result.projectVersion),

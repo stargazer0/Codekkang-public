@@ -282,6 +282,19 @@ def test_course_replays_original_snapshot_and_detects_changed_intent(client, cur
     assert all(call.args[0].lstrip().startswith("SELECT") for call in cursor.execute.call_args_list)
 
 
+def test_licensed_project_exposes_the_credit_of_its_pinned_version(client, cursor):
+    credit = dict(provider="Exercism", title="Darts", url="https://example.org/darts",
+                  revision="pinned", license="MIT", licenseUrl="https://example.org/LICENSE",
+                  noticeUrl="/static/licenses/exercism-mit.txt", changes="한국어 빈칸 문제로 각색")
+    doc = dict(json.loads(COURSE[0]), isSample=False, nextLevel="BEGINNER", attribution=credit)
+    client.cookies.set(auth.SESSION_COOKIE, TOKEN)
+    cursor.fetchone.side_effect = [LEARNER_ROW, (json.dumps(doc),), None]
+    cursor.fetchall.return_value = []
+    data = client.get("/api/projects/demo?version=1").json()
+    assert data["attribution"] == credit
+    assert "answer" not in data["quiz"]
+
+
 def test_function_project_shows_only_starter_and_grades_the_saved_version(client, cursor):
     filename = Path(__file__).resolve().parents[2] / "content/projects/sample-delivery-fee-v1.json"
     doc = json.loads(filename.read_text(encoding="utf-8"))

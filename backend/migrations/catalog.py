@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import json
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 from backend.app.integrations import coursework_runner
 
@@ -83,6 +84,21 @@ def _header(doc, where):
         raise ValueError(f"{where}.isSample must be true or false.")
 
 
+def _attribution(item, where):
+    credit = item["attribution"]
+    path = f"{where}.attribution"
+    _keys(credit, "provider title url revision license licenseUrl noticeUrl changes", path)
+    for field, value in credit.items():
+        _text(value, f"{path}.{field}", 2000)
+    for field in ("url", "licenseUrl"):
+        url = urlsplit(credit[field])
+        if url.scheme != "https" or not url.hostname or url.username is not None:
+            raise ValueError(f"{path}.{field} must be an absolute HTTPS URL.")
+    notice = credit["noticeUrl"]
+    if not re.fullmatch(r"/static/licenses/[-a-zA-Z0-9_./]+", notice) or ".." in notice.split("/"):
+        raise ValueError(f"{path}.noticeUrl must point into /static/licenses/.")
+
+
 def _choices(doc, where):
     choices = doc["choices"]
     _items(choices, f"{where}.choices", 2)
@@ -159,12 +175,16 @@ def _explanation(task, where):
 
 def _project(doc, where):
     fields = "slug version title isSample steps"
+    if isinstance(doc, dict) and doc.get("isSample") is False:
+        fields += " attribution"
     if isinstance(doc, dict) and "nextLevel" in doc:
         fields += " nextLevel"
         if doc["nextLevel"] not in ("BEGINNER", "INTERMEDIATE"):
             raise ValueError(f"{where}.nextLevel must be BEGINNER or INTERMEDIATE.")
     _keys(doc, fields, where)
     _header(doc, where)
+    if not doc["isSample"]:
+        _attribution(doc, where)
     _id(doc["slug"], f"{where}.slug")
     if (doc["slug"], doc["version"]) == ("lunch-total", 1):
         raise ValueError("lunch-total version 1 is reserved for the existing demo.")
@@ -201,7 +221,12 @@ def _form(doc, where):
     _items(doc["questions"], f"{where}.questions", 2)
     for index, question in enumerate(doc["questions"]):
         path = f"{where}.questions[{index}]"
-        _keys(question, "id prompt choices correctIndex", path)
+        fields = "id prompt choices correctIndex"
+        if not doc["isSample"]:
+            fields += " attribution"
+        _keys(question, fields, path)
+        if not doc["isSample"]:
+            _attribution(question, path)
         _id(question["id"], f"{path}.id")
         _text(question["prompt"], f"{path}.prompt")
         _choices(question, path)
@@ -297,7 +322,13 @@ def load_catalog(manifest_path):
         path = _document_path(root, relative)
         project = _read(path)
         _project(project, str(path))
+        if not form["isSample"] and project["isSample"]:
+            raise ValueError(f"{path}: a licensed release cannot assign or recommend a sample project.")
         ref = project["slug"], project["version"]
+        if not form["isSample"] and ref in references and any(
+            step["quiz"]["kind"] == "function" for step in project["steps"]
+        ):
+            raise ValueError(f"{path}: initial placement cannot bypass the function qualification.")
         legacy = mappings.get(ref, {})
         steps = {}
         for step in project["steps"]:
@@ -318,7 +349,15 @@ def load_catalog(manifest_path):
     if set(supplied[:boundary]) != references:
         raise ValueError("Manifest projects and form references must match.")
     _keys(manifest["candidates"], " ".join(LEVELS), "candidates")
-    levels_by_slug = {b["projectSlug"]: b["level"] for b in form["bands"]}
+    by_ref = dict(zip(supplied, projects))
+    levels_by_slug = {}
+    for band in form["bands"]:
+        ref = band["projectSlug"], band["projectVersion"]
+        # A top diagnostic score earns a function check. Its introductory
+        # project can also serve as a beginner recommendation for other learners.
+        if not form["isSample"] and band["level"] == "intermediate" and by_ref[ref].get("nextLevel") == "BEGINNER":
+            continue
+        levels_by_slug[ref[0]] = band["level"]
     candidates = []
     for level, group in manifest["candidates"].items():
         _items(group, f"candidates.{level}", 0)
@@ -330,6 +369,9 @@ def load_catalog(manifest_path):
         if not set(refs).issubset(supplied):
             raise ValueError(f"{level} candidates refer to unpublished projects.")
         for slug, version in refs:
+            next_level = by_ref[slug, version].get("nextLevel")
+            if not form["isSample"] and next_level and (level == "intermediate") != (next_level == "INTERMEDIATE"):
+                raise ValueError(f"Project {slug}: candidate level conflicts with the course's nextLevel.")
             if levels_by_slug.setdefault(slug, level) != level:
                 raise ValueError(f"Project {slug} is assigned to conflicting levels in this release.")
         candidates.extend((level, *ref) for ref in refs)

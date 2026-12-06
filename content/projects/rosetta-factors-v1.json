@@ -1,0 +1,42 @@
+{
+  "slug": "rosetta-factors",
+  "version": 1,
+  "title": "양의 약수 목록 함수",
+  "isSample": false,
+  "nextLevel": "INTERMEDIATE",
+  "attribution": {
+    "provider": "Rosetta Code",
+    "title": "Factors of an integer",
+    "url": "https://rosettacode.org/wiki/Special:PermanentLink/125973",
+    "revision": "125973",
+    "license": "GFDL-1.2-only",
+    "licenseUrl": "https://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
+    "noticeUrl": "/static/licenses/rosetta-worksheets.txt",
+    "changes": "입력을 1~100으로 정하고, 초기 판본의 예제에서 제외한 n 자신도 포함해 모든 양의 약수를 오름차순으로 반환하도록 구성했습니다."
+  },
+  "steps": [
+    {
+      "id": "list-divisors",
+      "title": "나누어떨어지는 수 모으기",
+      "conceptId": "branching",
+      "code": "factors(10)  # [1, 2, 5, 10]",
+      "concept": "n을 양의 정수 d로 나눈 나머지가 0이면 d는 n의 약수입니다. 1과 n 자신도 포함합니다.",
+      "hint": "1부터 n까지 차례로 검사하고 나누어떨어진 수만 결과 목록에 추가해 보세요.",
+      "quiz": {
+        "id": "write-factors",
+        "kind": "function",
+        "prompt": "1 이상 100 이하인 정수 n의 모든 양의 약수를 오름차순 목록으로 반환하는 factors 함수를 작성하세요. 같은 약수는 한 번만 넣습니다.",
+        "signature": "def factors(n):",
+        "answer": "def factors(n):\n    result = []\n    for candidate in range(1, n + 1):\n        if n % candidate == 0:\n            result.append(candidate)\n    return result",
+        "tests": [
+          "assert factors(1) == [1]",
+          "assert factors(2) == [1, 2]",
+          "assert factors(11) == [1, 11]",
+          "assert factors(16) == [1, 2, 4, 8, 16]",
+          "assert factors(30) == [1, 2, 3, 5, 6, 10, 15, 30]",
+          "assert factors(100) == [1, 2, 4, 5, 10, 20, 25, 50, 100]"
+        ]
+      }
+    }
+  ]
+}

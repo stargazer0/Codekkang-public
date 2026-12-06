@@ -55,7 +55,7 @@ API를 변경한 뒤 `python -m backend.export_openapi`로 `contracts/openapi.js
 
 홈에서 **새 계정 만들기**를 선택하고 수준 평가를 제출합니다. 서버가 점수에 맞는 프로젝트와 버전을 배정합니다. 프로젝트를 개정해도 기존 학습자는 배정된 버전의 첫 미완료 단계에서 계속합니다.
 
-현재 진단과 프로젝트는 화면에 **임시 샘플**로 표시합니다. 검수된 실제 자료를 도입할 때는 [콘텐츠 발행 안내](content/README.md)에 따라 진단지, 프로젝트 JSON과 발행 목록을 바꾸고 `python backend/migrations/provision_demo.py --check`로 검사합니다. 로컬에서 학습 기능을 실행할 때는 [마이그레이션 안내](backend/migrations/README.md)에 따라 DB에 카탈로그를 먼저 적용합니다.
+수준 평가 v5와 새 프로젝트는 Exercism과 Rosetta Code의 공개 문제를 한국어로 각색해 제공합니다. 학습 화면의 **출처**에서 원문 판본과 저작권 고지를 열 수 있습니다. 기존 계정은 시작한 프로젝트 버전을 이어갑니다. 새 자료의 발행 절차는 [콘텐츠 발행 안내](content/README.md), 로컬 DB 준비 절차는 [마이그레이션 안내](backend/migrations/README.md)에 있습니다.
 
 ## 기존 시연 계정
 

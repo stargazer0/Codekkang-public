@@ -28,7 +28,8 @@ def run():
         root = Path(tmp) / "content"
         copytree(Path("content"), root)
         path = root / "manifest.json"
-        manifest = read(path)
+        # This deliberately synthetic release is independent of the production bank.
+        manifest = read(root / "manifest-sample-v4.json")
         registry_path = root / manifest["concepts"]
         registry = read(registry_path)
         # The shipped M2 demo is present on every installation.

@@ -129,6 +129,27 @@ def test_returning_learner_reopens_pinned_form_without_reading_active_version(si
     assert not any("active_placement" in call.args[0] for call in cursor.execute.call_args_list)
 
 
+def test_licensed_form_exposes_each_question_source_without_answer_key(signed_in, cursor):
+    credit = {"provider": "Exercism", "title": "Darts", "url": "https://exercism.org/",
+              "revision": "revision-1", "license": "MIT", "licenseUrl": "https://opensource.org/license/mit",
+              "noticeUrl": "/static/licenses/exercism-mit.txt", "changes": "Adapted as a placement question"}
+    form = {**FORM, "isSample": False, "questions": [{**q, "attribution": credit} for q in FORM["questions"]]}
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(form),)]
+    public = signed_in.get("/api/placement").json()
+    assert all(question.get("attribution") == credit and "correctIndex" not in question
+               for question in public["questions"])
+
+
+def test_unassigned_sample_draft_earns_its_own_score_and_enters_current_licensed_course(signed_in, cursor):
+    live = {**FORM, "version": 6, "isSample": False,
+            "bands": [{**b, "projectSlug": "licensed-" + b["level"], "projectVersion": 1} for b in FORM["bands"]]}
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], json.dumps(live))]
+    result = signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS)
+    assert result.status_code == 200
+    assert result.json() == {"formVersion": FORM["version"], "score": 1, "maxScore": 2, "level": "basic",
+                             "projectSlug": "licensed-basic", "projectVersion": 1}
+
+
 def test_assigned_learner_can_read_active_form_without_creating_a_draft(signed_in, cursor):
     cursor.fetchone.side_effect = [(*UNASSIGNED[:2], "demo", 1), (json.dumps(FORM),)]
     assert signed_in.get("/api/placement").json()["version"] == FORM["version"]
@@ -144,7 +165,7 @@ def test_assigned_learner_can_read_active_form_without_creating_a_draft(signed_i
 def test_attempt_grades_the_requested_version_and_pins_assignment(
     signed_in, cursor, answers, score, level, slug, project_version,
 ):
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"])]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None)]
     response = signed_in.post("/api/placement/attempts", json={**BODY, "answers": answers}, headers=HEADERS)
     assert response.status_code == 200
     assert response.json() == {
@@ -162,7 +183,7 @@ def test_attempt_grades_the_requested_version_and_pins_assignment(
 
 
 def test_cannot_submit_version_other_than_draft_or_current_undrafted_version(signed_in, cursor):
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 6)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 6, None)]
     assert signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).status_code == 409
     assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
 
@@ -197,7 +218,7 @@ def test_assigned_legacy_account_cannot_replace_assignment(signed_in, cursor):
     {"answers": {}}, {"version": True}, {"version": 0}, {"submissionKey": "bad"}, {"userId": 33},
 ])
 def test_invalid_answers_or_spoofed_identity_cannot_assign(signed_in, cursor, patch):
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"])]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None)]
     assert signed_in.post("/api/placement/attempts", json={**BODY, **patch}, headers=HEADERS).status_code == 422
     assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
 

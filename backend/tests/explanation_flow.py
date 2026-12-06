@@ -51,7 +51,7 @@ def run():
     hint = client.request("POST", "/api/hints", ref)
     assert hint["source"] == "ai" and hint["requestId"]
     for fault in ("TIMEOUT", "JSON", "RANGE", "EXPIRED", "RESTART"):
-        body = {**ref, "answer": "처음 용돈에서 쓴 돈을 뺍니다. M5_" + fault + " " + uuid4().hex,
+        body = {**ref, "answer": "가로와 세로 거리의 제곱을 더합니다. M5_" + fault + " " + uuid4().hex,
                 "submissionKey": str(uuid4())}
         if fault in {"TIMEOUT", "EXPIRED", "RESTART"}:
             with ThreadPoolExecutor(max_workers=1) as pool:

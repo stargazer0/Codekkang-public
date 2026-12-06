@@ -1,0 +1,52 @@
+{
+  "slug": "rosetta-sum-of-squares",
+  "version": 1,
+  "title": "정수 목록의 제곱합",
+  "isSample": false,
+  "nextLevel": "BEGINNER",
+  "attribution": {
+    "provider": "Rosetta Code",
+    "title": "Sum of squares",
+    "url": "https://rosettacode.org/wiki/Special:PermanentLink/49618",
+    "revision": "49618",
+    "license": "GFDL-1.2-only",
+    "licenseUrl": "https://www.gnu.org/licenses/old-licenses/fdl-1.2.html",
+    "noticeUrl": "/static/licenses/rosetta-worksheets.txt",
+    "changes": "입력을 정수 목록으로 좁혀 제곱합을 구하는 빈칸과 빈 목록 점검 문항을 만들었습니다."
+  },
+  "steps": [
+    {
+      "id": "square-term",
+      "title": "각 항의 제곱을 더하기",
+      "conceptId": "accumulation",
+      "code": "values = [-2, 0, 3]\ntotal = 0\nfor value in values:\n    total += value ___ value\nprint(total)",
+      "concept": "각 수를 먼저 제곱한 뒤 모두 더합니다. 예를 들어 [-2, 0, 3]의 제곱합은 4 + 0 + 9 = 13입니다.",
+      "hint": "한 수를 같은 수와 곱하면 제곱이 됩니다.",
+      "quiz": {
+        "id": "square-operator",
+        "kind": "blank",
+        "prompt": "이 코드가 정수 목록의 제곱합을 출력하도록 ___에 연산자 한 글자를 입력하세요.",
+        "answer": "*"
+      }
+    },
+    {
+      "id": "empty-total",
+      "title": "값이 하나도 없을 때",
+      "conceptId": "accumulation",
+      "code": "squares = []  # 제곱한 수들을 모은 목록\nprint(sum(squares))",
+      "concept": "입력 목록이 비어 있으면 제곱해서 더할 항도 없습니다.",
+      "hint": "덧셈을 시작할 때 합계의 초기값을 떠올려 보세요.",
+      "quiz": {
+        "id": "empty-list",
+        "kind": "choice",
+        "prompt": "빈 목록의 제곱합으로 출력되는 값은 무엇인가요?",
+        "choices": [
+          "0",
+          "1",
+          "오류가 발생한다"
+        ],
+        "answer": 0
+      }
+    }
+  ]
+}

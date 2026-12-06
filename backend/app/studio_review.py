@@ -34,11 +34,19 @@ def _batting_average(prose, names, cases):
         raise RejectedExercise("타율의 분모는 공식 타수입니다. 볼넷 등을 포함하는 타석 수를 분모로 쓰지 마세요. "
                                "입력 이름·설명·예시에서 안타 수와 공식 타수를 구분하세요.", "metric_role")
     precision = re.search(r"소수점\s*(첫째|둘째|셋째|[1-3])\s*자리까지\s*반올림", prose)
-    if not precision or len(names) != 2 or "hits" not in names or re.search(r"백분율|퍼센트|%", prose):
+    if len(names) != 2 or "hits" not in names:
         return
     hit_index = names.index("hits")
     denominator_index = 1 - hit_index
     if names[denominator_index] not in {"at_bats", "atbats", "attempts"}:
+        return
+    if not re.search(r"잘못된\s*입력|유효하지\s*않|입력\s*오류|타수(?:보다|를\s*초과)", prose):
+        for case in cases:
+            hits, at_bats = case["args"][hit_index], case["args"][denominator_index]
+            if type(hits) is int and type(at_bats) is int and not 0 <= hits <= at_bats:
+                raise RejectedExercise("공식 타수와 안타 수의 관계가 맞지 않습니다. 실제 기록은 0 ≤ 안타 ≤ 타수이며 "
+                                       "0타수 예시는 0안타를 사용하세요.", "physical_input")
+    if not precision or re.search(r"백분율|퍼센트|%", prose):
         return
     places = {"첫째": 1, "둘째": 2, "셋째": 3}.get(precision[1], precision[1])
     unit = Decimal(1).scaleb(-int(places))
@@ -64,6 +72,10 @@ def check_meaning(problem, fn, cases, deadline):
             and not re.search(r"인덱스|위치|동점|여러\s*개|(?:같|동일)으면|가장.*(?:처음|첫)", prose)):
         raise RejectedExercise("제목의 첫 항목 찾기와 지문의 최댓값·최솟값 찾기가 다릅니다. 어느 값을 반환하는지 통일하세요.", "title_operation")
     names = [a.arg for a in fn.args.args]
+    if ("승률" in title and "hits" in names and set(names) <= {"hits", "at_bats", "atbats", "attempts", "walks", "on_base"}
+            and not re.search(r"예측|추정", title)):
+        raise RejectedExercise("승률을 계산하려면 승·패 등 경기 결과가 필요합니다. 안타와 타수로 계산할 수 있는 지표는 "
+                               "타율입니다. 실제 지표의 제목과 분자·분모, 예시를 일치시키세요.", "metric_role")
     count_title = re.search(r"(?:트랙|곡|음표|항목|원소|선수|타자)(?:\s*개수|\s+수)(?:\s|$|를|는)", title)
     total_measure = re.search(r"(?:전체|총)\s*(?:재생\s*시간|연주\s*시간|길이|득점|무게)", prose)
     if count_title and total_measure and len(names) == 1:

@@ -144,6 +144,15 @@ def test_batter_names_and_batting_result_codes_describe_different_inputs():
     assert studio._analysis(sample | {"story": "타격 결과 목록에서 첫 홈런의 위치를 찾으세요."}, ["반복문"])
 
 
+def test_winning_percentage_cannot_be_inferred_from_hits_and_at_bats():
+    sample = exercise("def rate(hits, at_bats):", "    if at_bats == 0:\n        return 0\n    return hits / at_bats",
+                      [([15, 0], 0), ([1, 4], 0.25), ([3, 3], 1.0)])
+    with pytest.raises(RejectedExercise, match="metric_role"):
+        studio._analysis(sample | {"title":"야구 타자 승률 계산기","story":"안타 수를 출루 수로 나눕니다."}, ["반복문"])
+    with pytest.raises(RejectedExercise, match="physical_input"):
+        studio._analysis(sample | {"title":"야구 타율 계산","story":"안타 수를 공식 타수로 나눕니다."}, ["반복문"])
+
+
 def test_shared_bound_with_two_named_scores_is_checked_on_both_inputs():
     problem = exercise("def wins(home_score, away_score):", "    return home_score > away_score",
                        [([5, 3], True), ([0, 0], False), ([0, 99], False)])

@@ -33,6 +33,8 @@ def run():
     assert len({p["title"] for p in candidates}) == 2
     assert client.request("POST", STUDIO + "/generate", request) == batch
     goal = next(p for p in candidates if "clean_records(" in p["steps"][0]["starterCode"])
+    ranking = next(p for p in candidates if "rank_records(" in p["steps"][0]["starterCode"])
+    assert ranking["steps"][0]["examples"][0]["output"] == "[1, 2, 4, 7]"
     path = STUDIO + "/" + goal["id"]
     saved = client.request("POST", path + "/save", {})
     assert saved["status"] == "saved" and saved["completedSteps"] == 0

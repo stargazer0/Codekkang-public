@@ -15,6 +15,11 @@ EXERCISE = {
     'signature': 'def duration(values):', 'solution': CORE, 'blank_line': 2,
     'tests': ['assert duration([]) == 0', 'assert duration([3]) == 3', 'assert duration([4, 2]) == 6'],
 }
+LONGEST = {
+    **EXERCISE, 'title': '공연에서 가장 긴 곡', 'intent': '가장 긴 곡의 길이 또는 0을 반환합니다.',
+    'signature': 'def longest(values):', 'solution': 'def longest(values):\n    return max(values) if values else 0',
+    'tests': ['assert longest([])==0', 'assert longest([3])==3', 'assert longest([4, 2])==4'],
+}
 
 
 def provider(monkeypatch, results):
@@ -23,8 +28,11 @@ def provider(monkeypatch, results):
     def handle(request):
         body = json.loads(request.content)
         requests.append(body)
+        result = results.pop(0)
+        concept = result['concept'] if body['concept'] == 'auto' else body['concept']
         return httpx.Response(200, json={
-            'ok': True, 'step': body['step'], 'request_id': body['request_id'], 'result': results.pop(0),
+            'ok': True, 'step': body['step'], 'request_id': body['request_id'],
+            'result': {**result, 'concept': concept, 'concepts': [concept]},
             'meta': {'model': 'department-test', 'elapsed_sec': 1, 'cold_start': False, 'retried': 0, 'fake': False},
         })
 
@@ -34,21 +42,21 @@ def provider(monkeypatch, results):
 
 
 def test_interest_creates_two_runnable_programs_and_hides_model_solutions(monkeypatch):
-    requests = provider(monkeypatch, [EXERCISE])
+    requests = provider(monkeypatch, [EXERCISE, LONGEST])
     projects = asyncio.run(studio.generate_candidates('음악', 'BEGINNER', ['반복문']))
-    assert len(projects) == 2 and len(requests) == 1
-    assert '음악' in requests[0]['interest'] and requests[0]['recent_wrong_concepts'] == ['반복문']
+    assert len(projects) == 2 and len(requests) == 2
+    assert requests[0]['interest'] == '음악' and requests[0]['recent_wrong_concepts'] == ['반복문']
     public = [studio.public_project(p) for p in projects]
     assert public[0]['title'] != public[1]['title']
-    for p in public:
+    for p, exercise in zip(public, [EXERCISE, LONGEST]):
         assert '공연' in p['title'] and '음악' in p['reason']
-        assert len(p['steps']) == 3 and p['steps'][1]['starterCode'].startswith('def duration')
-        assert 'return sum(values)' not in json.dumps(p, ensure_ascii=False)
+        assert len(p['steps']) == 3 and p['steps'][1]['starterCode'].startswith(exercise['signature'])
+        assert exercise['solution'].splitlines()[1].strip() not in json.dumps(p, ensure_ascii=False)
     clean = 'def clean_records(records):\n    out=[]\n    for x in records:\n        if x != -999:\n            out.append(x)\n    return out'
     goal = 'def goal_status(value, target):\n    return "도달" if value >= target else "미달"'
     window = 'def recent_records(records, limit):\n    out=[]\n    for i in range(max(0,len(records)-limit), len(records)):\n        out.append(records[i])\n    return out'
     change = 'def measure_change(current, previous):\n    return current - previous'
-    for project, codes in zip(projects, ([clean, CORE, goal], [window, CORE, change])):
+    for project, codes in zip(projects, ([clean, CORE, goal], [window, LONGEST['solution'], change])):
         for i, code in enumerate(codes):
             result = studio.check_step(project, i, code, codes[:i])
             assert result['passed'], result
@@ -60,7 +68,7 @@ def test_interest_creates_two_runnable_programs_and_hides_model_solutions(monkey
 
 
 def test_stage_one_checks_actual_pipeline_inputs_before_its_answer_is_locked(monkeypatch):
-    provider(monkeypatch, [EXERCISE])
+    provider(monkeypatch, [EXERCISE, LONGEST])
     monitor, tracker = asyncio.run(studio.generate_candidates('음악', 'BEGINNER'))
     partial_clean = ('def clean_records(records):\n    out=[]\n    for value in records:\n'
                      '        if value != -999 and value != 2:\n            out.append(value)\n    return out')
@@ -71,12 +79,12 @@ def test_stage_one_checks_actual_pipeline_inputs_before_its_answer_is_locked(mon
     assert not studio.check_step(tracker, 0, partial_recent, [])['passed']
 
 
-def test_invalid_pipeline_shape_repaired_once_with_reason(monkeypatch):
-    invalid = {**EXERCISE, 'signature': 'def duration(x):', 'solution': 'def duration(x):\n    return x',
-               'tests': ['assert duration(3)==3', 'assert duration(1)==1', 'assert duration(2)==2']}
-    requests = provider(monkeypatch, [invalid, EXERCISE])
+def test_unusable_result_retried_with_clean_interest(monkeypatch):
+    invalid = {**EXERCISE, 'signature': 'def duration(x):', 'solution': 'def duration(x):\n    return 0',
+               'tests': ['assert duration(3)==0', 'assert duration(1)==0', 'assert duration(2)==0']}
+    requests = provider(monkeypatch, [invalid, EXERCISE, LONGEST])
     projects = asyncio.run(studio.generate_candidates('음악', 'INTERMEDIATE', []))
-    assert len(projects) == 2 and '검증 실패' in requests[1]['interest'] and '정수 리스트' in requests[1]['interest']
+    assert len(projects) == 2 and all(request['interest'] == '음악' for request in requests)
     requests = provider(monkeypatch, [invalid, invalid])
     with pytest.raises(ai.CourseworkError):
         asyncio.run(studio.generate_candidates('음악', 'INTERMEDIATE', []))
@@ -90,7 +98,7 @@ def test_learner_sees_exact_scoring_condition_and_weight_when_model_prose_omits_
                     '            total += v * 5\n    return total', 'blank_line': 2,
         'tests': ['assert duration([])==0', 'assert duration([3])==15', 'assert duration([4, 2])==20'],
     }
-    provider(monkeypatch, [exercise])
+    provider(monkeypatch, [exercise, LONGEST])
     project = asyncio.run(studio.generate_candidates('야구', 'BEGINNER'))[0]
     rule = studio.public_project(project)['steps'][1]['instructions']
     assert '각 기록 ≥ 3' in rule and '각 기록 × 5' in rule and '합산' in rule

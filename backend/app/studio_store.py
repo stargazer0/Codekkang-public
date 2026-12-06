@@ -29,7 +29,7 @@ def _metadata(key, batch, position, stamp, snapshot):
     }
 
 
-def _assertions(step):
+def step_assertions(step):
     name = step["functionName"]
     return [f"assert {name}({', '.join(map(repr, case['args']))}) == {case['output']!r}" for case in step["cases"]]
 
@@ -156,7 +156,7 @@ def _store_steps(cursor, project, steps):
         # non-null model_answer field stays empty instead of inventing one.
         _insert(cursor, "codegang.problems", project_id=project, step_id=step, problem_type="FUNCTION_WRITE",
                 question=item["instructions"], code_template=starter, function_signature=starter.splitlines()[0],
-                tests=_json(_assertions(item)), model_answer="")
+                tests=_json(step_assertions(item)), model_answer="")
 
 
 def _enroll(cursor, project, owner):

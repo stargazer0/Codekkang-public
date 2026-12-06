@@ -19,7 +19,7 @@ def stored(request):
     assert meta["studio"]["createdAt"].endswith(".123456")
     header = ["studio-uuid", 42, "음악", snapshot["title"], snapshot["summary"], meta, None, None]
     rows = [
-        [index, step["title"], step["instructions"], step["starterCode"], json.dumps(studio_store._assertions(step)),
+        [index, step["title"], step["instructions"], step["starterCode"], json.dumps(studio_store.step_assertions(step)),
          None, None, None, None]
         for index, step in enumerate(snapshot["steps"], 1)
     ]

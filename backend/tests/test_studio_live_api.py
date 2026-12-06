@@ -9,7 +9,7 @@ import pytest
 from backend.app.api import studio
 from backend.app.main import app
 from backend.tests.coursework_database import Cursor, cursor
-from backend.tests.test_studio_content import CORE, EXERCISE, provider
+from backend.tests.test_studio_content import CORE, EXERCISE, LONGEST, provider
 
 
 class StudioCursor(Cursor):
@@ -54,7 +54,7 @@ def studio_db(cursor, monkeypatch):
 
 
 def test_studio_uses_normalized_candidates_attempts_and_resume_state(studio_db, monkeypatch):
-    calls = provider(monkeypatch, [EXERCISE])
+    calls = provider(monkeypatch, [EXERCISE, LONGEST])
     headers = {"X-Codekkang-Request": "1"}
     request = {"requestId": str(uuid4())}
     with TestClient(app, cookies={"codekkang_session": "x" * 43}, headers=headers) as client:
@@ -66,7 +66,7 @@ def test_studio_uses_normalized_candidates_attempts_and_resume_state(studio_db, 
 
         shelf = post("/api/studio/generate", request)
         assert post("/api/studio/generate", request) == shelf
-        assert len(calls) == 1
+        assert len(calls) == 2
         project = next(item for item in shelf["projects"] if "clean_records(" in item["steps"][0]["starterCode"])
         path = "/api/studio/" + project["id"]
         save = post(path + "/save", {})

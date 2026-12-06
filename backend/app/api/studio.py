@@ -31,7 +31,8 @@ router = APIRouter(prefix="/api/studio", dependencies=[Depends(_studio_source)],
 MODIFY = MUTATION_ERRORS | {404: {"description": "Project or step not found"},
                             409: {"description": "Project state changed or generation in progress"}}
 log = logging.getLogger("uvicorn.error")
-GENERATION_LEASE_SECONDS = 300
+# Allow the generation budget plus time to publish the batch and release its lease.
+GENERATION_LEASE_SECONDS = studio_content.GENERATION_TIMEOUT_SECONDS + 30
 Status = Literal["candidate", "saved", "active", "completed"]
 
 

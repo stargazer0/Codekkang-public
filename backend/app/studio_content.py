@@ -3,105 +3,114 @@
 import ast
 import asyncio
 import re
+from random import choice
 from time import monotonic
 
 from .integrations import coursework_runner as runner
+from .studio_store import step_assertions
 from .integrations.coursework_ai import (
-    CONCEPTS, RUNNER_INSTRUCTIONS, CourseworkError, RejectedExercise, _prepare_exercise, configured_client,
+    CONCEPTS, CourseworkError, RejectedExercise, _prepare_exercise, configured_client,
 )
 
 
-STUDIO_INSTRUCTIONS = """관심사에 어울리는 구체적인 작품·활동을 소재로 제목과 상황을 창작하세요.
-이 함수는 관심사 기록을 분석하는 프로젝트의 핵심입니다. 파라미터는 한 개, 입력은
-0~1000 사이의 정수로 된 짧은 리스트, 출력은 정수 하나입니다. 값의 의미와 계산 규칙을 설명하세요.
-예를 들어 재생 목록의 총 길이, 관측한 밝기 중 기준 이상의 개수처럼 주제와 계산을 연결하세요.
-입력이 달라지면 결과도 달라져야 합니다. 빈 목록도 처리하세요. title, story, intent에는 해답 코드를 넣지 마세요.
-학습자가 정확한 규칙을 알 수 있도록 intent에 조건·경계·배수·단위를 모두 명시하세요.
-가급적 solution은 누계=0, 리스트의 각 기록을 순회, 필요하면 if 조건, 누계에 값 또는 점수 합산, 마지막 누계 반환으로 만드세요.
-각 점수는 정수 상수와 기록값의 단순 산술식입니다. 합계·개수처럼 짧은 직접 반환도 가능합니다."""
+GENERATION_TIMEOUT_SECONDS = 270
 
 
 OPERATORS = {ast.Add: "+", ast.Sub: "−", ast.Mult: "×", ast.FloorDiv: "정수 몫", ast.Mod: "나머지",
              ast.Eq: "=", ast.NotEq: "≠", ast.Lt: "<", ast.LtE: "≤", ast.Gt: ">", ast.GtE: "≥"}
 
 
-def _rule_error():
-    return RejectedExercise("계산 규칙을 해석할 수 없습니다. 누계=0으로 시작하고 각 기록값을 직접 for로 순회해 "
-                            "필요하면 if 조건을 적용하고 누계에 정수값을 더한 뒤 누계만 반환하세요.")
+class _UnrecognizedRule(Exception):
+    """This validated function has no concise description in our rule vocabulary."""
 
 
 def _expression(node, names):
     """Read the small arithmetic vocabulary used in a learner-facing calculation rule."""
     text = _read_expression(node, names)
     if len(text) > 180:
-        raise _rule_error()
+        raise _UnrecognizedRule
     return text
 
 
 def _read_expression(node, names):
     match node:
-        case ast.Constant(value=n) if type(n) is int:
-            return str(n)
+        case ast.Constant(value=n) if type(n) in (int, str, bool):
+            return repr(n)
         case ast.Name(id=name) if name in names:
             return names[name]
         case ast.BinOp(left=left, op=op, right=right) | ast.Compare(left=left, ops=[op], comparators=[right]) if type(op) in OPERATORS:
             return f"({_expression(left, names)} {OPERATORS[type(op)]} {_expression(right, names)})"
-        case ast.Call(func=ast.Name(id=name), args=[arg]) if name in {"sum", "len", "max", "min", "abs"}:
-            label = {"sum": "합계", "len": "개수", "max": "최댓값", "min": "최솟값", "abs": "절댓값"}[name]
+        case ast.Call(func=ast.Name(id=name), args=[arg]) if name in {"sum", "len", "max", "min", "abs", "sorted"}:
+            label = {"sum": "합계", "len": "개수", "max": "최댓값", "min": "최솟값",
+                     "abs": "절댓값", "sorted": "오름차순 정렬"}[name]
             return f"{label}({_expression(arg, names)})"
         case ast.IfExp(test=test, body=yes, orelse=no):
             return f"({_expression(test, names)}이면 {_expression(yes, names)}, 아니면 {_expression(no, names)})"
         case ast.UnaryOp(op=ast.USub(), operand=value):
             return f"(−{_expression(value, names)})"
-    raise _rule_error()
+        case ast.UnaryOp(op=ast.Not(), operand=value):
+            return f"({_expression(value, names)}의 논리값이 거짓)"
+    raise _UnrecognizedRule
 
 
-def _additions(statements, total, names):
+def _loop_actions(statements, result, names, collecting):
     lines = []
     names = dict(names)
     for stmt in statements:
         match stmt:
-            case ast.AugAssign(target=ast.Name(id=target), op=ast.Add(), value=value) if target == total:
+            case ast.AugAssign(target=ast.Name(id=target), op=ast.Add(), value=value) if target == result and not collecting:
                 lines.append(f"{_expression(value, names)}을 합산")
-            case ast.Assign(targets=[ast.Name(id=target)], value=ast.BinOp(left=ast.Name(id=left), op=ast.Add(), right=value)) if target == left == total:
+            case ast.Assign(targets=[ast.Name(id=target)], value=ast.BinOp(left=ast.Name(id=left), op=ast.Add(), right=value)) if target == left == result and not collecting:
                 lines.append(f"{_expression(value, names)}을 합산")
-            case ast.Assign(targets=[ast.Name(id=target)], value=value) if target != total:
+            case ast.Expr(value=ast.Call(func=ast.Attribute(value=ast.Name(id=target), attr="append"),
+                                         args=[value])) if target == result and collecting:
+                lines.append(f"{_expression(value, names)}을 결과 리스트 끝에 추가")
+            case ast.Assign(targets=[ast.Name(id=target)], value=value) if target != result and target not in names:
                 names[target] = _expression(value, names)
             case ast.If(test=condition, body=yes, orelse=no) if stmt is statements[-1]:
-                rule = f"{_expression(condition, names)}이면 " + ", ".join(_additions(yes, total, names))
+                rule = f"{_expression(condition, names)}이면 " + ", ".join(_loop_actions(yes, result, names, collecting))
                 if no:
-                    rule += ", 그렇지 않으면 " + ", ".join(_additions(no, total, names))
+                    rule += ", 그렇지 않으면 " + ", ".join(_loop_actions(no, result, names, collecting))
                 lines.append(rule)
             case _:
-                raise _rule_error()
+                raise _UnrecognizedRule
     if not lines:
-        raise _rule_error()
+        raise _UnrecognizedRule
     return lines
 
 
 def _calculation_rule(fn):
-    """Only publish a precise rule recognized from the validated reference, never fitted to examples."""
-    param = fn.args.args[0].arg
+    """Describe a known reference exactly, or leave the task's prose and examples to explain it."""
+    names = {arg.arg: arg.arg for arg in fn.args.args}
     body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
-    if len(body) > 1:
-        match body[0]:
-            case ast.If(test=ast.UnaryOp(op=ast.Not(), operand=ast.Name(id=name)),
-                        body=[ast.Return(value=ast.Constant(value=0))], orelse=[]) if name == param:
-                return "빈 기록은 0입니다. " + _calculation_body(body[1:], param)
-    return _calculation_body(body, param)
+    try:
+        rule = _calculation_body(body, names)
+    except _UnrecognizedRule:
+        return None
+    return rule if len(rule) <= 600 else None
 
 
-def _calculation_body(body, param):
+def _calculation_body(body, names):
     match body:
         case [ast.Return(value=expr)]:
-            return f"{_expression(expr, {param: '전체 기록'})}을 반환하세요."
-        case [ast.Assign(targets=[ast.Name(id=total)], value=ast.Constant(value=initial)),
+            return f"{_expression(expr, names)}을 반환하세요."
+        case [ast.If(test=test, body=[ast.Return(value=yes)], orelse=no), *rest] if bool(no) != bool(rest):
+            return (f"{_expression(test, names)}이면 {_expression(yes, names)}을 반환하세요. "
+                    f"그렇지 않으면 {_calculation_body(no or rest, names)}")
+        case [ast.Assign(targets=[ast.Name(id=target)], value=initial),
               ast.For(target=ast.Name(id=item), iter=ast.Name(id=items), body=actions, orelse=[]),
-              ast.Return(value=ast.Name(id=result))] if (items == param and total == result
-                    and len({item, total, param}) == 3 and type(initial) is int):
-            rules = _additions(actions, total, {item: "각 기록"})
-            return f"{initial}부터 시작해 기록 순서대로 다음 값을 더하세요. " + ". ".join(rules) + "."
-    raise _rule_error()
+              ast.Return(value=ast.Name(id=result))] if (items in names and target == result and item != target
+                                                         and item not in names and target not in names):
+            collecting = isinstance(initial, ast.List) and not initial.elts
+            if collecting:
+                start = "빈 결과 리스트"
+            elif isinstance(initial, ast.Constant) and type(initial.value) is int:
+                start = str(initial.value)
+            else:
+                raise _UnrecognizedRule
+            actions = _loop_actions(actions, result, {**names, item: "각 기록"}, collecting)
+            return f"{start}부터 시작해 {items}의 기록 순서대로 처리하세요. " + ". ".join(actions) + "."
+    raise _UnrecognizedRule
 
 
 def _analysis(result, concept_list):
@@ -115,56 +124,98 @@ def _analysis(result, concept_list):
     deadline = monotonic() + 8
     for test in exercise["tests"]:
         _, args, expected = runner.test_case(test)
-        if (len(args) == 1 and type(args[0]) is list and len(args[0]) <= 32
-                and all(type(value) is int and 0 <= value <= 1000 for value in args[0])
-                and type(expected) is int and abs(expected) <= 1_000_000
-                and type(runner.evaluate_function(fn, args, deadline)) is int):
-            cases.append({"args": args, "output": expected})
-    if len(cases) < 3 or len({case["output"] for case in cases}) < 2:
-        raise RejectedExercise("서로 다른 짧은 정수 리스트 하나를 받는 테스트 3개 이상을 작성하세요. "
-                               "입력값은 0~1000, 출력은 정수 하나이고 서로 다른 출력이 두 종류 이상이어야 합니다.")
+        # Studio freezes cases as JSON. Python equality alone would also accept True for 1.
+        if (any(isinstance(arg, tuple) for arg in args) or isinstance(expected, tuple)
+                or not _matches(runner.evaluate_function(fn, args, deadline), expected)):
+            raise RejectedExercise("예시의 입력과 출력은 JSON으로 저장할 수 있어야 하고 반환 자료형까지 일치해야 합니다.")
+        cases.append({"args": args, "output": expected})
+    if not any(case["output"] != cases[0]["output"] for case in cases[1:]):
+        raise RejectedExercise("입력에 따라 결과가 달라지는 예시를 포함하세요.")
     rule = _calculation_rule(fn)
-    if len(rule) > 600:
-        raise _rule_error()
-    cases.sort(key=lambda case: len(case["args"][0]), reverse=True)
+    instructions = f'{problem["story"]}\n{problem["intent"]}'
+    if rule:
+        instructions += f"\n계산 규칙\n{rule}"
     return {
-        "title": problem["title"], "story": problem["story"], "intent": f'{problem["story"]}\n{problem["intent"]}\n계산 규칙\n{rule}',
+        "title": problem["title"], "story": problem["story"], "intent": instructions,
         "concept": problem["concept"], "starter": exercise["starter_code"], "functionName": fn.name, "cases": cases,
     }
+
+
+def _operation_pattern(fn):
+    # Preserve operations and builtin names. Renaming tracks to planets or
+    # changing a threshold alone should not turn a task into a new idea.
+    body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
+    return tuple((type(node), node.id if isinstance(node, ast.Name) and node.id in runner.BUILTINS else None)
+                 for statement in body for node in ast.walk(statement))
+
+
+def _similar_reference(first, other):
+    first_fn, first_cases = first
+    other_fn, other_cases = other
+    if len(first_fn.args.args) != len(other_fn.args.args):
+        return False
+    if _operation_pattern(first_fn) == _operation_pattern(other_fn):
+        return True
+    # A builtin and a handwritten loop may implement the same task. Compare
+    # both directions on the validated examples, without guessing input domains.
+    deadline = monotonic() + 8
+    for fn, cases in ((first_fn, other_cases), (other_fn, first_cases)):
+        for case in cases:
+            try:
+                actual = runner.evaluate_function(fn, case["args"], deadline)
+            except (runner.UnsupportedProgram, ArithmeticError, IndexError, TypeError, ValueError, NameError):
+                return False
+            if not _matches(actual, case["output"]):
+                return False
+    return True
+
+
+def _build_candidate(kind, result, concepts, interest, weak, meta, previous):
+    try:
+        core = _analysis(result, concepts)
+        reference = (runner.function(result["solution"]), core["cases"])
+        if previous and _similar_reference(previous, reference):
+            raise RejectedExercise("두 후보의 핵심 풀이가 비슷합니다.", "duplicate_project")
+        project = _project(kind, core, interest, weak, meta)
+        return project, reference
+    except (runner.UnsupportedProgram, SyntaxError, ArithmeticError, RecursionError, IndexError, TypeError, NameError):
+        raise RejectedExercise("실행기에서 과제의 함수와 단계별 예시를 검증할 수 없습니다.") from None
 
 
 async def generate_candidates(interest, level, weak_concepts=()):
     weak = list(weak_concepts or ())
     concepts = list(dict.fromkeys([*CONCEPTS, *weak]))
     client = configured_client()
-    level_label = "중급" if level == "INTERMEDIATE" else "초급"
-    base = f"학습자의 관심사: {interest}\n학습 수준: {level_label}\n{RUNNER_INSTRUCTIONS}\n{STUDIO_INSTRUCTIONS}"
-    prompt = base
-    for attempt in (1, 2):
-        try:
-            # This provider uses its intermediate format for a full Python function.
-            result, meta = await client.request("generate", {
-                "concept": "auto", "concept_list": concepts, "level": "중급", "interest": prompt,
-                "recent_wrong_concepts": weak, "recent_practiced_concepts": [],
-            })
-            try:
-                core = await asyncio.to_thread(_analysis, result, concepts)
-            except (runner.UnsupportedProgram, SyntaxError, ArithmeticError, RecursionError, IndexError, TypeError, NameError):
-                raise RejectedExercise("참조 함수와 예시 전체를 짧은 정수 리스트에 대해 실행할 수 있게 단순화하세요.") from None
-            break
-        except CourseworkError as error:
-            if attempt == 2:
-                raise
-            reason = error.feedback if isinstance(error, RejectedExercise) else {
-                "generate: unknown_concept": "선택한 concept은 concept_list의 항목 하나와 정확히 같아야 합니다.",
-                "generate: invalid_json": "완전한 generate JSON 객체를 반환하세요.",
-                "generate: invalid_response": "generate의 필수 필드와 자료형을 확인하세요.",
-            }.get(str(error))
-            if not reason:
-                raise
-            prompt = f"{base}\n이전 응답의 검증 실패 사유: {reason}"
-    meta = {**meta, "attempts": attempt}
-    return [_project(kind, core, interest, weak, meta) for kind in ("goal", "change")]
+    payload = {"concept_list": concepts, "level": "중급" if level == "INTERMEDIATE" else "입문",
+               "interest": interest, "recent_wrong_concepts": weak, "recent_practiced_concepts": []}
+    previous = None
+    used_concepts = set()
+    projects = []
+    try:
+        async with asyncio.timeout(GENERATION_TIMEOUT_SECONDS):
+            for kind in ("goal", "change"):
+                for attempt in (1, 2):
+                    eligible = [c for c in concepts if c not in used_concepts]
+                    selection = choice([c for c in eligible if c in weak] or eligible) if used_concepts else "auto"
+                    try:
+                        result, meta = await client.request("generate", {**payload, "concept": selection})
+                        used_concepts.add(result["concept"])
+                        project, previous = await asyncio.to_thread(
+                            _build_candidate, kind, result, concepts, interest, weak, {**meta, "attempts": attempt}, previous)
+                    except CourseworkError as error:
+                        recoverable = isinstance(error, RejectedExercise) or str(error) in {
+                            "generate: unknown_concept", "generate: concept_mismatch",
+                            "generate: invalid_json", "generate: invalid_response"}
+                        if not recoverable or attempt == 2:
+                            raise
+                        if selection != "auto":
+                            used_concepts.add(selection)
+                        continue
+                    projects.append(project)
+                    break
+    except TimeoutError:
+        raise CourseworkError("generate: timeout") from None
+    return projects
 
 
 def _step(title, instructions, signature, cases):
@@ -176,13 +227,46 @@ def _case(args, output):
     return {"args": args, "output": output}
 
 
-def _project(kind, core, interest, weak, meta):
-    analysis = {"title": core["title"], "instructions": core["intent"], "starterCode": core["starter"],
-                "functionName": core["functionName"], "cases": core["cases"]}
-    cases = core["cases"]
+def _result_preview(cases):
+    preview = _step("결과 미리보기", "items의 앞에서 최대 limit개를 원래 순서로 담은 리스트를 반환하세요. "
+                    "limit는 0 이상입니다.", "def preview_items(items, limit):",
+                    [_case([[2, 5], 0], []), _case([[3], 2], [3])])
+    remaining = _step("남은 항목 표시", "전체 항목 수 total에서 미리보기에 표시한 개수 shown을 빼서 반환하세요.",
+                      "def remaining_items(total, shown):", [_case([7, 3], 4), _case([0, 0], 0)])
+    scenarios = []
+    for case in cases:
+        items = case["output"]
+        shown = items[:3]
+        rest = len(items) - len(shown)
+        preview["cases"].append(_case([items, 3], shown))
+        remaining["cases"].append(_case([len(items), len(shown)], rest))
+        scenarios.append({"input": {"args": case["args"], "limit": 3},
+                          "output": {"미리보기": shown, "남은 항목": rest}})
+    return preview, remaining, scenarios
+
+
+def _change_notification(cases):
+    changed = _step("두 결과 비교", "previous와 current의 값이 다르면 True, 같으면 False를 반환하세요.",
+                    "def result_changed(previous, current):", [])
+    status = _step("변경 알림", "changed가 True면 '갱신', False면 '유지'를 반환하세요.",
+                   "def update_status(changed):", [_case([True], "갱신"), _case([False], "유지")])
+    baseline = cases[0]
+    scenarios = []
+    # Show an actual change first and exercise both outcomes in the connected program.
+    for case in sorted(cases, key=lambda c: c["output"] == baseline["output"]):
+        different = baseline["output"] != case["output"]
+        changed["cases"].append(_case([baseline["output"], case["output"]], different))
+        scenarios.append({"input": {"previous": baseline["args"], "current": case["args"]},
+                          "output": "갱신" if different else "유지"})
+    return changed, status, scenarios
+
+
+def _record_pipeline(kind, analysis):
+    cases = sorted(analysis["cases"], key=lambda c: len(c["args"][0]), reverse=True)
+    analysis = {**analysis, "cases": cases}
     scenarios = []
     if kind == "goal":
-        title = f'{core["title"]} · 목표 알림'
+        suffix = "목표 알림"
         goal = "빠진 기록을 정리하고 분석값이 목표에 도달했는지 알려주는 프로그램을 만드세요."
         first = _step("누락된 기록 정리", "누락 표시인 -999만 제거한 새 리스트를 반환하세요. 나머지 기록의 순서를 유지하세요.",
                       "def clean_records(records):", [
@@ -198,7 +282,7 @@ def _project(kind, core, interest, weak, meta):
             first["cases"].append(_case([records], case["args"][0]))
             scenarios.append({"input": {"records": records, "target": target}, "output": "도달" if value >= target else "미달"})
     else:
-        title = f'{core["title"]} · 두 기간 비교'
+        suffix = "두 기간 비교"
         goal = "두 기간의 최근 기록을 같은 방식으로 분석하고 결과가 얼마나 늘거나 줄었는지 계산하세요."
         first = _step("최근 기록 고르기", "records에서 마지막 limit개를 원래 순서로 반환하세요. limit는 0 이상의 정수이며, "
                       "0이면 빈 리스트, 기록 수보다 크면 전체를 반환합니다.", "def recent_records(records, limit):", [
@@ -218,10 +302,37 @@ def _project(kind, core, interest, weak, meta):
                 if window_case not in first["cases"]:
                     first["cases"].append(window_case)
             scenarios.append({"input": {**periods, "limit": limit}, "output": case["output"] - before["output"]})
+    return suffix, goal, [first, analysis, last], scenarios
+
+
+def _project(kind, core, interest, weak, meta):
+    cases = core["cases"]
+    analysis = {"title": core["title"], "instructions": core["intent"], "starterCode": core["starter"],
+                "functionName": core["functionName"], "cases": cases}
+    record_analysis = all(len(c["args"]) == 1 and type(c["args"][0]) is list and len(c["args"][0]) <= 32
+                          and all(type(v) is int and 0 <= v <= 1000 for v in c["args"][0])
+                          and type(c["output"]) is int and abs(c["output"]) <= 1_000_000 for c in cases)
+    if record_analysis:
+        suffix, goal, steps, scenarios = _record_pipeline(kind, analysis)
+    elif all(type(c["output"]) is list for c in cases):
+        kind, suffix = "preview", "결과 미리보기"
+        goal = "결과의 첫 세 항목과 남은 개수를 보여주는 미리보기를 만드세요."
+        preview, remaining, scenarios = _result_preview(sorted(cases, key=lambda c: len(c["output"]), reverse=True))
+        steps = [analysis, preview, remaining]
+    else:
+        kind, suffix = "notification", "변경 알림"
+        goal = "두 입력의 처리 결과를 비교해 갱신이 필요할 때 알려주는 프로그램을 만드세요."
+        changed, status, scenarios = _change_notification(cases)
+        steps = [analysis, changed, status]
+    # The v1.2 store persists executable assertions. Validate their expanded size
+    # here as combining valid individual examples can exceed the per-test limit.
+    for step in steps:
+        for statement in step_assertions(step):
+            runner.test_case(statement)
     concept = core["concept"]
     ability = f"최근 복습 개념인 {concept}을 연습합니다." if concept in weak else f"{concept}을 활용합니다."
-    return {"version": 1, "kind": kind, "title": title, "summary": f'{core["story"]} {goal}',
-            "reason": f"관심사 ‘{interest}’에 맞춘 프로젝트로 {ability}", "steps": [first, analysis, last],
+    return {"version": 2, "kind": kind, "title": f'{core["title"]} · {suffix}', "summary": f'{core["story"]} {goal}',
+            "reason": f"관심사 ‘{interest}’에 맞춘 프로젝트로 {ability}", "steps": steps,
             "scenarios": scenarios, "generation": meta}
 
 
@@ -242,6 +353,12 @@ def _composed(kind, functions, inputs, deadline):
     if kind == "goal":
         values = run(0, inputs["records"])
         return run(2, run(1, values), inputs["target"])
+    if kind == "preview":
+        items = run(0, *inputs["args"])
+        shown = run(1, items, inputs["limit"])
+        return {"미리보기": shown, "남은 항목": run(2, len(items), len(shown))}
+    if kind == "notification":
+        return run(2, run(1, run(0, *inputs["previous"]), run(0, *inputs["current"])))
     values = [run(0, inputs[period], inputs["limit"]) for period in ("current", "previous")]
     return run(2, run(1, values[0]), run(1, values[1]))
 

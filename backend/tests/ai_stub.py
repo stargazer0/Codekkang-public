@@ -14,6 +14,13 @@ EXERCISE = {
     "tests": ["assert total([]) == 0", "assert total([5]) == 5", "assert total([2, 3, 6]) == 11"],
 }
 CRITERIA = [{"item": "입력별 합계", "points": 100}]
+RANKING = {
+    "title": "경기 기록 정렬", "story": "세션의 경기 기록을 오름차순으로 정리합니다.",
+    "intent": "가장 작은 기록부터 나열한 새 목록을 반환하세요.", "signature": "def rank_records(records):",
+    "solution": "def rank_records(records):\n    return sorted(records)", "blank_line": 2,
+    "tests": ["assert rank_records([7, 2, 4, 1]) == [1, 2, 4, 7]", "assert rank_records([]) == []",
+              "assert rank_records([3, 3]) == [3, 3]"],
+}
 
 
 def coursework_result(data):
@@ -24,7 +31,8 @@ def coursework_result(data):
         if not isinstance(concepts, list) or not concepts or (choice != "auto" and choice not in concepts):
             raise ValueError("Expected auto or a supplied vocabulary concept")
         concept = concepts[0] if choice == "auto" else choice
-        return {**EXERCISE, "concept": concept, "concepts": [concept]}
+        exercise = RANKING if data["level"] == "입문" and choice != "auto" else EXERCISE
+        return {**exercise, "concept": concept, "concepts": [concept]}
     if step == "rubric" and data.get("answer") == EXERCISE["solution"]:
         return {"criteria": CRITERIA}
     if (step != "grade" or data.get("criteria") != CRITERIA

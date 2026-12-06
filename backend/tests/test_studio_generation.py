@@ -130,6 +130,27 @@ def test_changing_unsupported_syntax_triggers_one_runner_summary_only_on_repairs
     assert all(body["interest"] == "야구" and not body["recent_wrong_concepts"] for body in requests)
 
 
+@pytest.mark.parametrize(("intent", "keyword"), [
+    ("조건을 만족하는 첫 번째 요소를 찾기 위해 for 반복문과 break 문을 사용한다.", "break"),
+    ("while문을 활용하여 기록을 탐색하세요.", "while"),
+    ("조건에 맞지 않으면 continue를 사용하세요.", "continue"),
+])
+def test_unsupported_mandatory_instruction_is_rejected_even_when_solution_runs(intent, keyword):
+    with pytest.raises(ai.RejectedRunnerSyntax, match="description_syntax") as failure:
+        studio._analysis({**TOTAL, "intent": intent}, ["반복문"])
+    assert keyword in failure.value.feedback
+
+
+@pytest.mark.parametrize("intent", [
+    "break 문을 사용하지 마세요. continue를 사용하면 안 됩니다. while 문 없이 풀어 보세요.",
+    "선수 이름이 ‘break 문을 사용한다’와 같으면 알립니다.",
+    "time_break를 사용해서 점수를 집계합니다. 문자열 'continue'를 사용합니다.",
+    "잠시 break 시간을 가진 다음 목록을 반환하세요.",
+])
+def test_unsupported_keyword_mentions_and_negative_instructions_remain_usable(intent):
+    assert studio._analysis({**TOTAL, "intent": intent}, ["반복문"])["functionName"] == "duration"
+
+
 def test_upstream_service_unavailable_is_retried_without_a_second_user_request(monkeypatch):
     requests = provider(monkeypatch, [httpx.Response(503), TOTAL, LONGEST])
     projects = asyncio.run(studio.generate_candidates("야구", "BEGINNER"))

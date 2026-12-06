@@ -31,7 +31,13 @@ TRANSIENT_GENERATION_ERRORS = {"generate: " + code for code in (
 RUNNER_SYNTAX_GUIDE = (
     "실행기 문법: 단일 def 안에서 변수 하나씩 대입, 산술·비교·인덱싱, if/else, for(변수 한 개), return을 쓸 수 있습니다. "
     f"호출은 {', '.join(sorted(runner.BUILTINS))}, 메서드는 list.append만 지원합니다. "
-    "while, raise, 타입 검사, f-string, 언패킹, 컴프리헨션, 슬라이싱, dict/set은 쓰지 마세요."
+    "while, break, continue, raise, 타입 검사, f-string, 언패킹, 컴프리헨션, 슬라이싱, dict/set은 쓰지 마세요."
+)
+QUOTED_DATA = re.compile(r"""'[^'\n]*'|"[^"\n]*"|‘[^’\n]*’|“[^”\n]*”""")
+UNSUPPORTED_INSTRUCTION = re.compile(
+    r"(?<![A-Za-z0-9_.-])`?(break|continue|while)`?(?![A-Za-z0-9_])\s*(?:구문|반복문|문)?\s*(?:을|를)?\s*"
+    r"(?:사용|활용|이용)(?:한다|합니다|하세요|하십시오|하여|해서|해|해야\s*(?:한다|합니다))(?![가-힣])"
+    r"(?!\s*(?:안\s*되|금지))"
 )
 
 
@@ -155,6 +161,11 @@ def _analysis(result, concept_list):
         raise RejectedExercise("입력에 따라 결과가 달라지는 예시를 포함하세요.")
     rule = _calculation_rule(fn)
     instructions = f'{problem["story"]}\n{problem["intent"]}'
+    required = UNSUPPORTED_INSTRUCTION.search(QUOTED_DATA.sub(" ", instructions))
+    if required:
+        raise RejectedRunnerSyntax(
+            f"문제 설명에서 실행기가 지원하지 않는 {required[1]} 사용을 요구합니다. "
+            "story와 intent를 실행 가능한 참조 함수의 동작에 맞게 작성하세요.", "description_syntax")
     details = grading_rules(instructions, fn, cases, deadline)
     if details:
         instructions += "\n" + "\n".join(details)

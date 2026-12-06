@@ -63,6 +63,13 @@ def check_meaning(problem, fn, cases, deadline):
             and not re.search(r"인덱스|위치|동점|여러\s*개|(?:같|동일)으면|가장.*(?:처음|첫)", prose)):
         raise RejectedExercise("제목의 첫 항목 찾기와 지문의 최댓값·최솟값 찾기가 다릅니다. 어느 값을 반환하는지 통일하세요.", "title_operation")
     names = [a.arg for a in fn.args.args]
+    if len(names) == 1 and re.search(r"(?:타자|선수)(?:의|들의?)?\s*이름(?:이\s*담긴|으로\s*(?:된|이루어진)|의)?\s*(?:리스트|목록|배열)", prose):
+        events = {"home_run", "homerun", "single", "double", "triple", "walk", "strikeout", "out",
+                  "홈런", "안타", "삼진", "볼넷", "2루타", "3루타"}
+        samples = {v for c in cases for arg in c["args"] if isinstance(arg, list) for v in arg if isinstance(v, str)}
+        if len(samples) >= 2 and samples <= events:
+            raise RejectedExercise("선수 이름 목록이라고 했지만 채점 입력에는 타격 결과 코드만 있습니다. "
+                                   "각 입력이 나타내는 기록과 반환하는 위치를 제목·지문에 정확히 쓰세요.", "metric_role")
     if "타율" in title:
         _batting_average(prose, names, cases)
     if len(names) == 1 and re.search(r"계산|집계|합산|세기|환산|변환", title) and _echoes_parameter(fn, names[0]):

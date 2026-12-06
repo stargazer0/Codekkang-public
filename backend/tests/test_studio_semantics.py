@@ -102,6 +102,14 @@ def test_batting_average_uses_official_at_bats():
     assert studio._analysis(rounded, ["반복문"])
 
 
+def test_batter_names_and_batting_result_codes_describe_different_inputs():
+    sample = exercise("def first(events):", "    for i in range(len(events)):\n        if events[i] == 'home_run':\n            return i\n    return -1",
+                      [([[]], -1), ([['home_run']], 0), ([['single', 'home_run']], 1)])
+    with pytest.raises(RejectedExercise, match="metric_role"):
+        studio._analysis(sample | {"story": "타자 이름이 담긴 리스트에서 첫 홈런의 위치를 찾으세요."}, ["반복문"])
+    assert studio._analysis(sample | {"story": "타격 결과 목록에서 첫 홈런의 위치를 찾으세요."}, ["반복문"])
+
+
 def test_shared_bound_with_two_named_scores_is_checked_on_both_inputs():
     problem = exercise("def wins(home_score, away_score):", "    return home_score > away_score",
                        [([5, 3], True), ([0, 0], False), ([0, 99], False)])

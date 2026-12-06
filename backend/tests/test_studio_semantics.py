@@ -57,6 +57,16 @@ def test_exercise_requiring_irrelevant_input_is_sent_back_for_repair():
         studio._analysis(redundant, ["반복문"])
 
 
+def test_counting_task_cannot_take_the_precomputed_answer_as_its_only_input():
+    sample = exercise("def count_tracks(count):", "    total = count\n    return total",
+                      [([0], 0), ([2], 2), ([5], 5)])
+    with pytest.raises(RejectedExercise, match="title_operation"):
+        studio._analysis(sample | {"title": "음반 트랙 수 계산"}, ["반복문"])
+    actual = exercise("def count_tracks(tracks):", "    return len(tracks)",
+                      [([[]], 0), ([['a']], 1), ([['a', 'b']], 2)])
+    assert studio._analysis(actual | {"title": "음반 트랙 수 계산"}, ["반복문"])
+
+
 def test_shared_bound_with_two_named_scores_is_checked_on_both_inputs():
     problem = exercise("def wins(home_score, away_score):", "    return home_score > away_score",
                        [([5, 3], True), ([0, 0], False), ([0, 99], False)])
@@ -125,4 +135,8 @@ def test_title_only_review_cannot_borrow_the_answer_from_the_description(monkeyp
     first, second = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
     assert "순서를 약속" in requests[1]["repair_feedback"]
     assert seen[0]["run_result"]["type"] == "run"
+    fn = EXERCISE["signature"].split("(")[0].split()[-1]
+    assert f"{fn}([" in seen[0]["run_result"]["stdout"]
+    assert "[[" not in seen[0]["run_result"]["stdout"]
+    assert f"{fn}([" in seen[2]["problem"]["story"]
     assert seen[0]["request_id"] not in (first["generation"]["titleReviewId"], second["generation"]["titleReviewId"])

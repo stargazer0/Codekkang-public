@@ -13,6 +13,19 @@ from .integrations.coursework_ai import CourseworkError, RejectedExercise, Rejec
 CRITERIA = {"제목과 결과의 일치": 25, "지문과 풀이의 일치": 25, "주제와 입력값의 타당성": 25, "채점 예시의 일치": 25}
 
 
+def _echoes_parameter(fn, parameter):
+    body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
+    aliases = {parameter}
+    for statement in body[:-1]:
+        match statement:
+            case ast.Assign(targets=[ast.Name(id=target)], value=ast.Name(id=source)) if source in aliases:
+                aliases.add(target)
+            case _:
+                return False
+    return bool(body and isinstance(body[-1], ast.Return) and isinstance(body[-1].value, ast.Name)
+                and body[-1].value.id in aliases)
+
+
 def check_meaning(problem, fn, cases, deadline):
     title, prose = problem["title"], problem["story"] + "\n" + problem["intent"]
     # An ordinal search and an extreme are different goals. First occurrence
@@ -21,6 +34,9 @@ def check_meaning(problem, fn, cases, deadline):
             and not re.search(r"인덱스|위치|동점|여러\s*개|(?:같|동일)으면|가장.*(?:처음|첫)", prose)):
         raise RejectedExercise("제목의 첫 항목 찾기와 지문의 최댓값·최솟값 찾기가 다릅니다. 어느 값을 반환하는지 통일하세요.", "title_operation")
     names = [a.arg for a in fn.args.args]
+    if len(names) == 1 and re.search(r"계산|집계|합산|세기|환산|변환", title) and _echoes_parameter(fn, names[0]):
+        raise RejectedExercise("제목은 계산을 요구하지만 입력으로 이미 계산된 정답을 받아 그대로 반환합니다. "
+                               "원자료를 입력으로 받아 실제로 계산하는 함수를 출제하세요.", "title_operation")
     used = {n.id for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
     for metric, identifier in (("도루", "steals"), ("홈런", "home_runs")):
         if (identifier in names and identifier not in used and
@@ -60,6 +76,9 @@ async def review_candidate(client, interest, level, result, project):
     source = runner.function(result["solution"])
     if ast.get_docstring(source) is not None:
         source.body = source.body[1:]
+    # Render each actual call, so a single list argument cannot be mistaken for a nested list.
+    examples = [f"{source.name}({', '.join(repr(arg) for arg in case['args'])}) → {case['output']!r}"
+                for case in step["cases"]]
     # A generated docstring often contains the complete story. Keep the blind
     # reader independent of both that explanation and the all-tests-passed cue.
     title_rubric = {"제목이 약속한 산출물": 100}
@@ -70,15 +89,15 @@ async def review_candidate(client, interest, level, result, project):
                     "intent": "제목의 단어를 문자 그대로 해석하세요. 코드 작성 스타일과 구현 방법은 채점 대상에서 제외합니다. "
                               "먼저 제목을 읽은 학생이 예상할 출력을 쓰고, 실제 예시의 출력을 별도로 읽으세요. "
                               "같은 주제를 다뤄도 약속한 산출물이 다르면 0점과 오류입니다. 실행 정상은 산출물 일치의 증거가 아닙니다. "
+                              "함수 호출의 괄호 안이 실제 입력입니다. 제목에 없는 팀의 수, 입력 구조나 계산 공식을 추측해서 감점하지 마세요. "
                               "순서를 구한다면 어떤 순서인지 결과에서 읽을 수 있어야 합니다. 포괄적인 제목은 실제 기능을 포괄해도 됩니다."},
         "criteria": [{"item": name, "points": points} for name, points in title_rubric.items()],
         "submission": ast.unparse(source),
-        "run_result": {"type": "run", "status": "ok", "stdout": "\n".join(
-            f"{c['args']!r} → {c['output']!r}" for c in step["cases"][:4])},
+        "run_result": {"type": "run", "status": "ok", "stdout": "\n".join(examples[:4])},
     }
     title_id = await _require_pass(client, title_payload, title_rubric)
     evidence = {"관심사": interest, "제목": project["title"], "지문과 계산 규칙": step["instructions"],
-                "채점 입력과 기대값": step["cases"]}
+                "실제 함수 호출과 기대값": examples}
     payload = {
         "level": level, "form": "function", "concept_list": [result["concept"]],
         "problem": {"story": json.dumps(evidence, ensure_ascii=False), "signature": signature,

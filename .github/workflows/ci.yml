@@ -9,6 +9,49 @@ permissions:
   contents: read
 
 jobs:
+  design:
+    name: MariaDB design v1.1 and Q1–Q13
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Generate disposable database credentials
+        shell: python
+        run: |
+          import os, secrets
+          with open(os.environ["GITHUB_ENV"], "a") as env:
+              for variable in ("DESIGN_DB_ADMIN_PASSWORD", "DESIGN_DB_PASSWORD", "DESIGN_TEST_DB_PASSWORD"):
+                  value = secrets.token_urlsafe(32)
+                  print(f"::add-mask::{value}")
+                  print(f"{variable}={value}", file=env)
+      - name: Run the supplied design and business cases on an isolated server
+        env:
+          DESIGN_DB_HOST: 127.0.0.1
+        run: |
+          python -m pip install -r backend/requirements.txt
+          export MARIADB_ROOT_PASSWORD="$DESIGN_DB_ADMIN_PASSWORD"
+          docker run -d --name design-db -p 127.0.0.1::3306 \
+            -e MARIADB_ROOT_PASSWORD -e MARIADB_ROOT_HOST=% mariadb:11.4
+          export DESIGN_DB_PORT="$(docker port design-db 3306/tcp | cut -d: -f2)"
+          for i in {1..45}; do
+            if docker exec design-db healthcheck.sh --connect --innodb_initialized; then break; fi
+            sleep 2
+          done
+          python -m backend.migrations.design.provision live
+          python -m backend.migrations.design.provision live
+          python -m backend.migrations.design.provision test-fixtures
+          python -m backend.migrations.design.provision check --database codegang
+          python -m backend.migrations.design.provision check --database codegang_test
+          python -m backend.tests.design.check_queries
+      - name: Remove the isolated container
+        if: always()
+        run: docker rm -fv design-db || true
+
   backend:
     name: Backend tests and OpenAPI contract
     runs-on: ubuntu-latest

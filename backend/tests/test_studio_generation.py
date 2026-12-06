@@ -1,4 +1,7 @@
 import asyncio
+import json
+import logging
+from uuid import uuid4
 
 import httpx
 import pytest
@@ -45,15 +48,17 @@ def test_semantically_equivalent_loop_is_retried_without_changing_interest(monke
     assert len(requests) == 3 and all(body["interest"] == "라이브 음악" for body in requests)
     assert [p["steps"][1]["functionName"] for p in projects] == ["duration", "longest"]
     assert projects[1]["generation"]["attempts"] == 2
+    assert "sum" in requests[2]["repair_feedback"] and "다른" in requests[2]["repair_feedback"]
 
 
 def test_cosmetically_different_problems_are_not_published_as_two_candidates(monkeypatch):
     first = exercise("shortest", "    return min(tracks) * 3", "재생 시간", [3, 6, 6])
     similar = exercise("fastest", "    return min(tracks) * 5", "트랙 강도", [5, 10, 10])
-    requests = provider(monkeypatch, [first, similar, similar])
+    requests = provider(monkeypatch, [first] + [similar] * studio.MAX_CANDIDATE_ATTEMPTS)
     with pytest.raises(ai.RejectedExercise):
         asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
-    assert len(requests) == 3
+    assert len(requests) == 1 + studio.MAX_CANDIDATE_ATTEMPTS
+    assert all("repair_feedback" in body for body in requests[2:])
 
 
 def test_unusable_first_answer_is_regenerated_with_the_unmodified_topic_and_level(monkeypatch):
@@ -64,7 +69,7 @@ def test_unusable_first_answer_is_regenerated_with_the_unmodified_topic_and_leve
     assert all(body["interest"] == "재즈" and body["level"] == "입문" for body in requests)
 
 
-def test_slow_generation_stops_within_the_studio_lease(monkeypatch):
+def test_slow_generation_stops_within_the_studio_lease(monkeypatch, caplog):
     async def delayed(request):
         await asyncio.Event().wait()
 
@@ -73,3 +78,46 @@ def test_slow_generation_stops_within_the_studio_lease(monkeypatch):
     monkeypatch.setattr(studio, "GENERATION_TIMEOUT_SECONDS", 0.02)
     with pytest.raises(ai.CourseworkError, match="generate: timeout"):
         asyncio.run(studio.generate_candidates("천문", "BEGINNER"))
+    assert any("deadline" in m and "slot=goal" in m and "upstream=" in m for m in caplog.messages)
+
+
+def test_repeated_repair_feedback_is_scoped_to_the_failed_candidate_and_traceable(monkeypatch, caplog):
+    invalid = {**TOTAL, "signature": "def wrong_name(tracks):"}
+    bad_line = {**TOTAL, "blank_line": 1}
+    requests = provider(monkeypatch, [invalid, bad_line, TOTAL, LONGEST])
+    batch = str(uuid4())
+    topic = "야구-관심사-비공개"
+    with caplog.at_level(logging.INFO, logger="uvicorn.error"):
+        projects = asyncio.run(studio.generate_candidates(topic, "BEGINNER", [], batch))
+
+    assert [p["generation"]["attempts"] for p in projects] == [3, 1]
+    assert all(body["interest"] == topic for body in requests)
+    assert "repair_feedback" not in requests[0] and "repair_feedback" not in requests[3]
+    assert "signature" in requests[1]["repair_feedback"]
+    assert "blank_line" in requests[2]["repair_feedback"]
+    assert batch in caplog.text
+    for field, request in zip(("signature", "blank_line"), requests):
+        assert any(request["request_id"] in entry and field in entry for entry in caplog.messages)
+    assert topic not in caplog.text and invalid["signature"] not in caplog.text
+
+
+def test_unauthorized_fails_immediately_and_traces_the_failed_upstream_request(monkeypatch, caplog):
+    seen = []
+
+    def denied(request):
+        seen.append(json.loads(request.content)["request_id"])
+        return httpx.Response(401, text="private-response-body")
+
+    client = ai.CourseworkClient("https://coursework.test/ai", "private-token", transport=httpx.MockTransport(denied))
+    monkeypatch.setattr(studio, "configured_client", lambda: client)
+    with pytest.raises(ai.CourseworkError, match="unauthorized"):
+        asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
+    assert len(seen) == 1 and seen[0] in caplog.text and "unauthorized" in caplog.text
+    assert "private-" not in caplog.text
+
+
+def test_upstream_service_unavailable_is_retried_without_a_second_user_request(monkeypatch):
+    requests = provider(monkeypatch, [httpx.Response(503), TOTAL, LONGEST])
+    projects = asyncio.run(studio.generate_candidates("야구", "BEGINNER"))
+    assert [p["generation"]["attempts"] for p in projects] == [2, 1]
+    assert all("repair_feedback" not in body for body in requests)

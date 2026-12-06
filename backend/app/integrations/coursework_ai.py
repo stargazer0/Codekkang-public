@@ -104,10 +104,10 @@ class CourseworkClient:
         if self.uds and (not PurePosixPath(self.uds).is_absolute() or url.scheme != "http" or not _loopback(url.hostname)):
             raise ValueError("Use a loopback HTTP endpoint with an absolute Unix socket path.")
 
-    async def request(self, step, payload):
+    async def request(self, step, payload, *, request_id=None):
         if step in ("generate", "topic"):
             _validate_selection(step, payload)
-        request_id = str(uuid4())
+        request_id = request_id or str(uuid4())
         body = {**payload, "request_id": request_id, "step": step}
         if step == "grade" and not set(payload).isdisjoint({"answer", "solution"}):
             raise CourseworkError("grade: invalid_request")

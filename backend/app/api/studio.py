@@ -271,11 +271,11 @@ async def generate(body: GenerateStudioProjects, token: SessionToken) -> StudioL
         return result
     user_id, interest, level, weak = work
     try:
-        snapshots = await studio_content.generate_candidates(interest, level, weak)
+        snapshots = await studio_content.generate_candidates(interest, level, weak, batch)
         result = await run_in_threadpool(_finish_generation, user_id, lease, batch, interest, snapshots, level)
         return result
-    except CourseworkError:
-        log.warning("Studio AI generation did not produce usable candidates")
+    except CourseworkError as error:
+        log.warning("Studio generation failed batch=%s reason=%s", batch, error)
         raise HTTPException(503, "Project generation unavailable. Please retry.") from None
     finally:
         if result is None:

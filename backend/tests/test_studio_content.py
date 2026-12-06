@@ -29,6 +29,8 @@ def provider(monkeypatch, results):
         body = json.loads(request.content)
         requests.append(body)
         result = results.pop(0)
+        if isinstance(result, httpx.Response):
+            return result
         concept = result['concept'] if body['concept'] == 'auto' else body['concept']
         return httpx.Response(200, json={
             'ok': True, 'step': body['step'], 'request_id': body['request_id'],
@@ -85,10 +87,10 @@ def test_unusable_result_retried_with_clean_interest(monkeypatch):
     requests = provider(monkeypatch, [invalid, EXERCISE, LONGEST])
     projects = asyncio.run(studio.generate_candidates('음악', 'INTERMEDIATE', []))
     assert len(projects) == 2 and all(request['interest'] == '음악' for request in requests)
-    requests = provider(monkeypatch, [invalid, invalid])
+    requests = provider(monkeypatch, [invalid] * studio.MAX_CANDIDATE_ATTEMPTS)
     with pytest.raises(ai.CourseworkError):
         asyncio.run(studio.generate_candidates('음악', 'INTERMEDIATE', []))
-    assert len(requests) == 2
+    assert len(requests) == studio.MAX_CANDIDATE_ATTEMPTS
 
 
 def test_learner_sees_exact_scoring_condition_and_weight_when_model_prose_omits_them(monkeypatch):

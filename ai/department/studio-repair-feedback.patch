@@ -1,0 +1,63 @@
+--- a/service_prompts.py
++++ b/service_prompts.py
+@@ -131,9 +131,12 @@
+     concept = r.get("concept", AUTO)
+     concept = "자동 (개념 목록에서 골라라)" if concept == AUTO else concept
+     shape = ("프로젝트 유형", random.choice(TOPIC_SHAPES)) if r["step"] == "topic" else ("문제 유형", random.choice(GEN_SHAPES))
+-    return "수준: %s\n관심사: %s\n%s: %s\n연습 개념: %s\n개념 목록: %s\n최근 틀린 개념: %s\n최근 연습한 개념: %s" % (
++    message = "수준: %s\n관심사: %s\n%s: %s\n연습 개념: %s\n개념 목록: %s\n최근 틀린 개념: %s\n최근 연습한 개념: %s" % (
+         r["level"], r.get("interest") or "없음 (주제는 자유롭게 골라라)", shape[0], shape[1], concept, ", ".join(r["concept_list"]),
+         names(r.get("recent_wrong_concepts")), names(r.get("recent_practiced_concepts")))
++    if r["step"] == "generate" and "repair_feedback" in r:
++        message += "\n\n이전 후보 검증 결과입니다. 아래 사유를 해결한 새 문제를 생성하세요.\n" + r["repair_feedback"].strip()
++    return message
+ 
+ 
+ def problem_part(r):
+--- a/ai_server.py
++++ b/ai_server.py
+@@ -236,6 +236,10 @@
+             return "%s 의 level 은 %s" % (step, " | ".join(levels))
+         if r.get("interest") is not None and not isinstance(r["interest"], str):
+             return "interest 는 문자열 또는 null"
++        if step == "generate" and "repair_feedback" in r:
++            feedback = r["repair_feedback"]
++            if not isinstance(feedback, str) or not feedback.strip() or len(feedback) > 700:
++                return "repair_feedback 은 1~700자의 비어 있지 않은 문자열"
+         if not _str_list(r.get("concept_list"), empty_ok=False):
+             return "concept_list 는 비어 있지 않은 문자열 목록"
+         if r.get("concept") != sp.AUTO and r.get("concept") not in r["concept_list"]:
+@@ -372,6 +376,15 @@
+         llama.release()
+ 
+ 
++def log_request(r):
++    if "repair_feedback" not in r:
++        return r
++    logged = r.copy()
++    del logged["repair_feedback"]
++    logged["repair_feedback_supplied"] = True
++    return logged
++
++
+ def save_invalid(r, content, why):
+     """형식이 어긋난 모델 출력은 프롬프트 개선용으로 남긴다"""
+     try:
+@@ -379,7 +392,7 @@
+         os.makedirs(d, exist_ok=True)
+         name = "%s_%s_%s.json" % (time.strftime("%m%d-%H%M%S"), r["step"], re.sub(r"[^\w-]", "", str(r.get("request_id")))[:40])
+         with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+-            json.dump({"why": why, "request": r, "content": content}, f, ensure_ascii=False, indent=1)
++            json.dump({"why": why, "request": log_request(r), "content": content}, f, ensure_ascii=False, indent=1)
+     except OSError as e:
+         log("invalid 저장 실패: %r" % e)
+ 
+@@ -395,7 +408,7 @@
+         os.makedirs(d, exist_ok=True)
+         name = "%s_%s_%s.json" % (time.strftime("%m%d-%H%M%S"), r.get("step"), re.sub(r"[^\w-]", "", str(r.get("request_id")))[:40])
+         with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+-            json.dump({"request": r, "response": out}, f, ensure_ascii=False, indent=1)
++            json.dump({"request": log_request(r), "response": out}, f, ensure_ascii=False, indent=1)
+         files = sorted(os.listdir(d))
+         for old in files[:-KEEP_RECEIVED]:
+             os.remove(os.path.join(d, old))

@@ -2,11 +2,14 @@
 
 import ast
 import asyncio
+import logging
 import re
 from random import choice
 from time import monotonic
+from uuid import uuid4
 
 from .integrations import coursework_runner as runner
+from .studio_rules import grading_rules
 from .studio_store import step_assertions
 from .integrations.coursework_ai import (
     CONCEPTS, CourseworkError, RejectedExercise, _prepare_exercise, configured_client,
@@ -14,6 +17,17 @@ from .integrations.coursework_ai import (
 
 
 GENERATION_TIMEOUT_SECONDS = 270
+MAX_CANDIDATE_ATTEMPTS = 5
+log = logging.getLogger("uvicorn.error")
+
+GENERATION_CORRECTIONS = {
+    "generate: unknown_concept": "concept_list에 있는 개념 하나를 골라 concept에 정확하게 쓰세요.",
+    "generate: concept_mismatch": "요청이 지정한 concept를 그대로 사용하세요.",
+    "generate: invalid_json": "generate 응답 전체를 완전한 JSON 객체 하나로 작성하세요.",
+    "generate: invalid_response": "generate 응답의 필수 필드와 자료형을 검토해 다시 출제하세요.",
+}
+TRANSIENT_GENERATION_ERRORS = {"generate: " + code for code in (
+    "gpu_busy", "timeout", "network_error", "http_429", "http_500", "http_502", "http_503", "http_504")}
 
 
 OPERATORS = {ast.Add: "+", ast.Sub: "−", ast.Mult: "×", ast.FloorDiv: "정수 몫", ast.Mod: "나머지",
@@ -116,9 +130,12 @@ def _calculation_body(body, names):
 def _analysis(result, concept_list):
     exercise = _prepare_exercise(result, concept_list)
     problem = exercise["problem"]
-    if any(len(problem[k]) > limit or re.search(r"```|\bdef\s+\w+\s*\(|\breturn\s+\S", problem[k])
-           for k, limit in (("title", 120), ("story", 2000), ("intent", 1600))):
-        raise RejectedExercise("제목·상황·풀이 목표를 한국어 문장으로 짧게 작성하고 풀이 코드는 solution에만 두세요.")
+    for field, limit in (("title", 120), ("story", 2000), ("intent", 1600)):
+        if len(problem[field]) > limit:
+            raise RejectedExercise(f"{field} 필드를 {limit}자 이내로 작성하세요.", "description_length")
+        if re.search(r"```|\bdef\s+\w+\s*\(|\breturn\s+\S", problem[field]):
+            raise RejectedExercise(f"{field} 필드에는 풀이 코드와 코드 블록을 넣지 말고 문제를 문장으로 설명하세요.",
+                                   "description_code")
     fn = runner.function(exercise["solution"])
     cases = []
     deadline = monotonic() + 8
@@ -133,6 +150,9 @@ def _analysis(result, concept_list):
         raise RejectedExercise("입력에 따라 결과가 달라지는 예시를 포함하세요.")
     rule = _calculation_rule(fn)
     instructions = f'{problem["story"]}\n{problem["intent"]}'
+    details = grading_rules(instructions, fn, cases, deadline)
+    if details:
+        instructions += "\n" + "\n".join(details)
     if rule:
         instructions += f"\n계산 규칙\n{rule}"
     return {
@@ -147,6 +167,16 @@ def _operation_pattern(fn):
     body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
     return tuple((type(node), node.id if isinstance(node, ast.Name) and node.id in runner.BUILTINS else None)
                  for statement in body for node in ast.walk(statement))
+
+
+def _different_operation_feedback(reference):
+    fn, cases = reference
+    labels = {**OPERATORS, ast.For: "순회", ast.If: "조건", ast.In: "포함 검사", ast.NotIn: "제외 검사"}
+    operations = [builtin or labels[node] for node, builtin in _operation_pattern(fn) if builtin or node in labels]
+    operations = ", ".join(dict.fromkeys(operations)) or "값 반환"
+    outputs = ", ".join(dict.fromkeys(type(c["output"]).__name__ for c in cases))
+    return (f"앞선 후보는 인수 {len(fn.args.args)}개, 반환 유형 {outputs}, 연산 {operations}을 사용합니다. "
+            "같은 주제에서 다른 결과를 요구하는 문제를 만드세요. 변수명과 상수만 바꾸면 안 됩니다.")
 
 
 def _similar_reference(first, other):
@@ -182,38 +212,61 @@ def _build_candidate(kind, result, concepts, interest, weak, meta, previous):
         raise RejectedExercise("실행기에서 과제의 함수와 단계별 예시를 검증할 수 없습니다.") from None
 
 
-async def generate_candidates(interest, level, weak_concepts=()):
+async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
     weak = list(weak_concepts or ())
     concepts = list(dict.fromkeys([*CONCEPTS, *weak]))
     client = configured_client()
     payload = {"concept_list": concepts, "level": "중급" if level == "INTERMEDIATE" else "입문",
                "interest": interest, "recent_wrong_concepts": weak, "recent_practiced_concepts": []}
     previous = None
-    used_concepts = set()
+    batch_id = batch_id or str(uuid4())
+    accepted_concepts = set()
     projects = []
     try:
         async with asyncio.timeout(GENERATION_TIMEOUT_SECONDS):
             for kind in ("goal", "change"):
-                for attempt in (1, 2):
-                    eligible = [c for c in concepts if c not in used_concepts]
-                    selection = choice([c for c in eligible if c in weak] or eligible) if used_concepts else "auto"
+                corrections = []
+                tried = set()
+                for attempt in range(1, MAX_CANDIDATE_ATTEMPTS + 1):
+                    eligible = [c for c in concepts if c not in accepted_concepts]
+                    untried = [c for c in eligible if c not in tried] or eligible
+                    selection = choice([c for c in untried if c in weak] or untried) if accepted_concepts or tried else "auto"
+                    request_id = str(uuid4())
+                    request = {**payload, "concept": selection}
+                    if corrections:
+                        request["repair_feedback"] = "\n".join(corrections[:3])[:700]
                     try:
-                        result, meta = await client.request("generate", {**payload, "concept": selection})
-                        used_concepts.add(result["concept"])
+                        result, meta = await client.request("generate", request, request_id=request_id)
+                        tried.add(result["concept"])
                         project, previous = await asyncio.to_thread(
                             _build_candidate, kind, result, concepts, interest, weak, {**meta, "attempts": attempt}, previous)
                     except CourseworkError as error:
-                        recoverable = isinstance(error, RejectedExercise) or str(error) in {
-                            "generate: unknown_concept", "generate: concept_mismatch",
-                            "generate: invalid_json", "generate: invalid_response"}
-                        if not recoverable or attempt == 2:
+                        reason = str(error)
+                        detail = error.feedback if isinstance(error, RejectedExercise) else GENERATION_CORRECTIONS.get(reason)
+                        if reason == "generate: duplicate_project" and previous:
+                            detail = _different_operation_feedback(previous)
+                        transient = reason in TRANSIENT_GENERATION_ERRORS
+                        retry = attempt < MAX_CANDIDATE_ATTEMPTS and (detail is not None or transient)
+                        log.warning("Studio candidate rejected batch=%s slot=%s attempt=%s upstream=%s "
+                                    "retry=%s reason=%s detail=%s", batch_id, kind, attempt, request_id,
+                                    retry, reason, detail or "-")
+                        if not retry:
                             raise
-                        if selection != "auto":
-                            used_concepts.add(selection)
+                        if detail:
+                            corrections = [detail, *(prior for prior in corrections if prior != detail)]
+                        if transient:
+                            await asyncio.sleep(min(attempt, 3))
+                        elif selection != "auto":
+                            tried.add(selection)
                         continue
+                    accepted_concepts.add(result["concept"])
                     projects.append(project)
+                    log.info("Studio candidate accepted batch=%s slot=%s attempt=%s upstream=%s",
+                             batch_id, kind, attempt, request_id)
                     break
     except TimeoutError:
+        log.warning("Studio generation deadline batch=%s slot=%s attempt=%s upstream=%s budget_seconds=%s",
+                    batch_id, kind, attempt, request_id, GENERATION_TIMEOUT_SECONDS)
         raise CourseworkError("generate: timeout") from None
     return projects
 

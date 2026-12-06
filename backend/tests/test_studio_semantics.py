@@ -115,6 +115,13 @@ def test_counting_task_cannot_take_the_precomputed_answer_as_its_only_input():
     assert studio._analysis(actual | {"title": "음반 트랙 수 계산"}, ["반복문"])
 
 
+def test_count_of_tracks_is_not_the_total_duration_of_tracks():
+    sample = EXERCISE | {"title": "음반 트랙 수 계산기", "story": "각 트랙의 재생 시간 목록에서 총 재생 시간을 계산합니다."}
+    with pytest.raises(RejectedExercise, match="title_operation"):
+        studio._analysis(sample, ["반복문"])
+    assert studio._analysis(sample | {"title":"음반 총 재생 시간 계산"}, ["반복문"])
+
+
 def test_batting_average_uses_official_at_bats():
     sample = exercise("def avg(hits, at_bats):", "    return hits / at_bats if at_bats else 0",
                       [([1, 4], 0.25), ([0, 0], 0), ([2, 4], 0.5)]) | {"title": "야구 경기 타율 계산"}

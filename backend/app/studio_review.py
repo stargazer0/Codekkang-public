@@ -64,6 +64,14 @@ def check_meaning(problem, fn, cases, deadline):
             and not re.search(r"인덱스|위치|동점|여러\s*개|(?:같|동일)으면|가장.*(?:처음|첫)", prose)):
         raise RejectedExercise("제목의 첫 항목 찾기와 지문의 최댓값·최솟값 찾기가 다릅니다. 어느 값을 반환하는지 통일하세요.", "title_operation")
     names = [a.arg for a in fn.args.args]
+    count_title = re.search(r"(?:트랙|곡|음표|항목|원소|선수|타자)(?:\s*개수|\s+수)(?:\s|$|를|는)", title)
+    total_measure = re.search(r"(?:전체|총)\s*(?:재생\s*시간|연주\s*시간|길이|득점|무게)", prose)
+    if count_title and total_measure and len(names) == 1:
+        for case in cases:
+            records = case["args"][0]
+            if isinstance(records, list) and type(case["output"]) in (int, float) and case["output"] > len(records):
+                raise RejectedExercise("제목은 항목 개수를 묻고 지문은 측정값의 합계를 묻습니다. "
+                    f"입력 {len(records)}개에서 {case['output']!r}을 반환합니다. 제목·풀이·기대값의 단위를 통일하세요.", "title_operation")
     if len(names) == 1 and re.search(r"(?:타자|선수)(?:의|들의?)?\s*이름(?:이\s*담긴|으로\s*(?:된|이루어진)|의)?\s*(?:리스트|목록|배열)", prose):
         events = {"home_run", "homerun", "single", "double", "triple", "walk", "strikeout", "out",
                   "홈런", "안타", "삼진", "볼넷", "2루타", "3루타"}
@@ -128,6 +136,7 @@ async def review_candidate(client, interest, level, result, project, previous_fn
                     "intent": "제목의 단어를 문자 그대로 해석하세요. 코드 작성 스타일과 구현 방법은 채점 대상에서 제외합니다. "
                               "먼저 제목을 읽은 학생이 예상할 출력을 쓰고, 실제 예시의 출력을 별도로 읽으세요. "
                               "같은 주제를 다뤄도 약속한 산출물이 다르면 0점과 오류입니다. 실행 정상은 산출물 일치의 증거가 아닙니다. "
+                              "제목이 세는 개수와 코드가 더한 시간·득점의 단위도 비교하세요. "
                               "함수 호출의 괄호 안이 실제 입력입니다. 제목에 없는 팀의 수, 입력 구조나 계산 공식을 추측해서 감점하지 마세요. "
                               "순서를 구한다면 어떤 순서인지 결과에서 읽을 수 있어야 합니다. 포괄적인 제목은 실제 기능을 포괄해도 됩니다."},
         "criteria": [{"item": name, "points": points} for name, points in title_rubric.items()],

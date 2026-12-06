@@ -1,4 +1,4 @@
--- 팀 DB 설계 v1.1의 13개 업무. 각 name은 별도로 실행하는 한 문장이다.
+-- 팀 DB 설계 v1.2의 14개 업무. 각 name은 별도로 실행하는 한 문장이다.
 -- PyMySQL cursor.execute(statement, params)로 바인딩한다.
 -- Q10, Q11, Q13의 lock은 같은 트랜잭션에서 다음 조회·쓰기에 앞서 실행한다.
 
@@ -137,3 +137,12 @@ SELECT p.problem_id, %(user_id)s, %(hint_no)s, %(answer_snapshot)s, %(source)s,
        CASE WHEN %(source)s = 'DEFAULT' THEN p.default_hint ELSE %(ai_hint)s END
 FROM problems p WHERE p.problem_id = %(problem_id)s AND
     ((%(source)s = 'DEFAULT' AND p.default_hint IS NOT NULL) OR (%(source)s = 'AI' AND %(ai_hint)s IS NOT NULL));
+
+
+-- name: Q14.problem
+SELECT problem_type, function_signature, blank_line, code_template, tests, rubric, intent
+FROM problems WHERE problem_id = %(problem_id)s;
+
+-- name: Q14.test_result
+UPDATE problem_attempts SET test_result = %(test_result_json)s
+WHERE attempt_id = %(attempt_id)s AND status = 'GRADING';

@@ -12,6 +12,7 @@ import pymysql
 
 from backend.app.concept_catalog import load_curriculum
 from .structure import signatures
+from . import upgrade_v12
 
 
 HERE = Path(__file__).resolve().parent
@@ -25,7 +26,7 @@ class ProvisionError(Exception):
 
 
 def sql_statements(filename, prefix):
-    # Supplier schema v1.1 uses exactly one semicolon per statement. Refuse
+    # The canonical files use exactly one semicolon per statement. Refuse
     # unrecognized content instead of executing the supplier's setup/teardown.
     text = (HERE / filename).read_text(encoding="utf8").strip()
     pieces = [part.strip() for part in text.removesuffix(";").split(";")]
@@ -48,7 +49,7 @@ def connect(user, password):
                            autocommit=True, connect_timeout=8, read_timeout=60, write_timeout=60)
 
 
-def inspect_schema(cursor, database, reference):
+def inspect_schema(cursor, database, reference, upgrading=False):
     cursor.execute("""
         SELECT DEFAULT_CHARACTER_SET_NAME, DEFAULT_COLLATION_NAME FROM information_schema.SCHEMATA
         WHERE SCHEMA_NAME=%s
@@ -63,7 +64,12 @@ def inspect_schema(cursor, database, reference):
         if cursor.fetchone():
             raise ProvisionError(f"{database} has unexpected {view.lower()}.")
     actual = signatures(cursor, database)
-    conflicts = sorted(table for table, signature in actual.items() if reference.get(table) != signature)
+    allowed = {table: {signature} for table, signature in reference.items()}
+    if upgrading:
+        for table, signature in upgrade_v12.V11.items():
+            allowed[table].add(signature)
+        allowed["problems"].add(upgrade_v12.STAGED_PROBLEMS)
+    conflicts = sorted(table for table, signature in actual.items() if signature not in allowed.get(table, ()))
     if conflicts:
         raise ProvisionError("Existing tables differ from the design: " + ", ".join(conflicts))
     return actual
@@ -123,7 +129,7 @@ def publish_dictionary():
         connection.commit()
 
 
-def run(command, database):
+def run(command, database, metadata_path=None):
     definitions = sql_statements("schema.sql", "CREATE TABLE ")
     reference = json.loads((HERE / "reference.json").read_text(encoding="utf8"))
     if definitions.keys() != reference.keys():
@@ -136,7 +142,7 @@ def run(command, database):
     admin_password = os.getenv("DESIGN_DB_ADMIN_PASSWORD", "")
     account, variable = ACCOUNTS[database]
     password = os.getenv(variable, "")
-    if command != "check":
+    if command not in {"check", "upgrade"}:
         other = "DESIGN_DB_PASSWORD" if database == "codegang_test" else "DESIGN_TEST_DB_PASSWORD"
         if len(password) < 32 or password in (admin_password, os.getenv(other, "")):
             raise ProvisionError(f"Supply a separate generated secret of at least 32 characters in {variable}.")
@@ -150,7 +156,15 @@ def run(command, database):
         cursor.execute("SELECT GET_LOCK(%s,30)", ("ccleccle.design." + database,))
         if cursor.fetchone() != (1,):
             raise ProvisionError("Another provisioner holds the design lock.")
-        actual = inspect_schema(cursor, database, reference)
+        actual = inspect_schema(cursor, database, reference, upgrading=command == "upgrade")
+        if command == "upgrade":
+            if actual is None:
+                raise ProvisionError(f"{database} is absent.")
+            connection.select_db(database)
+            upgrade_v12.upgrade(connection, cursor, actual, reference, definitions, upgrade_v12.load_metadata(metadata_path))
+            if inspect_schema(cursor, database, reference) != reference:
+                raise ProvisionError("Upgraded schema did not match the v1.2 reference.")
+            return
         if command == "check":
             if actual != reference:
                 raise ProvisionError(f"{database} is absent or incomplete.")
@@ -191,6 +205,10 @@ def main():
     commands.add_parser("publish-dictionary").set_defaults(database="codegang")
     commands.add_parser("test-fixtures").set_defaults(database="codegang_test")
     commands.add_parser("check").add_argument("--database", required=True, choices=ACCOUNTS)
+    upgrade_parser = commands.add_parser("upgrade")
+    upgrade_parser.add_argument("--database", required=True, choices=ACCOUNTS)
+    upgrade_parser.add_argument("--problem-metadata", type=Path,
+                                help="Reviewed JSON test metadata for existing blank/function problems")
     args = parser.parse_args()
     try:
         if args.command == "publish-dictionary":
@@ -199,8 +217,8 @@ def main():
             publish_dictionary()
             print("codegang: published the shared dictionary.")
             return 0
-        run(args.command, args.database)
-    except ProvisionError as error:
+        run(args.command, args.database, getattr(args, "problem_metadata", None))
+    except (ProvisionError, upgrade_v12.UpgradeError) as error:
         print(error, file=sys.stderr)
         return 1
     except pymysql.MySQLError as error:
@@ -208,7 +226,7 @@ def main():
         code = error.args[0] if error.args and isinstance(error.args[0], int) else "unknown"
         print(f"MariaDB failed during {args.command} (error {code}).", file=sys.stderr)
         return 1
-    print(f"{args.database}: design v1.1, 19 verified tables ({args.command}).")
+    print(f"{args.database}: design v1.2, 19 verified tables ({args.command}).")
     return 0
 
 

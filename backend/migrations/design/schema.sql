@@ -190,12 +190,15 @@ CREATE TABLE problems (
   problem_type      ENUM('FILL_BLANK','FUNCTION_WRITE','PROJECT_WRITE','MULTIPLE_CHOICE') NOT NULL
                     COMMENT '코드 빈칸 / 주요 함수 작성 / 주제+요구사항 프로젝트 작성 / 객관식 확인 퀴즈',
   question          TEXT            NOT NULL COMMENT '문제 지문',
-  code_template     MEDIUMTEXT      NULL     COMMENT '빈칸이 뚫린 코드(____) 또는 함수 시그니처·설명',
+  code_template     MEDIUMTEXT      NULL     COMMENT '학습자에게 보여줄 코드: 빈칸이 뚫린 코드(____) 또는 함수 틀',
+  function_signature VARCHAR(300)   NULL     COMMENT '작성할 함수 시그니처 예: def bfs(graph, start, goal) -> list (초급·중급 필수)',
+  blank_line        SMALLINT UNSIGNED NULL   COMMENT '초급 빈칸 줄 번호(1부터). AI 서버가 blank_text를 줄 번호로 바꿔 준 값',
   requirements      JSON            NULL     COMMENT '고급: 요구사항 목록 예: ["노선 추가","최단 경로 출력"]',
   intent            VARCHAR(300)    NULL     COMMENT '출제 의도(써야 하는 방법). 의도 우회 판정에 사용',
   choices           JSON            NULL     COMMENT '객관식 보기',
   model_answer      MEDIUMTEXT      NOT NULL COMMENT '모범 답안',
-  rubric            JSON            NULL     COMMENT '② 채점 기준 생성 결과: [{"item":"...","points":40}, ...]',
+  tests             JSON            NULL     COMMENT 'assert 테스트 목록 ["assert f(1)==2", ...]. 저장 전 모범 답안으로 실행해 모두 통과한 것만 저장(초급·중급 필수)',
+  rubric            JSON            NULL     COMMENT 'rubric 단계 결과(채점 기준): [{"item":"...","points":40}, ...]',
   default_hint      VARCHAR(500)    NULL     COMMENT '기본 힌트: AI 힌트가 3초 안에 안 오면 대신 보여줌',
   max_score         TINYINT UNSIGNED NOT NULL DEFAULT 100,
   PRIMARY KEY (problem_id),
@@ -204,8 +207,10 @@ CREATE TABLE problems (
   CONSTRAINT fk_problems_step    FOREIGN KEY (step_id)    REFERENCES project_steps(step_id) ON DELETE CASCADE,
   CONSTRAINT fk_problems_concept FOREIGN KEY (concept_id) REFERENCES concepts(concept_id)   ON DELETE SET NULL,
   CONSTRAINT ck_problems_json CHECK ((choices IS NULL OR JSON_VALID(choices)) AND (rubric IS NULL OR JSON_VALID(rubric))
-                                     AND (requirements IS NULL OR JSON_VALID(requirements))),
-  CONSTRAINT ck_problems_type CHECK (problem_type <> 'PROJECT_WRITE' OR requirements IS NOT NULL)
+                                     AND (requirements IS NULL OR JSON_VALID(requirements)) AND (tests IS NULL OR JSON_VALID(tests))),
+  CONSTRAINT ck_problems_type CHECK (problem_type <> 'PROJECT_WRITE' OR requirements IS NOT NULL),
+  CONSTRAINT ck_problems_blank CHECK (problem_type <> 'FILL_BLANK' OR (blank_line IS NOT NULL AND tests IS NOT NULL)),
+  CONSTRAINT ck_problems_func  CHECK (problem_type <> 'FUNCTION_WRITE' OR (function_signature IS NOT NULL AND tests IS NOT NULL))
 ) ENGINE=InnoDB COMMENT='프로젝트 안 문제 + 채점 기준 + 기본 힌트';
 
 CREATE TABLE problem_attempts (
@@ -217,7 +222,8 @@ CREATE TABLE problem_attempts (
   status            ENUM('GRADING','GRADED','FAILED') NOT NULL DEFAULT 'GRADING' COMMENT 'AI 채점 진행 상태',
   score             TINYINT UNSIGNED NULL COMMENT '0~100',
   verdict           ENUM('CORRECT','WRONG','OFF_INTENT') NULL COMMENT '정답 / 오류 / 의도와 다름(동작하지만 출제 의도를 피함)',
-  grading_detail    JSON            NULL COMMENT '③ 문제 채점 결과: 항목별 결과·감점 이유·버그 줄',
+  test_result       JSON            NULL COMMENT 'grade 전에 웹 컨테이너가 학습자 코드로 assert 테스트를 돌린 결과 {"passed":2,"total":3,"failed":["..."],"error":null}',
+  grading_detail    JSON            NULL COMMENT 'grade 단계 결과: 항목별 결과·감점 이유·버그 줄',
   feedback          TEXT            NULL COMMENT '학습자에게 보여줄 피드백',
   hints_used        TINYINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '이 풀이에서 받은 힌트 수',
   submitted_at      DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -228,7 +234,7 @@ CREATE TABLE problem_attempts (
   CONSTRAINT fk_pa_problem FOREIGN KEY (problem_id) REFERENCES problems(problem_id) ON DELETE CASCADE,
   CONSTRAINT fk_pa_user    FOREIGN KEY (user_id)    REFERENCES users(user_id)       ON DELETE CASCADE,
   CONSTRAINT ck_pa_score   CHECK (score IS NULL OR score <= 100),
-  CONSTRAINT ck_pa_json    CHECK (grading_detail IS NULL OR JSON_VALID(grading_detail))
+  CONSTRAINT ck_pa_json    CHECK ((grading_detail IS NULL OR JSON_VALID(grading_detail)) AND (test_result IS NULL OR JSON_VALID(test_result)))
 ) ENGINE=InnoDB COMMENT='문제 풀이·채점 기록 (다시 풀면 행이 하나 더 생김)';
 
 CREATE TABLE problem_hints (
@@ -301,7 +307,7 @@ CREATE TABLE ai_logs (
   user_id           BIGINT UNSIGNED NULL,
   project_id        BIGINT UNSIGNED NULL,
   prompt_type       ENUM('PROBLEM_GEN','RUBRIC_GEN','PROBLEM_GRADE','QUIZ_GRADE','CONCEPT_GEN','LEVEL_SUGGEST','HINT') NOT NULL
-                    COMMENT '① 문제 생성 / ② 채점 기준 생성 / ③ 문제 채점 / 개념 퀴즈 채점 / 개념 생성 / 난이도 제안 / 힌트',
+                    COMMENT '문제 생성(generate·topic) / 채점 기준(rubric) / 문제 채점(grade) / 개념 퀴즈 채점 / 개념 생성 / 난이도 제안 / 힌트',
   request_payload   JSON            NULL COMMENT 'AI에 보낸 입력',
   response_text     LONGTEXT        NULL COMMENT 'AI 원본 응답',
   is_valid          BOOLEAN         NOT NULL DEFAULT FALSE COMMENT 'JSON 형식 검증 통과 여부',

@@ -1,4 +1,4 @@
-"""Run the team's Q1–Q13 business cases against the isolated codegang_test fixture.
+"""Run the team's Q1–Q14 business cases against the isolated codegang_test fixture.
 
 Run from the repository root: python -m backend.tests.design.check_queries
 Use DESIGN_TEST_DB_PASSWORD, DESIGN_DB_HOST/PORT or DESIGN_DB_SOCKET.
@@ -18,7 +18,7 @@ TABLE_COLUMNS = {
     "users": 16, "social_accounts": 5, "level_test_questions": 10, "level_change_logs": 7,
     "level_suggestions": 8, "concepts": 11, "user_vocab": 7, "user_weak_concepts": 6,
     "projects": 14, "user_projects": 7, "project_steps": 8, "project_concepts": 3,
-    "problems": 14, "problem_attempts": 13, "problem_hints": 8, "concept_quiz_questions": 10,
+    "problems": 17, "problem_attempts": 14, "problem_hints": 8, "concept_quiz_questions": 10,
     "concept_quiz_attempts": 11, "daily_study": 7, "ai_logs": 11,
 }
 
@@ -55,7 +55,7 @@ def verify_schema(cursor):
     tables = cursor.fetchall()
     assert all(engine == "InnoDB" for _, engine, _ in tables), "The fixtures must be transactional."
     assert {table: count for table, _, count in tables} == TABLE_COLUMNS
-    assert len(tables) == 19 and sum(count for _, _, count in tables) == 176
+    assert len(tables) == 19 and sum(count for _, _, count in tables) == 180
 
 
 def q1_q2(cursor):
@@ -179,6 +179,24 @@ def q13(cursor):
                 source="AI", ai_hint="어떤 '자료구조'인가요?") == 1
 
 
+def q14(cursor):
+    kind, signature, line, code, tests, rubric, intent = call(cursor, "Q14.problem", problem_id=3)[0]
+    assert kind == "FILL_BLANK" and signature == "def best_score(scores: list) -> int"
+    assert line == 5 and "____" in code.splitlines()[line - 1]
+    assert len(json.loads(tests)) == 2 and json.loads(rubric) and intent
+    cursor.execute("SELECT is_active FROM level_test_questions WHERE sort_order=9")
+    assert cursor.fetchone() == (0,)
+    cursor.execute("""INSERT INTO problem_attempts(problem_id,user_id,submitted_answer,answer_hash)
+                      VALUES (3,2,'best',SHA2('best',256))""")
+    attempt = cursor.lastrowid
+    result = {"passed": 1, "total": 2, "failed": [json.loads(tests)[0]], "error": None}
+    assert call(cursor, "Q14.test_result", attempt_id=attempt, test_result_json=json.dumps(result)) == 1
+    cursor.execute("SELECT test_result FROM problem_attempts WHERE attempt_id=%s", (attempt,))
+    assert json.loads(cursor.fetchone()[0]) == result
+    cursor.execute("UPDATE problem_attempts SET status='GRADED' WHERE attempt_id=%s", (attempt,))
+    assert call(cursor, "Q14.test_result", attempt_id=attempt, test_result_json="{}") == 0
+
+
 def main():
     if not __debug__:
         raise SystemExit("Run the acceptance checks with Python assertions enabled.")
@@ -199,14 +217,14 @@ def main():
             raise SystemExit("Seed the isolated test fixture before running the acceptance cases.")
         cursor.execute("SET SESSION timestamp=%s", clock)
         connection.rollback()
-        for check in (q1_q2, q3_q6, q7_q9, q10, q11, q12, q13):
+        for check in (q1_q2, q3_q6, q7_q9, q10, q11, q12, q13, q14):
             connection.begin()
             try:
                 check(cursor)
             finally:
                 connection.rollback()
             print(f"{check.__name__} passed")
-    print("Q1–Q13 passed on codegang_test (19 tables, 176 columns).")
+    print("Q1–Q14 passed on codegang_test (19 tables, 180 columns).")
 
 
 if __name__ == "__main__":

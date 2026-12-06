@@ -4,11 +4,12 @@ from dataclasses import dataclass
 from hashlib import sha256
 import json
 import logging
+import os
 import re
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
@@ -134,9 +135,78 @@ def _read(cursor, user_id, *, key=None, published=True):
                             code, bool(grading), json.loads(grade) if grade else None)
 
 
+def _rehearsal_archive_enabled():
+    return os.getenv("CODEGANG_COURSEWORK_REHEARSAL") == "1"
+
+
+def _archived_assignment(digest, key=None, replay=None):
+    # This frozen import has no live grading worker. Read the normalized v1.2
+    # records using the original learner and assignment identities.
+    with transaction() as cursor:
+        user = current_learner(cursor, digest)
+        where = "m.legacy_user_id=%s"
+        params = [user.id]
+        if key is not None:
+            where += " AND m.assignment_id=%s"
+            params.append(key)
+        cursor.execute(f"""
+            SELECT m.assignment_id, j.topic, j.title, p.question, p.intent,
+                   p.function_signature, p.code_template, a.submitted_answer,
+                   CASE WHEN a.status='GRADING' AND COALESCE(s.lease_until > UTC_TIMESTAMP(6),0)=0
+                        THEN 'FAILED' ELSE a.status END,
+                   a.score, a.verdict, a.feedback
+            FROM coursework_rehearsal.migration_assignments m
+            JOIN coursework_rehearsal.migration_users u ON u.legacy_user_id=m.legacy_user_id
+            JOIN codegang.projects j ON j.project_id=m.project_id AND j.created_for=u.user_id
+            JOIN codegang.problems p ON p.problem_id=m.problem_id AND p.project_id=j.project_id
+            LEFT JOIN coursework_rehearsal.migration_submissions s
+                ON s.assignment_id=m.assignment_id AND s.code_hash=m.latest_code_hash
+            LEFT JOIN codegang.problem_attempts a
+                ON a.attempt_id=s.attempt_id AND a.user_id=u.user_id AND a.problem_id=p.problem_id
+            WHERE {where} ORDER BY m.created_at DESC, m.assignment_id DESC LIMIT 1
+        """, params)
+        row = cursor.fetchone()
+        earlier = None
+        if row is not None and replay is not None and row[7] != replay:
+            cursor.execute("""
+                SELECT a.submitted_answer, a.score, a.verdict, a.feedback
+                FROM coursework_rehearsal.migration_submissions s
+                JOIN coursework_rehearsal.migration_assignments m ON m.assignment_id=s.assignment_id
+                JOIN coursework_rehearsal.migration_users u ON u.legacy_user_id=m.legacy_user_id
+                JOIN codegang.problem_attempts a
+                    ON a.attempt_id=s.attempt_id AND a.user_id=u.user_id AND a.problem_id=m.problem_id
+                WHERE m.assignment_id=%s AND m.legacy_user_id=%s AND s.code_hash=%s AND a.status='GRADED'
+            """, (key, user.id, sha256(replay.encode("utf-8")).digest()))
+            earlier = cursor.fetchone()
+    if row is None:
+        if key is not None:
+            raise HTTPException(404, "Assignment not found.")
+        return CourseworkCurrent(assignment=None)
+    assignment_id, concept, title, story, intent, signature, starter, code, status, score, verdict, feedback = row
+    if earlier:
+        code, score, verdict, feedback = earlier
+        status = "GRADED"
+    grade = None
+    if status == "GRADED":
+        verdicts = {"CORRECT": "정답", "WRONG": "오류", "OFF_INTENT": "의도와 다름"}
+        grade = CourseworkGrade(score=score, verdict=verdicts[verdict], feedback=feedback)
+    if replay is not None and (grade is None or code != replay):
+        raise HTTPException(409, "Only a previously graded answer can be replayed in this frozen rehearsal.")
+    return CourseworkCurrent(assignment=CourseworkAssignment(
+        id=assignment_id, concept=concept, title=title, story=story, intent=intent, signature=signature,
+        starter_code=starter, status={None: "ready", "GRADING": "grading", "FAILED": "retryable",
+                                      "GRADED": "graded"}[status],
+        submission_code=code, grade=grade,
+    ))
+
+
 @router.get("/current")
-def current(token: SessionToken) -> CourseworkCurrent:
+def current(token: SessionToken, response: Response) -> CourseworkCurrent:
     digest = require_token(token)
+    if _rehearsal_archive_enabled():
+        result = _archived_assignment(digest)
+        response.headers["X-Coursework-Source"] = "codegang-v1.2"
+        return result
     with transaction() as cursor:
         user = current_learner(cursor, digest)
         row = _read(cursor, user.id)
@@ -232,6 +302,9 @@ def _finish_generation(user_id, key, lease, snapshot):
     409: {"description": "Generation already in progress or unfinished assignment uses a different concept"},
 })
 async def generate(token: SessionToken, body: GenerateRequest) -> CourseworkCurrent:
+    if _rehearsal_archive_enabled():
+        await run_in_threadpool(_archived_assignment, require_token(token))
+        raise HTTPException(409, "Project generation is closed in this frozen rehearsal.")
     lease = str(uuid4())
     current, work = await run_in_threadpool(_reserve_generation, require_token(token), lease, body.concept)
     if work is None:
@@ -293,8 +366,12 @@ def _finish_grade(user_id, key, code_hash, lease, grade):
 @router.post("/{id}/submit", dependencies=mutation, responses=MUTATION_ERRORS | BUSY | {
     404: {"description": "Assignment not found"},
 })
-async def submit(id: UUID, body: CodeSubmission, token: SessionToken) -> CourseworkCurrent:
+async def submit(id: UUID, body: CodeSubmission, token: SessionToken, response: Response) -> CourseworkCurrent:
     key, lease = str(id), str(uuid4())
+    if _rehearsal_archive_enabled():
+        result = await run_in_threadpool(_archived_assignment, require_token(token), key, body.code)
+        response.headers["X-Coursework-Source"] = "codegang-v1.2"
+        return result
     code_hash = sha256(body.code.encode("utf-8")).digest()
     current, work = await run_in_threadpool(_reserve_grade, require_token(token), key, body.code, code_hash, lease)
     if work is None:

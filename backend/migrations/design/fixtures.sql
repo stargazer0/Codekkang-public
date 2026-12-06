@@ -11,11 +11,11 @@ INSERT INTO codegang_test.social_accounts (user_id, provider, provider_user_id) 
  (5, 'GOOGLE', 'google-test-0001'),
  (5, 'NAVER',  'naver-test-0001');
 
-INSERT INTO codegang_test.level_test_questions (question_text, choices, answer_index, target_level, sort_order, created_by) VALUES
- ('리스트 a=[1,2,3]에서 a[-1]의 값은?', '["1","2","3","오류"]', 2, 'BEGINNER', 1, 1),
- ('먼저 넣은 데이터를 먼저 꺼내는 자료구조는?', '["스택","큐","트리","해시"]', 1, 'INTERMEDIATE', 2, 1),
- ('정렬된 n개에서 이진 탐색의 시간 복잡도는?', '["O(1)","O(log n)","O(n)","O(n log n)"]', 1, 'ADVANCED', 3, 1),
- ('(비활성) 예전 문항', '["A","B"]', 0, 'BEGINNER', 9, 1);
+INSERT INTO codegang_test.level_test_questions (question_text, choices, answer_index, target_level, sort_order, created_by, is_active) VALUES
+ ('리스트 a=[1,2,3]에서 a[-1]의 값은?', '["1","2","3","오류"]', 2, 'BEGINNER', 1, 1, TRUE),
+ ('먼저 넣은 데이터를 먼저 꺼내는 자료구조는?', '["스택","큐","트리","해시"]', 1, 'INTERMEDIATE', 2, 1, TRUE),
+ ('정렬된 n개에서 이진 탐색의 시간 복잡도는?', '["O(1)","O(log n)","O(n)","O(n log n)"]', 1, 'ADVANCED', 3, 1, TRUE),
+ ('(비활성) 예전 문항', '["A","B"]', 0, 'BEGINNER', 9, 1, FALSE);
 
 INSERT INTO codegang_test.level_change_logs (user_id, from_level, to_level, source, test_score, changed_at) VALUES
  (2, NULL, 'BEGINNER', 'SELF', NULL, NOW() - INTERVAL 10 DAY),
@@ -76,27 +76,29 @@ INSERT INTO codegang_test.project_steps (step_id, project_id, step_no, title, ex
 INSERT INTO codegang_test.project_concepts (project_id, concept_id, is_weak_target) VALUES
  (1, 5, FALSE), (1, 3, FALSE), (2, 1, FALSE), (6, 7, TRUE), (6, 4, TRUE);
 
-INSERT INTO codegang_test.problems (problem_id, project_id, step_id, concept_id, problem_type, question, code_template, requirements, intent, choices, model_answer, rubric, default_hint) VALUES
- (1, 1, 2, 5, 'FUNCTION_WRITE', 'bfs(graph, start, goal) 함수를 작성해 최단 경로(역 목록)를 반환하세요.', 'def bfs(graph, start, goal):\n    # 여기에 작성', NULL,
+INSERT INTO codegang_test.problems (problem_id, project_id, step_id, concept_id, problem_type, question, code_template, function_signature, blank_line, requirements, intent, choices, model_answer, tests, rubric, default_hint) VALUES
+ (1, 1, 2, 5, 'FUNCTION_WRITE', 'bfs(graph, start, goal) 함수를 작성해 최단 경로(역 목록)를 반환하세요.', 'def bfs(graph, start, goal):\n    # 여기에 작성', 'def bfs(graph: dict, start: str, goal: str) -> list', NULL, NULL,
   'collections.deque로 BFS를 구현한다(재귀 DFS 금지)', NULL, 'q = deque([[start]]) ...',
+  '["assert bfs({\\"A\\":[\\"B\\"],\\"B\\":[\\"C\\"],\\"C\\":[]}, \\"A\\", \\"C\\") == [\\"A\\",\\"B\\",\\"C\\"]","assert bfs({\\"A\\":[]}, \\"A\\", \\"A\\") == [\\"A\\"]"]',
   '[{"item":"deque로 큐 사용","points":40},{"item":"방문 처리","points":30},{"item":"경로 반환","points":30}]', '가까운 역부터 차례로 꺼내려면 어떤 자료구조가 필요할까요?'),
- (2, 1, 2, 3, 'MULTIPLE_CHOICE', 'BFS에 쓰는 자료구조는?', NULL, NULL, NULL, '["스택","큐","힙","트리"]', '큐',
+ (2, 1, 2, 3, 'MULTIPLE_CHOICE', 'BFS에 쓰는 자료구조는?', NULL, NULL, NULL, NULL, NULL, '["스택","큐","힙","트리"]', '큐', NULL,
   '[{"item":"정답 선택","points":100}]', NULL),
- (3, 2, 3, 1, 'FILL_BLANK', '빈칸을 채워 최고 점수를 구하세요.', 'best = ____', NULL, '반복문 안에서 비교해 갱신한다(max() 사용 금지)', NULL, 's',
+ (3, 2, 3, 1, 'FILL_BLANK', '빈칸을 채워 최고 점수를 구하세요.', 'def best_score(scores):\n    best = scores[0]\n    for s in scores:\n        if s > best:\n            best = ____\n    return best', 'def best_score(scores: list) -> int', 5, NULL, '반복문 안에서 비교해 갱신한다(max() 사용 금지)', NULL, 's',
+  '["assert best_score([3, 9, 4]) == 9","assert best_score([5]) == 5"]',
   '[{"item":"현재 값 s로 갱신","points":100}]', '지금 보고 있는 점수를 담은 변수는 무엇일까요?'),
- (4, 5, NULL, 6, 'PROJECT_WRITE', '주어진 요구사항을 만족하는 이동평균 알림 프로그램을 작성하세요.', NULL,
-  '["종가 리스트 입력","5일·20일 이동평균 계산","골든크로스 날짜 출력"]', '슬라이딩 윈도우로 합을 갱신한다(매번 sum() 금지)', NULL, '# 모범 답안 ...',
+ (4, 5, NULL, 6, 'PROJECT_WRITE', '주어진 요구사항을 만족하는 이동평균 알림 프로그램을 작성하세요.', NULL, NULL, NULL,
+  '["종가 리스트 입력","5일·20일 이동평균 계산","골든크로스 날짜 출력"]', '슬라이딩 윈도우로 합을 갱신한다(매번 sum() 금지)', NULL, '# 모범 답안 ...', NULL,
   '[{"item":"요구사항 3개 충족","points":60},{"item":"슬라이딩 윈도우","points":30},{"item":"코드 구조","points":10}]', '매일 합계를 처음부터 다시 더할 필요가 있을까요?');
 
-INSERT INTO codegang_test.problem_attempts (problem_id, user_id, submitted_answer, answer_hash, status, score, verdict, grading_detail, feedback, hints_used, submitted_at, graded_at) VALUES
- (1, 4, 'def bfs(g,s,t):\n    return dfs(g,s,t)', SHA2('def bfs(g,s,t):\n    return dfs(g,s,t)',256), 'GRADED', 50, 'OFF_INTENT',
+INSERT INTO codegang_test.problem_attempts (problem_id, user_id, submitted_answer, answer_hash, status, score, verdict, test_result, grading_detail, feedback, hints_used, submitted_at, graded_at) VALUES
+ (1, 4, 'def bfs(g,s,t):\n    return dfs(g,s,t)', SHA2('def bfs(g,s,t):\n    return dfs(g,s,t)',256), 'GRADED', 50, 'OFF_INTENT', '{"passed":2,"total":2,"failed":[],"error":null}',
   '[{"item":"deque로 큐 사용","got":0},{"item":"방문 처리","got":20},{"item":"경로 반환","got":30}]', '경로는 나오지만 BFS가 아니라 재귀 DFS예요.', 2, NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY),
- (1, 4, 'q = deque([[start]]) ...', SHA2('q = deque([[start]]) ...',256), 'GRADED', 95, 'CORRECT',
+ (1, 4, 'q = deque([[start]]) ...', SHA2('q = deque([[start]]) ...',256), 'GRADED', 95, 'CORRECT', '{"passed":2,"total":2,"failed":[],"error":null}',
   '[{"item":"deque로 큐 사용","got":40},{"item":"방문 처리","got":25},{"item":"경로 반환","got":30}]', '정답! 방문 표시를 넣을 때 위치만 다듬어 봐요.', 2, NOW() - INTERVAL 3 DAY, NOW() - INTERVAL 3 DAY),
- (2, 4, '큐', SHA2('큐',256), 'GRADING', NULL, NULL, NULL, NULL, 0, NOW(), NULL),
- (3, 3, 's', SHA2('s',256), 'GRADED', 100, 'CORRECT', '[{"item":"현재 값 s로 갱신","got":100}]', '정답이에요!', 0, NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
- (3, 2, 'best', SHA2('best',256), 'GRADED', 0, 'WRONG', '[{"item":"현재 값 s로 갱신","got":0}]', 'best에 자기 자신을 넣으면 값이 안 바뀌어요.', 1, NOW() - INTERVAL 30 MINUTE, NOW() - INTERVAL 30 MINUTE),
- (3, 2, 's', SHA2('s',256), 'GRADED', 100, 'CORRECT', '[{"item":"현재 값 s로 갱신","got":100}]', '정답이에요!', 1, NOW() - INTERVAL 10 MINUTE, NOW() - INTERVAL 10 MINUTE);
+ (2, 4, '큐', SHA2('큐',256), 'GRADING', NULL, NULL, NULL, NULL, NULL, 0, NOW(), NULL),
+ (3, 3, 's', SHA2('s',256), 'GRADED', 100, 'CORRECT', '{"passed":2,"total":2,"failed":[],"error":null}', '[{"item":"현재 값 s로 갱신","got":100}]', '정답이에요!', 0, NOW() - INTERVAL 2 DAY, NOW() - INTERVAL 2 DAY),
+ (3, 2, 'best', SHA2('best',256), 'GRADED', 0, 'WRONG', '{"passed":1,"total":2,"failed":["assert best_score([3, 9, 4]) == 9"],"error":null}', '[{"item":"현재 값 s로 갱신","got":0}]', 'best에 자기 자신을 넣으면 값이 안 바뀌어요.', 1, NOW() - INTERVAL 30 MINUTE, NOW() - INTERVAL 30 MINUTE),
+ (3, 2, 's', SHA2('s',256), 'GRADED', 100, 'CORRECT', '{"passed":2,"total":2,"failed":[],"error":null}', '[{"item":"현재 값 s로 갱신","got":100}]', '정답이에요!', 1, NOW() - INTERVAL 10 MINUTE, NOW() - INTERVAL 10 MINUTE);
 
 INSERT INTO codegang_test.problem_hints (problem_id, user_id, hint_no, answer_snapshot, hint_text, source, created_at) VALUES
  (1, 4, 1, 'def bfs(g,s,t):\n    pass', '시작 역과 가까운 역부터 차례로 꺼내 보세요. 재귀 대신 반복문을 써요.', 'AI', NOW() - INTERVAL 3 DAY),

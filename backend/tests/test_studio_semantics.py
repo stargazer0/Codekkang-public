@@ -67,6 +67,20 @@ def test_counting_task_cannot_take_the_precomputed_answer_as_its_only_input():
     assert studio._analysis(actual | {"title": "음반 트랙 수 계산"}, ["반복문"])
 
 
+def test_batting_average_uses_official_at_bats():
+    sample = exercise("def avg(hits, at_bats):", "    return hits / at_bats if at_bats else 0",
+                      [([1, 4], 0.25), ([0, 0], 0), ([2, 4], 0.5)]) | {"title": "야구 경기 타율 계산"}
+    with pytest.raises(RejectedExercise, match="metric_role"):
+        studio._analysis(sample | {"story": "안타 수를 타석 수로 나누어 타율을 계산합니다."}, ["반복문"])
+    assert studio._analysis(sample | {"story": "타석에서 볼넷 등을 제외한 공식 타수로 안타 수를 나눕니다."}, ["반복문"])
+    rounded = sample | {"story": "안타 수를 공식 타수로 나누어 소수점 둘째 자리까지 반올림하세요."}
+    with pytest.raises(RejectedExercise, match="grading_example"):
+        studio._analysis(rounded, ["반복문"])
+    rounded["solution"] = sample["solution"].replace("hits / at_bats", "int(hits * 100 / at_bats + 0.5) / 100")
+    rounded["tests"] = [*sample["tests"], "assert avg(1, 6) == 0.17"]
+    assert studio._analysis(rounded, ["반복문"])
+
+
 def test_shared_bound_with_two_named_scores_is_checked_on_both_inputs():
     problem = exercise("def wins(home_score, away_score):", "    return home_score > away_score",
                        [([5, 3], True), ([0, 0], False), ([0, 99], False)])

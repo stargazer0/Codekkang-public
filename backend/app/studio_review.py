@@ -2,6 +2,7 @@
 
 import ast
 import asyncio
+from decimal import Decimal, ROUND_HALF_EVEN, ROUND_HALF_UP
 import json
 import re
 from uuid import uuid4
@@ -26,6 +27,34 @@ def _echoes_parameter(fn, parameter):
                 and body[-1].value.id in aliases)
 
 
+def _batting_average(prose, names, cases):
+    if re.search(r"타석\s*(?:수|횟수)?(?:으)?로\s*나[누눈눠]|"
+                 r"안타\s*수?\s*[/÷]\s*(?:전체\s*)?타석|분모(?:는|가)\s*(?:전체\s*)?타석", prose):
+        raise RejectedExercise("타율의 분모는 공식 타수입니다. 볼넷 등을 포함하는 타석 수를 분모로 쓰지 마세요. "
+                               "입력 이름·설명·예시에서 안타 수와 공식 타수를 구분하세요.", "metric_role")
+    precision = re.search(r"소수점\s*(첫째|둘째|셋째|[1-3])\s*자리까지\s*반올림", prose)
+    if not precision or len(names) != 2 or "hits" not in names or re.search(r"백분율|퍼센트|%", prose):
+        return
+    hit_index = names.index("hits")
+    denominator_index = 1 - hit_index
+    if names[denominator_index] not in {"at_bats", "atbats", "attempts"}:
+        return
+    places = {"첫째": 1, "둘째": 2, "셋째": 3}.get(precision[1], precision[1])
+    unit = Decimal(1).scaleb(-int(places))
+    demonstrates_rounding = False
+    for case in cases:
+        hits, at_bats = case["args"][hit_index], case["args"][denominator_index]
+        if type(hits) is not int or type(at_bats) is not int or not 0 <= hits <= at_bats or not at_bats:
+            continue
+        ratio = Decimal(hits) / Decimal(at_bats)
+        allowed = {ratio.quantize(unit, rounding=mode) for mode in (ROUND_HALF_UP, ROUND_HALF_EVEN)}
+        if type(case["output"]) not in (int, float) or Decimal(str(case["output"])) not in allowed:
+            raise RejectedExercise("타율의 기대값이 설명에서 지정한 반올림 자릿수와 다릅니다.", "grading_example")
+        demonstrates_rounding |= ratio not in allowed
+    if not demonstrates_rounding:
+        raise RejectedExercise("반올림을 요구하면 반올림 전후 타율이 실제로 달라지는 예시를 넣으세요.", "grading_example")
+
+
 def check_meaning(problem, fn, cases, deadline):
     title, prose = problem["title"], problem["story"] + "\n" + problem["intent"]
     # An ordinal search and an extreme are different goals. First occurrence
@@ -34,6 +63,8 @@ def check_meaning(problem, fn, cases, deadline):
             and not re.search(r"인덱스|위치|동점|여러\s*개|(?:같|동일)으면|가장.*(?:처음|첫)", prose)):
         raise RejectedExercise("제목의 첫 항목 찾기와 지문의 최댓값·최솟값 찾기가 다릅니다. 어느 값을 반환하는지 통일하세요.", "title_operation")
     names = [a.arg for a in fn.args.args]
+    if "타율" in title:
+        _batting_average(prose, names, cases)
     if len(names) == 1 and re.search(r"계산|집계|합산|세기|환산|변환", title) and _echoes_parameter(fn, names[0]):
         raise RejectedExercise("제목은 계산을 요구하지만 입력으로 이미 계산된 정답을 받아 그대로 반환합니다. "
                                "원자료를 입력으로 받아 실제로 계산하는 함수를 출제하세요.", "title_operation")

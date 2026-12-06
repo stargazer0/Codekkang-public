@@ -87,6 +87,7 @@ function setBusy(value) {
   for (const button of document.querySelectorAll("button")) {
     button.disabled = value || button.getAttribute("aria-disabled") === "true";
   }
+  for (const select of document.querySelectorAll("#saved-filters select, #word-list select")) select.disabled = value;
 }
 
 function listen(element, eventName, handler) {
@@ -529,12 +530,6 @@ action("coursework-form", "submit", async () => {
   await updateCoursework(encodeURIComponent(coursework.id) + "/submit", {code}, "제출한 코드를 채점하고 있습니다.");
   if (coursework.grade) byId("coursework-score").focus();
 });
-
-function savedWordCard(word) {
-  const card = document.createElement("article");
-  card.append(element("h3", word.term), element("p", word.definition));
-  return card;
-}
 
 initDictionary();
 

@@ -13,7 +13,7 @@ from backend.app.api import coursework, insights
 class Cursor(sqlite3.Cursor):
     def execute(self, sql, params=()):
         try:
-            return super().execute(sql.replace("%s", "?"), params)
+            return super().execute(sql.replace("%s", "?").removesuffix(" FOR UPDATE"), params)
         except sqlite3.IntegrityError as error:
             if error.sqlite_errorcode == sqlite3.SQLITE_CONSTRAINT_PRIMARYKEY:
                 raise IntegrityError(1062, "duplicate") from error
@@ -31,9 +31,10 @@ def cursor(monkeypatch):
         cursor = db.cursor(factory=Cursor)
         cursor.executescript("""
             CREATE TABLE concepts(concept_id TEXT PRIMARY KEY, title TEXT, description TEXT);
-            CREATE TABLE user_vocabulary(user_id INTEGER, concept_id TEXT, PRIMARY KEY (user_id, concept_id));
+            CREATE TABLE user_vocabulary(user_id INTEGER, concept_id TEXT, status TEXT NOT NULL DEFAULT 'REVIEW',
+                                         PRIMARY KEY (user_id, concept_id));
             INSERT INTO concepts VALUES ('loop', '반복', '일정한 횟수만큼 반복합니다.');
-            INSERT INTO user_vocabulary VALUES (2, 'loop');
+            INSERT INTO user_vocabulary (user_id, concept_id) VALUES (2, 'loop');
             ATTACH DATABASE ':memory:' AS codegang;
             CREATE TABLE codegang.concepts(
                 concept_id INTEGER PRIMARY KEY, name TEXT, category TEXT, summary TEXT, description TEXT, is_verified BOOLEAN
@@ -77,13 +78,16 @@ def test_dictionary_save_keeps_ownership_and_unpublished_snapshots_private(curso
     assert entry.section == "python"
     word = insights.save_vocabulary(entry.id, body, token)
     assert insights.save_vocabulary(entry.id, body, token) == word
-    assert word.definition == "새 설명" and insights.vocabulary(token).items == [word]
+    assert word.definition == "새 설명"
+    assert insights.vocabulary(token).model_dump()["items"] == [
+        {**word.model_dump(), "status": "REVIEW", "section": "python"}]
     assert coursework._concept_titles(cursor, 2) == ["반복"]
     cursor.execute("UPDATE codegang.concepts SET is_verified = 0 WHERE name='새 개념'")
     with pytest.raises(HTTPException) as error:
         insights.save_vocabulary(entry.id, body, token)
     assert error.value.status_code == 404
-    assert insights.vocabulary(token).items == [word]
+    assert insights.vocabulary(token).model_dump()["items"] == [
+        {**word.model_dump(), "status": "REVIEW", "section": "other"}]
     monkeypatch.delenv("CODEGANG_CATALOG_ENABLED")
     assert entry.id not in {item.id for item in insights.concept_dictionary(token).items}
     assert coursework._concept_titles(cursor, 3) == ["반복"]
@@ -97,3 +101,23 @@ def test_matching_course_term_reuses_original_card_id(cursor, monkeypatch):
     assert entry.id == "loop" and entry.description == "공용 설명"
     word = insights.save_vocabulary(entry.id, insights.SaveVocabulary(), token)
     assert word.id == "loop" and word.definition == "일정한 횟수만큼 반복합니다."
+
+
+def test_vocabulary_status_is_retryable_and_personal(cursor):
+    token = "x" * 43
+    memorized = insights.SetVocabularyStatus(status="MEMORIZED")
+    # Learner 2 has this card. Learner 1 cannot change its state or create a card by PATCH.
+    with pytest.raises(HTTPException) as error:
+        insights.set_vocabulary_status("loop", memorized, token)
+    assert error.value.status_code == 404
+    insights.save_vocabulary("loop", insights.SaveVocabulary(), token)
+    assert insights.vocabulary(token).items[0].status == "REVIEW"
+    for _ in range(2):
+        assert insights.set_vocabulary_status("loop", memorized, token).model_dump() == {
+            "id": "loop", "status": "MEMORIZED"}
+    insights.save_vocabulary("loop", insights.SaveVocabulary(), token)
+    assert insights.vocabulary(token).items[0].status == "MEMORIZED"
+    cursor.execute("SELECT status FROM user_vocabulary WHERE user_id=2")
+    assert cursor.fetchone() == ("REVIEW",)
+    insights.set_vocabulary_status("loop", insights.SetVocabularyStatus(status="REVIEW"), token)
+    assert insights.vocabulary(token).items[0].status == "REVIEW"

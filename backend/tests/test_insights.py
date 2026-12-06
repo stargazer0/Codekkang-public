@@ -41,6 +41,7 @@ def learner(client):
 @pytest.mark.parametrize(("method", "path", "kwargs"), [
     ("GET", "/api/vocabulary", {}), ("GET", "/api/concept-dictionary", {}), ("GET", "/api/review", {}),
     ("PUT", "/api/vocabulary/list-update", {"json": {}, "headers": HEADERS}),
+    ("PATCH", "/api/vocabulary/list-update", {"json": {"status": "MEMORIZED"}, "headers": HEADERS}),
 ])
 def test_missing_session_denied(client, cursor, method, path, kwargs):
     assert client.request(method, path, **kwargs).status_code == 401
@@ -56,6 +57,17 @@ def test_save_requires_same_origin_json_and_rejects_identity_in_body(learner, cu
     cursor.execute.assert_not_called()
 
 
+def test_status_change_validates_origin_and_body(learner, cursor):
+    path = "/api/vocabulary/list-update"
+    body = {"status": "MEMORIZED"}
+    assert learner.patch(path, json=body).status_code == 403
+    assert learner.patch(path, json=body, headers={**HEADERS, "Origin": "https://other.test"}).status_code == 403
+    assert learner.patch(path, content="{}", headers=HEADERS).status_code == 415
+    for invalid in ({}, {"status": "DONE"}, {**body, "userId": 42}):
+        assert learner.patch(path, json=invalid, headers=HEADERS).status_code == 422
+    cursor.execute.assert_not_called()
+
+
 def test_save_unknown_concept_never_writes(learner, cursor):
     cursor.fetchone.side_effect = [LEARNER, None]
     assert learner.put("/api/vocabulary/unknown", headers=HEADERS, json={}).status_code == 404
@@ -65,14 +77,15 @@ def test_save_unknown_concept_never_writes(learner, cursor):
 def test_duplicate_save_returns_same_term_and_list_is_scoped(learner, cursor):
     cursor.fetchone.side_effect = [LEARNER, TERM, LEARNER, TERM, LEARNER]
     cursor.execute.side_effect = [None, None, None, None, None, IntegrityError(1062, "duplicate"), None, None]
-    cursor.fetchall.return_value = [TERM]
+    cursor.fetchall.return_value = [(*TERM, "REVIEW")]
     path = "/api/vocabulary/" + TERM[0]
     for _ in range(2):
         response = learner.put(path, headers=HEADERS, json={})
         assert response.status_code == 200 and response.json() == CONCEPT
         assert cursor.execute.call_args.args[1] == (LEARNER[0], TERM[0])
     response = learner.get("/api/vocabulary?userId=99")
-    assert response.json() == {"items": [CONCEPT]} and response.headers["cache-control"] == "no-store"
+    assert response.json() == {"items": [{**CONCEPT, "section": "python", "status": "REVIEW"}]}
+    assert response.headers["cache-control"] == "no-store"
     sql, parameters = cursor.execute.call_args.args
     assert "WHERE v.user_id = %s" in sql and parameters == (LEARNER[0],)
 

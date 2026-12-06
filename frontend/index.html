@@ -131,7 +131,21 @@
             <div id="dictionary-list"></div>
           </section>
           <h2>저장한 개념</h2>
-          <div id="word-list" aria-live="polite"></div>
+          <div id="saved-filters" hidden>
+            <label>분야
+              <select id="saved-section"><option value="all">모든 분야</option></select>
+            </label>
+            <label>학습 상태
+              <select id="saved-status">
+                <option value="all">모든 상태</option>
+                <option value="REVIEW">다시 보기</option>
+                <option value="MEMORIZED">외웠어요</option>
+              </select>
+            </label>
+          </div>
+          <p id="saved-count" class="metadata" role="status" tabindex="-1"></p>
+          <div id="word-list"></div>
+          <p id="saved-notice" role="status"></p>
         </section>
         <section id="dictionary" hidden>
           <button id="dictionary-back" class="dictionary-back" type="button"><span aria-hidden="true">← </span>내 단어장</button>

@@ -108,6 +108,17 @@ article h2, #word-list h3, .review-entry h3 { margin-top: 0; }
 .dictionary-preview-heading { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
 .dictionary-preview-heading h2 { margin: 0; }
 .dictionary-preview-heading button { padding: .45rem .7rem; }
+#saved-filters { display: flex; flex-wrap: wrap; gap: .65rem 1rem; }
+#saved-filters label { flex: 1 1 11rem; max-width: 16rem; font-weight: 600; }
+#saved-filters select { display: block; margin-top: .2rem; }
+#saved-count:empty, #saved-notice:empty, .saved-error:empty { display: none; }
+#saved-count { margin: .85rem 0; }
+#word-list h3 { margin: 1rem 0 0; padding: .45rem .8rem; border-top: 2px solid #7995c1; background: #e3ebf7; color: #263f68; font-size: 1rem; }
+#word-list article { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .3rem .75rem; margin: 0; border-top: 0; }
+#word-list h4 { margin: 0; font-size: 1.06rem; }
+#word-list article select { width: auto; min-height: 2.75rem; padding: .35rem; color: #22406d; }
+#word-list article p { grid-column: 1 / -1; margin: .1rem 0; }
+.saved-error { color: #8d2020; }
 #dictionary-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); gap: .45rem; margin-top: .9rem; }
 #dictionary-list button { display: flex; align-items: center; justify-content: space-between; gap: .5rem; width: 100%; min-height: 2.75rem; padding: .45rem .65rem; border: 1px solid #c3d2ea; background: #f4f8ff; color: #173c77; box-shadow: none; }
 #dictionary-list button span { color: var(--text-muted); font-size: .85rem; font-weight: normal; }

@@ -1646,6 +1646,68 @@
         "title": "SaveVocabulary",
         "type": "object"
       },
+      "SavedCard": {
+        "properties": {
+          "definition": {
+            "title": "Definition",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "section": {
+            "enum": [
+              "python",
+              "structures",
+              "algorithms",
+              "techniques",
+              "other"
+            ],
+            "title": "Section",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REVIEW",
+              "MEMORIZED"
+            ],
+            "title": "Status",
+            "type": "string"
+          },
+          "term": {
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "term",
+          "definition",
+          "section",
+          "status"
+        ],
+        "title": "SavedCard",
+        "type": "object"
+      },
+      "SetVocabularyStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "status": {
+            "enum": [
+              "REVIEW",
+              "MEMORIZED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "SetVocabularyStatus",
+        "type": "object"
+      },
       "StartRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1829,7 +1891,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/Concept"
+              "$ref": "#/components/schemas/SavedCard"
             },
             "title": "Items",
             "type": "array"
@@ -1839,6 +1901,28 @@
           "items"
         ],
         "title": "Vocabulary",
+        "type": "object"
+      },
+      "VocabularyStatusResult": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "REVIEW",
+              "MEMORIZED"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "VocabularyStatusResult",
         "type": "object"
       }
     },
@@ -3332,6 +3416,92 @@
       }
     },
     "/api/vocabulary/{conceptId}": {
+      "patch": {
+        "operationId": "set_vocabulary_status_api_vocabulary__conceptId__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "conceptId",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$",
+              "title": "Conceptid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetVocabularyStatus"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VocabularyStatusResult"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Saved card not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Set Vocabulary Status"
+      },
       "put": {
         "operationId": "save_vocabulary_api_vocabulary__conceptId__put",
         "parameters": [

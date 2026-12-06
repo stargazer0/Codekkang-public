@@ -1,14 +1,16 @@
 from dataclasses import dataclass
 from datetime import datetime
 import json
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, ConfigDict, Field
 from pymysql.err import IntegrityError
 
 from ..attribution import Attribution
-from ..concept_catalog import DictionaryEntry, dictionary_entries, vocabulary_term
+from ..concept_catalog import (
+    DictionaryEntry, Section, concept_section, dictionary_entries, saved_design_categories, vocabulary_term,
+)
 from ..database import transaction
 from ..history import Attempt, Concept, load_recent_misses
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
@@ -32,12 +34,31 @@ def concept_dictionary(token: SessionToken) -> ConceptDictionary:
         return ConceptDictionary(items=dictionary_entries(cursor))
 
 
+VocabularyStatus = Literal["REVIEW", "MEMORIZED"]
+ConceptId = Annotated[str, Path(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")]
+
+
+class SavedCard(Concept):
+    section: Section
+    status: VocabularyStatus
+
+
 class Vocabulary(BaseModel):
-    items: list[Concept]
+    items: list[SavedCard]
 
 
 class SaveVocabulary(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+
+class SetVocabularyStatus(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    status: VocabularyStatus
+
+
+class VocabularyStatusResult(BaseModel):
+    id: str
+    status: VocabularyStatus
 
 
 @router.get("/vocabulary")
@@ -47,22 +68,25 @@ def vocabulary(token: SessionToken) -> Vocabulary:
         user = current_learner(cursor, digest)
         cursor.execute(
             """
-            SELECT c.concept_id, c.title, c.description
+            SELECT c.concept_id, c.title, c.description, v.status
             FROM user_vocabulary AS v JOIN concepts AS c ON c.concept_id = v.concept_id
             WHERE v.user_id = %s ORDER BY c.title, c.concept_id
             """,
             (user.id,),
         )
+        rows = cursor.fetchall()
+        categories = saved_design_categories(cursor, (title for _, title, _, _ in rows))
         return Vocabulary(items=[
-            Concept(id=concept_id, term=title, definition=description)
-            for concept_id, title, description in cursor.fetchall()
+            SavedCard(id=concept_id, term=title, definition=description, status=status,
+                      section=concept_section(concept_id, title, categories.get(title)))
+            for concept_id, title, description, status in rows
         ])
 
 
 @router.put("/vocabulary/{conceptId}", dependencies=mutation,
             responses=MUTATION_ERRORS | {404: {"description": "Concept not found"}})
 def save_vocabulary(
-    conceptId: Annotated[str, Path(min_length=1, max_length=64, pattern=r"^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$")],
+    conceptId: ConceptId,
     body: SaveVocabulary,
     token: SessionToken,
 ) -> Concept:
@@ -82,6 +106,25 @@ def save_vocabulary(
             if error.args[0] != 1062:
                 raise
         return Concept(id=row[0], term=row[1], definition=row[2])
+
+
+@router.patch("/vocabulary/{conceptId}", dependencies=mutation,
+              responses=MUTATION_ERRORS | {404: {"description": "Saved card not found"}})
+def set_vocabulary_status(
+    conceptId: ConceptId, body: SetVocabularyStatus, token: SessionToken,
+) -> VocabularyStatusResult:
+    digest = require_token(token)
+    with transaction() as cursor:
+        user = current_learner(cursor, digest)
+        cursor.execute("SELECT status FROM user_vocabulary WHERE user_id = %s AND concept_id = %s FOR UPDATE",
+                       (user.id, conceptId))
+        row = cursor.fetchone()
+        if row is None:
+            raise HTTPException(404, "Saved card not found.")
+        if row[0] != body.status:
+            cursor.execute("UPDATE user_vocabulary SET status = %s WHERE user_id = %s AND concept_id = %s",
+                           (body.status, user.id, conceptId))
+        return VocabularyStatusResult(id=conceptId, status=body.status)
 
 
 class ReviewItem(BaseModel):

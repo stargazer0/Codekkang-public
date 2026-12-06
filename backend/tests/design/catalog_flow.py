@@ -75,10 +75,20 @@ def run():
         jobs = [pool.submit(empty.request, "PUT", save_path, {}) for _ in range(2)]
         first, second = (job.result() for job in jobs)
     assert first == second == {"id": concept_id, "term": expected["name"], "definition": expected["description"]}
+    assert empty.request("GET", "/api/vocabulary") == {"items": [dict(first, section=entry["section"], status="REVIEW")]}
+    memorized = {"id": concept_id, "status": "MEMORIZED"}
+    assert empty.request("PATCH", save_path, {"status": "MEMORIZED"}) == memorized
+    assert empty.request("PATCH", save_path, {"status": "MEMORIZED"}) == memorized
+    assert empty.request("PUT", save_path, {}) == first
+    another, _ = register(port)
+    another.request("PATCH", save_path, {"status": "REVIEW"}, status=404)
+    another.request("PUT", save_path, {})
+    assert another.request("GET", "/api/vocabulary")["items"][0]["status"] == "REVIEW"
     empty.request("POST", "/api/auth/logout", {}, status=204)
     empty = Client(port)
     empty.request("POST", "/api/auth/login", credentials)
-    assert empty.request("GET", "/api/vocabulary") == {"items": [first]}
+    assert empty.request("GET", "/api/vocabulary") == {"items": [dict(first, section=entry["section"], status="MEMORIZED")]}
+    assert empty.request("PATCH", save_path, {"status": "REVIEW"}) == {"id": concept_id, "status": "REVIEW"}
     query("UPDATE codegang.concepts SET is_verified = FALSE WHERE name='CI queue'")
     assert empty.request("GET", DICTIONARY) == {"items": []}
     empty.request("PUT", save_path, {}, status=404)
@@ -86,7 +96,8 @@ def run():
     returning = Client(port)
     returning.login()
     assert returning.request("GET", PROJECT) == before
-    assert returning.request("GET", "/api/vocabulary") == {"items": [saved]}
+    [old_word] = returning.request("GET", "/api/vocabulary")["items"]
+    assert old_word == dict(saved, section="python", status="REVIEW")
     assert returning.request("GET", CONCEPTS) == {"concepts": [saved["term"]]}
     switch_catalog(False)
     fresh, _ = register(port)

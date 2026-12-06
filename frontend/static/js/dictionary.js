@@ -9,6 +9,7 @@ const dictionarySections = {
 };
 const dictionaryPageSize = 8;
 const dictionaryOrder = new Intl.Collator("ko", {numeric: true});
+const savedStatuses = {REVIEW: "다시 보기", MEMORIZED: "외웠어요"};
 // Search names used in textbooks alongside the original six dictionary entries.
 const dictionaryAliases = new Map([
   ["리스트", "list"],
@@ -30,7 +31,11 @@ function resetDictionary() {
   dictionarySection = "all";
   dictionaryPage = 1;
   byId("dictionary-search").value = "";
-  for (const id of ["dictionary-filters", "dictionary-count", "dictionary-results", "dictionary-pages"]) {
+  byId("saved-filters").hidden = true;
+  byId("saved-section").replaceChildren(new Option("모든 분야", "all"));
+  byId("saved-status").value = "all";
+  for (const id of ["dictionary-filters", "dictionary-count", "dictionary-results", "dictionary-pages",
+                    "saved-count", "saved-notice"]) {
     byId(id).replaceChildren();
   }
 }
@@ -42,11 +47,79 @@ function localButton(label, callback) {
   return control;
 }
 
+function savedWordCard(word) {
+  const card = document.createElement("article");
+  const title = element("h4", word.term);
+  const status = document.createElement("select");
+  status.setAttribute("aria-label", word.term + " 학습 상태");
+  for (const [value, label] of Object.entries(savedStatuses)) status.add(new Option(label, value));
+  status.value = word.status;
+  const errorMessage = element("p", "");
+  errorMessage.className = "saved-error";
+  errorMessage.setAttribute("role", "alert");
+  listen(status, "change", async () => {
+    const owner = learner;
+    byId("saved-notice").textContent = "";
+    errorMessage.textContent = "";
+    try {
+      const updated = await request("/api/vocabulary/" + encodeURIComponent(word.id), {status: status.value}, "PATCH");
+      if (owner !== learner) return;
+      word.status = updated.status;
+      status.value = updated.status;
+      const filter = byId("saved-status").value;
+      if (filter !== "all" && filter !== word.status) renderSavedWords();
+      byId("saved-notice").textContent = word.term + " · " + savedStatuses[word.status] + " 상태로 저장했습니다.";
+    } catch (error) {
+      if (owner !== learner) throw error;
+      status.value = word.status;
+      errorMessage.textContent = "상태를 저장하지 못했습니다. 다시 선택해 주세요.";
+    }
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body && owner === learner && !byId("words").hidden) {
+        (status.isConnected ? status : byId("saved-count")).focus({preventScroll: true});
+      }
+    });
+  });
+  card.append(title, status, element("p", word.definition), errorMessage);
+  return card;
+}
+
 function renderSavedWords() {
-  const cards = Array.from(savedWords.values())
-    .sort((a, b) => dictionaryOrder.compare(a.term, b.term)).map(savedWordCard);
-  byId("word-list").replaceChildren(...(cards.length ? cards : [element("p",
-    "아직 저장한 개념이 없습니다. 공용 사전이나 학습 중에 단어장에 저장할 수 있어요.")]));
+  const sectionSelect = byId("saved-section");
+  const selectedStatus = byId("saved-status").value;
+  const all = Array.from(savedWords.values()).sort((a, b) => dictionaryOrder.compare(a.term, b.term));
+  const selectedSection = all.some(word => word.section === sectionSelect.value) ? sectionSelect.value : "all";
+  const list = byId("word-list");
+  list.replaceChildren();
+  byId("saved-filters").hidden = !all.length;
+  if (!all.length) {
+    byId("saved-count").textContent = "";
+    list.append(element("p", "아직 저장한 개념이 없습니다. 공용 사전이나 학습 중에 단어장에 저장할 수 있어요."));
+    return;
+  }
+  sectionSelect.replaceChildren(new Option("모든 분야", "all"));
+  let count = 0;
+  for (const [section, title] of Object.entries(dictionarySections)) {
+    const group = all.filter(word => word.section === section);
+    if (!group.length) continue;
+    sectionSelect.add(new Option(title + " (" + group.length + ")", section));
+    if (selectedSection !== "all" && selectedSection !== section) continue;
+    const matching = group.filter(word => selectedStatus === "all" || selectedStatus === word.status);
+    if (!matching.length) continue;
+    count += matching.length;
+    list.append(element("h3", title), ...matching.map(savedWordCard));
+  }
+  sectionSelect.value = selectedSection;
+  byId("saved-count").textContent = "저장한 개념 " + all.length + "개 중 " + count + "개 표시";
+  if (!count) {
+    list.append(element("p", "선택한 분야와 상태에 해당하는 개념이 없습니다."), localButton("필터 초기화", () => {
+      sectionSelect.value = "all";
+      byId("saved-status").value = "all";
+      byId("saved-notice").textContent = "";
+      renderSavedWords();
+      sectionSelect.focus();
+    }));
+  }
 }
 
 function renderDictionaryPreview() {
@@ -103,10 +176,9 @@ function dictionaryCard(entry) {
       const owner = learner;
       const word = await saveWord(entry);
       if (owner !== learner) return;
-      savedWords.set(word.id, word);
+      savedWords.set(word.id, {section: entry.section, status: "REVIEW", ...word});
       if (save.isConnected) markSaved();
       else renderDictionaryResults();
-      if (byId("word-list").dataset.loaded === "true") renderSavedWords();
     });
     save.className = "dictionary-save";
     save.setAttribute("aria-label", entry.name + " 단어장에 저장");
@@ -204,27 +276,32 @@ function renderDictionaryResults() {
   renderDictionaryPages(Math.ceil(results.length / dictionaryPageSize));
 }
 
+async function refreshSavedWords() {
+  const owner = learner;
+  byId("saved-filters").hidden = true;
+  byId("saved-count").textContent = "";
+  byId("saved-notice").textContent = "";
+  byId("word-list").replaceChildren(element("p", "불러오는 중입니다."));
+  try {
+    const {items} = await request("/api/vocabulary");
+    if (owner !== learner) return;
+    savedWords = new Map(items.map(word => [word.id, {section: "other", status: "REVIEW", ...word}]));
+    renderSavedWords();
+  } catch (error) {
+    if (owner !== learner) return;
+    byId("word-list").replaceChildren(element("p", "내 단어장을 불러오지 못했습니다."),
+      button("다시 불러오기", refreshSavedWords));
+  }
+}
+
 async function openWords() {
   const owner = learner;
   resetDictionary();
   show("words");
   byId("dictionary-open").hidden = true;
-  byId("word-list").dataset.loaded = "false";
-  for (const id of ["word-list", "dictionary-list"]) {
-    byId(id).replaceChildren(element("p", "불러오는 중입니다."));
-  }
-  const [vocabulary, dictionary] = await Promise.allSettled([
-    request("/api/vocabulary"), request("/api/concept-dictionary"),
-  ]);
+  byId("dictionary-list").replaceChildren(element("p", "불러오는 중입니다."));
+  const [, dictionary] = await Promise.allSettled([refreshSavedWords(), request("/api/concept-dictionary")]);
   if (owner !== learner) return;
-  if (vocabulary.status === "fulfilled") {
-    savedWords = new Map(vocabulary.value.items.map(word => [word.id, word]));
-    byId("word-list").dataset.loaded = "true";
-    renderSavedWords();
-  } else {
-    byId("word-list").replaceChildren(element("p", "내 단어장을 불러오지 못했습니다."),
-      button("다시 불러오기", openWords));
-  }
   if (dictionary.status === "fulfilled") {
     const sectionKeys = Object.keys(dictionarySections);
     dictionaryEntries = dictionary.value.items.map(entry => ({
@@ -241,10 +318,19 @@ async function openWords() {
 
 function initDictionary() {
   action("nav-words", "click", openWords);
+  for (const id of ["saved-section", "saved-status"]) {
+    byId(id).addEventListener("change", () => {
+      byId("saved-notice").textContent = "";
+      renderSavedWords();
+    });
+  }
   byId("dictionary-open").addEventListener("click", () => openDictionary());
-  byId("dictionary-back").addEventListener("click", () => {
+  action("dictionary-back", "click", async () => {
     show("words");
-    byId(dictionaryReturnId).focus();
+    await refreshSavedWords();
+    requestAnimationFrame(() => {
+      if (!byId("words").hidden) byId(dictionaryReturnId).focus();
+    });
   });
   byId("dictionary-search").addEventListener("input", () => {
     dictionaryPage = 1;

@@ -14,6 +14,9 @@ from pymysql.err import IntegrityError
 
 Section = Literal["python", "structures", "algorithms", "techniques", "other"]
 DESIGN_SECTIONS = {"PYTHON": "python", "DATA_STRUCTURE": "structures", "ALGORITHM": "algorithms"}
+# Cards saved from older project versions can have a different display title.
+PROJECT_SECTIONS = {"arithmetic": "python", "variables": "python", "list-update": "python",
+                    "list-length": "python", "branching": "python", "accumulation": "techniques"}
 SNAPSHOT_PREFIX = "dict-"
 SNAPSHOT_ID = re.compile(r"dict-[0-9a-f]{48}")
 
@@ -35,6 +38,25 @@ def load_curriculum():
 
 def _dictionary_id(name):
     return SNAPSHOT_PREFIX + sha256(name.encode("utf-8")).hexdigest()[:48]
+
+
+def concept_section(concept_id, name, category=None):
+    entry = load_curriculum().get(name)
+    if entry:
+        return entry["section"]
+    return DESIGN_SECTIONS.get(category) or PROJECT_SECTIONS.get(concept_id, "other")
+
+
+def saved_design_categories(cursor, names):
+    if os.getenv("CODEGANG_CATALOG_ENABLED") != "1":
+        return {}
+    unknown = sorted(set(names).difference(load_curriculum()))
+    if not unknown:
+        return {}
+    placeholders = ", ".join(["%s"] * len(unknown))
+    cursor.execute(f"SELECT name, category FROM codegang.concepts WHERE is_verified = TRUE AND name IN ({placeholders})",
+                   tuple(unknown))
+    return dict(cursor.fetchall())
 
 
 def coursework_concept_names(cursor):
@@ -64,15 +86,15 @@ def dictionary_entries(cursor):
         """)
         return [
             DictionaryEntry(id=ids.get(name) or _dictionary_id(name), name=name,
-                            section=curriculum[name]["section"] if name in curriculum
-                            else DESIGN_SECTIONS.get(category, "other"),
+                            section=concept_section(ids.get(name), name, category),
                             summary=summary, description=description)
             for name, category, summary, description in cursor.fetchall()
         ]
 
     entries = [DictionaryEntry(id=ids.get(name) or _dictionary_id(name), **entry)
                for name, entry in curriculum.items()]
-    entries.extend(DictionaryEntry(id=concept_id, name=name, summary="", description=description, section="other")
+    entries.extend(DictionaryEntry(id=concept_id, name=name, summary="", description=description,
+                                   section=concept_section(concept_id, name))
                    for concept_id, name, description in legacy_rows
                    if name not in curriculum and concept_id != _dictionary_id(name))
     return entries

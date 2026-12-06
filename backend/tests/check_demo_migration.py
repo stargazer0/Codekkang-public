@@ -97,6 +97,24 @@ def check_v2_data():
     """) == ["lunch-total\t1\t100\t1"]
 
 
+def prepare_v9():
+    """Restore the previous schema with a word already saved by a returning user."""
+    prepare_v2()
+    database, app = query("SELECT DATABASE(), SUBSTRING_INDEX(CURRENT_USER(),'@',1)", app_user=True)[0].split("\t")
+    assert all(re.fullmatch(r"[A-Za-z0-9_]+", value) for value in (database, app))
+    migrations = Path("backend/migrations")
+    for name in ("005_catalog_schema.sql", "006_personalization_schema.sql", "007_explanation_schema.sql",
+                 "008_coursework_schema.sql", "010_level_check_schema.sql", "011_dictionary_vocabulary.sql"):
+        query((migrations / name).read_text(encoding="utf-8").replace("__M1_DB__", database).replace("__M1_USER__", app))
+    query("""
+        START TRANSACTION;
+        INSERT INTO concepts (concept_id, title, description) VALUES ('ci-old-word', 'CI old word', 'Original definition');
+        INSERT INTO user_vocabulary (user_id, concept_id) SELECT id, 'ci-old-word' FROM users WHERE username='v2_learner';
+        INSERT INTO schema_migrations (version) VALUES (3), (4), (5), (6), (8), (9);
+        COMMIT;
+    """)
+
+
 def prepare_v3():
     """Restore the M3 table layout with a learner halfway through market-list v2."""
     prepare_v2()
@@ -137,7 +155,7 @@ def check_row_counts(mode):
     old_m3 = int(mode == "existing-v3")
     if old_m3 and all((p["slug"], p["version"]) != ("sample-market-list", 2) for p in projects):
         projects.append(json.loads(Path("content/projects/sample-market-list-v2.json").read_text(encoding="utf-8")))
-    preserved = int(mode in {"existing-v2", "existing-v3"})
+    preserved = int(mode in {"existing-v2", "existing-v3", "existing-v9"})
     users = 1 + preserved + old_m3
     expected = {
         "users": users, "assignments": users, "project_versions": 1 + len(projects),
@@ -145,7 +163,7 @@ def check_row_counts(mode):
         "sessions": 0, "quiz_attempts": preserved, "step_progress": preserved + old_m3,
         "course_projects": len(projects), "placement_forms": 1 + old_m3, "active_placement": 1,
         "placement_drafts": 0, "placement_results": old_m3, "project_responses": 2 * old_m3,
-        "user_vocabulary": 0, "recommendation_decisions": 0, "learner_projects": users,
+        "user_vocabulary": int(mode == "existing-v9"), "recommendation_decisions": 0, "learner_projects": users,
         "explanation_attempts": 0, "coursework_assignments": 0, "coursework_submissions": 0,
         "level_check_attempts": 0,
         "recommendation_candidates": sum(len(pool) for pool in manifest["candidates"].values()),
@@ -164,19 +182,35 @@ def check_runtime_grants():
         privileges = re.sub(r"(UPDATE|INSERT)\s*\([^()]+\)", r"\1", privileges)
         assert delimiter and set(privileges.split(", ")).issubset(allowed), "Unexpected runtime privileges"
         assert "WITH GRANT OPTION" not in grant.upper(), "Runtime account can grant privileges"
-    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2", "3", "4", "5", "6", "8", "9"]
+    assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == ["1", "2", "3", "4", "5", "6", "8", "9", "10"]
+    query("UPDATE user_vocabulary SET status='REVIEW' WHERE 1=0", app_user=True)
+    for column in ("user_id", "concept_id"):
+        try:
+            query(f"UPDATE user_vocabulary SET {column}={column} WHERE 1=0", app_user=True)
+        except RuntimeError as error:
+            if "ERROR 1143" not in str(error) and "ERROR 1142" not in str(error):
+                raise
+        else:
+            raise AssertionError(f"Unexpected UPDATE permission on user_vocabulary.{column}")
 
 
 def verify(mode):
-    assert query("SELECT MAX(version) FROM schema_migrations") == [{"existing-v3": "3", "existing-v2": "2"}.get(mode, "1")]
+    assert query("SELECT MAX(version) FROM schema_migrations") == [{"existing-v9": "9", "existing-v3": "3", "existing-v2": "2"}.get(mode, "1")]
     provision(os.environ["DEMO_TEST_PASSWORD"])
     check_row_counts(mode)
+    if mode == "existing-v9":
+        old_word = """SELECT v.status FROM user_vocabulary v JOIN users u ON u.id=v.user_id
+                      WHERE u.username='v2_learner' AND v.concept_id='ci-old-word'"""
+        assert query(old_word) == ["REVIEW"]
+        query("UPDATE user_vocabulary SET status='MEMORIZED' WHERE concept_id='ci-old-word'", app_user=True)
     provision(secrets.token_urlsafe(32))
     check_row_counts(mode)
     check_runtime_grants()
+    if mode == "existing-v9":
+        assert query(old_word) == ["MEMORIZED"]
     if mode != "fresh":
         check_v1_data()
-    if mode in {"existing-v2", "existing-v3"}:
+    if mode in {"existing-v2", "existing-v3", "existing-v9"}:
         check_v2_data()
     if mode == "existing-v3":
         assert query("SELECT COUNT(*) FROM project_responses WHERE attempted_at IS NULL") == ["2"]
@@ -187,7 +221,8 @@ def verify(mode):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["prepare-v1", "prepare-v2", "prepare-v3", "fresh", "existing-v1", "existing-v2", "existing-v3"])
+    parser.add_argument("mode", choices=["prepare-v1", "prepare-v2", "prepare-v3", "prepare-v9",
+                                         "fresh", "existing-v1", "existing-v2", "existing-v3", "existing-v9"])
     mode = parser.parse_args().mode
     if mode == "prepare-v1":
         prepare_v1()
@@ -195,5 +230,7 @@ if __name__ == "__main__":
         prepare_v2()
     elif mode == "prepare-v3":
         prepare_v3()
+    elif mode == "prepare-v9":
+        prepare_v9()
     else:
         verify(mode)

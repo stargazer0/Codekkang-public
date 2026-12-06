@@ -79,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        baseline: [fresh, existing-v1, existing-v2, existing-v3]
+        baseline: [fresh, existing-v1, existing-v2, existing-v3, existing-v9]
     env:
       COMPOSE_FILE: infra/local/compose.yaml:infra/local/ai-test.compose.yaml
       COMPOSE_PROJECT_NAME: codekkang-ci-${{ matrix.baseline }}
@@ -108,6 +108,7 @@ jobs:
             existing-v1) python -m backend.tests.check_demo_migration prepare-v1 ;;
             existing-v2) python -m backend.tests.check_demo_migration prepare-v2 ;;
             existing-v3) python -m backend.tests.check_demo_migration prepare-v3 ;;
+            existing-v9) python -m backend.tests.check_demo_migration prepare-v9 ;;
           esac
           docker compose stop db
           docker compose up -d --wait --wait-timeout 120 db

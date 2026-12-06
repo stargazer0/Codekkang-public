@@ -42,6 +42,8 @@ Migration `010_level_check_schema.sql` records version 8 and adds `level_check_a
 
 Version 9 lets the web account insert the ID, title and definition of a verified dictionary entry into the learning catalog when a learner first saves it. Existing vocabulary memberships continue to use the same primary keys.
 
+Version 10 adds `status` to each learner's `user_vocabulary` membership. New and previously saved words start in `REVIEW`. The learner can switch a saved word to `MEMORIZED` or back to `REVIEW`. The web account can update only the status column. Reapplying the migration preserves the learner's selection.
+
 A named lock serializes provisioners for the database. While version 2 is pending, `003_learning_schema.sql` creates the legacy learning tables. While version 3 is pending, `005_catalog_schema.sql` creates the course, placement, and response tables and grants table-level runtime access. MariaDB commits DDL and grants implicitly. These operations are repeatable after interruption.
 
 While version 4 is pending, `006_personalization_schema.sql` adds the concept registry and step mappings, recommendation candidates and decision records, learner project history, and vocabulary. It adds nullable UTC attempt timestamps to both quiz stores. Attempts recorded before the upgrade retain an unknown time.

@@ -24,7 +24,8 @@ router = APIRouter(prefix="/api/coursework", responses=UNAUTHORIZED | {
 BUSY = {409: {"description": "Another request is in progress"}}
 # Up to two generation calls, a rubric call and bounded local validation.
 GENERATION_LEASE_SECONDS = 390
-GRADING_LEASE_SECONDS = 150
+# Two department requests of up to 120s, plus time to run tests and commit the grade.
+GRADING_LEASE_SECONDS = 270
 log = logging.getLogger("uvicorn.error")
 
 

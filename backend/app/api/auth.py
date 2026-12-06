@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ..database import transaction
 from ..passwords import hash_password, verify_password
+from ..personal_projects import Interest, save_interest
 
 
 router = APIRouter(prefix="/api", responses={503: {"description": "Database unavailable"}})
@@ -36,6 +37,7 @@ class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
     password: str = Field(min_length=8, max_length=128, repr=False)
+    interest: Interest = None
 
 
 class Account(BaseModel):
@@ -135,7 +137,10 @@ def register(body: RegisterRequest, request: Request, response: Response) -> Acc
             if error.args[0] == 1062:
                 raise HTTPException(409, "Username already registered.") from error
             raise
-        _start_session(cursor, cursor.lastrowid, request, response)
+        user_id = cursor.lastrowid
+        if body.interest is not None:
+            save_interest(cursor, user_id, body.interest)
+        _start_session(cursor, user_id, request, response)
     return Account(username=body.username, projectSlug=None)
 
 

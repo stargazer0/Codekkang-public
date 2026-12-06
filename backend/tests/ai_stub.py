@@ -78,6 +78,12 @@ class Handler(BaseHTTPRequestHandler):
             except (ValueError, TypeError, KeyError, IndexError):
                 self.send_error(422)
                 return
+            if data["step"] == "grade" and "# M_GRADE_REPAIR " in data["submission"]:
+                with self.lock:
+                    self.attempts[data["submission"]] += 1
+                    first = self.attempts[data["submission"]] == 1
+                if first:
+                    result["score"] += 1  # Deliberately break the item sum on the first response.
             if data["step"] == "grade" and "# M6_EXPIRED" in data["submission"]:
                 submission = data["submission"]
                 with self.lock:

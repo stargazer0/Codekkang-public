@@ -38,6 +38,7 @@ function clearAccount() {
   for (const id of ["past-projects", "word-list", "dictionary-list", "review-list", "recommended-reason"]) byId(id).replaceChildren();
   byId("register-form").reset();
   byId("login-form").reset();
+  byId("placement-interest").defaultValue = "";
   byId("placement-interest").value = "";
   closeInterestEditor();
 }
@@ -59,7 +60,7 @@ async function request(path, body, method = "POST") {
     }
     if (path.endsWith("/register")) {
       if (response.status === 409) throw new Error("이미 사용 중인 아이디입니다.");
-      if (response.status === 422) throw new Error("아이디와 비밀번호의 입력 조건을 확인해 주세요.");
+      if (response.status === 422) throw new Error("아이디와 비밀번호의 입력 조건, 관심사 키워드의 길이(최대 200자)를 확인해 주세요.");
     }
     if (path.startsWith("/api/coursework/")) {
       if (response.status === 409) throw new Error("과제 상태가 바뀌었습니다. 저장 상태를 확인해 주세요.");
@@ -251,7 +252,11 @@ function choices(name, items) {
 }
 
 async function openPlacement() {
-  placement = await request("/api/placement");
+  const [form, preference] = await Promise.all([request("/api/placement"), request("/api/projects/interest")]);
+  placement = form;
+  const interest = byId("placement-interest");
+  interest.defaultValue = preference.interest ?? "";
+  interest.value = interest.defaultValue;
   pendingPlacement = null;
   byId("placement-title").textContent = placement.title;
   byId("placement-meta").textContent = metadata(placement.isSample, placement.version);
@@ -285,7 +290,9 @@ for (const route of ["login", "register"]) {
 action("placement-form", "submit", async () => {
   const fields = new FormData(byId("placement-form"));
   const answers = Object.fromEntries(placement.questions.map((q) => [q.id, Number(fields.get(q.id))]));
-  const submission = {version: placement.version, answers, interest: byId("placement-interest").value.trim() || null};
+  const submission = {version: placement.version, answers};
+  const interest = byId("placement-interest");
+  if (interest.value.trim() !== interest.defaultValue) submission.interest = interest.value.trim() || null;
   pendingPlacement = retryableSubmission(pendingPlacement, submission);
   let result;
   try {

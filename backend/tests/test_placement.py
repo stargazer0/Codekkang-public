@@ -70,9 +70,21 @@ def test_register_creates_account_and_hashed_session_then_allows_login(client, c
     assert client.post("/api/auth/login", json=CREDENTIALS, headers=HEADERS).json() == expected
 
 
+def test_register_saves_normalized_optional_interest_for_the_new_learner(client, cursor):
+    cursor.lastrowid = UNASSIGNED[0]
+    cursor.fetchone.return_value = None
+    response = client.post("/api/auth/register", json={**CREDENTIALS, "interest": "  야구,   음악 "}, headers=HEADERS)
+    assert response.status_code == 201
+    interest_writes = [c.args[1] for c in cursor.execute.call_args_list if "INSERT INTO user_project_interests" in c.args[0]]
+    assert interest_writes == [(UNASSIGNED[0], "야구, 음악")]
+    session = next(c for c in cursor.execute.call_args_list if "INSERT INTO sessions" in c.args[0])
+    assert session.args[1][1] == UNASSIGNED[0]
+
+
 @pytest.mark.parametrize("patch", [
     {"username": "ab"}, {"username": "x" * 33}, {"username": "사용자"}, {"username": "user.name"},
     {"username": "ok\n"}, {"password": "short"}, {"password": "z" * 129}, {"projectSlug": "hard"},
+    {"interest": "가" * 201}, {"interest": ["야구"]},
 ])
 def test_invalid_register_does_not_echo_credentials_or_write(client, cursor, patch):
     value = {**CREDENTIALS, **patch}

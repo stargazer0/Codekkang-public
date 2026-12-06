@@ -28,10 +28,11 @@ def write(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
 
 
-def register(port):
+def register(port, *, interest=None):
     client = Client(port)
     credentials = {"username": "m3_" + uuid4().hex[:16], "password": PASSWORD}
-    account = client.request("POST", "/api/auth/register", credentials, status=201)
+    registration = {**credentials, "interest": interest} if interest is not None else credentials
+    account = client.request("POST", "/api/auth/register", registration, status=201)
     assert account["username"] == credentials["username"] and account["projectSlug"] is None
     assert client.request("GET", "/api/auth/me") == account
     Client(port).request("POST", "/api/auth/register", credentials, status=409)

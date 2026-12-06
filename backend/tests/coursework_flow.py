@@ -93,22 +93,31 @@ def run():
     assert outsider.request("GET", BASE + "/concepts")["concepts"] == catalog
     outsider.request("POST", submit, {"code": CORRECT}, status=404)
 
-    for code, passed, verdict in [(PARTIAL, 1, "오류"), (CORRECT, 3, "정답")]:
+    wrong = PARTIAL + f"\n# M_GRADE_REPAIR {key}"
+    for code, passed, verdict in [(wrong, 1, "오류"), (CORRECT, 3, "정답")]:
         latest = student.request("POST", submit, {"code": code})
         saved = latest["assignment"]
         assert saved["id"] == str(key) and saved["status"] == "graded" and saved["submission_code"] == code
         assert saved["grade"] == {"score": 100 * passed // 3, "verdict": verdict,
                                   "feedback": f"테스트 3개 중 {passed}개 통과 (시험용 채점)."}
         assert student.request("GET", BASE + "/current") == latest
+        if code == wrong:
+            assert student.request("POST", submit, {"code": wrong}) == latest
+            student.request("POST", "/api/auth/logout", {}, status=204)
+            student = Client(port)
+            student.request("POST", "/api/auth/login", credentials)
+            assert student.request("GET", BASE + "/current") == latest
 
     sql = f"""
         SELECT JSON_UNQUOTE(JSON_EXTRACT(grade_json,'$.metadata.request_id')),
                JSON_UNQUOTE(JSON_EXTRACT(grade_json,'$.metadata.model')),
-               JSON_EXTRACT(grade_json,'$.run_result.passed'), JSON_EXTRACT(grade_json,'$.run_result.total')
+               JSON_EXTRACT(grade_json,'$.run_result.passed'), JSON_EXTRACT(grade_json,'$.run_result.total'),
+               JSON_EXTRACT(grade_json,'$.metadata.grade_attempts')
         FROM coursework_submissions WHERE assignment_id='{key}' ORDER BY code_hash
     """
     stored = [line.split("\t") for line in query(sql)]
-    assert sorted(row[1:] for row in stored) == [["coursework-ci-stub", "1", "3"], ["coursework-ci-stub", "3", "3"]]
+    assert sorted(row[1:] for row in stored) == [
+        ["coursework-ci-stub", "1", "3", "2"], ["coursework-ci-stub", "3", "3", "1"]]
     assert len({UUID(row[0]) for row in stored}) == 2
     assert student.request("POST", submit, {"code": CORRECT}) == latest
     assert [line.split("\t") for line in query(sql)] == stored

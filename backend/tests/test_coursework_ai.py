@@ -182,6 +182,117 @@ def test_unsafe_and_oversized_submissions_are_never_sent_for_grading():
     assert run_tests(loop, tests) == {"type": "tests", "passed": 2, "total": 2, "failures": []}
 
 
+@pytest.fixture
+def grade_wrong_answer(monkeypatch):
+    from backend.app.integrations import coursework_ai as ai
+
+    def run(handler):
+        monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
+            ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
+        snapshot = {"level": "중급", "form": "function", "problem": dict(ai.PROBLEM), "rubric": {"criteria": CRITERIA},
+                    "concept_list": ["함수"], "tests": ["assert total_minutes([1, 2]) == 3"], "solution": ai.REFERENCE_CODE}
+        result = asyncio.run(ai.grade_coursework(snapshot, "def total_minutes(minutes):\n    return 0"))
+        assert snapshot["problem"] == ai.PROBLEM
+        return result
+
+    return run
+
+
+@pytest.mark.parametrize("failure,field", [
+    ("total", "score"), ("label", "items[0].item"), ("max", "items[0].max"), ("earned", "items[0].earned"),
+    ("reason", "items[0].reason"), ("verdict", "verdict"), ("feedback", "feedback"), ("empty_feedback", "feedback"),
+    ("missing_items", "items"), ("invalid_json", "JSON"), ("bad_json", "JSON"),
+    ("bad_result_unicode", "UTF-8"), ("nonfinite_result", "JSON"),
+])
+def test_grading_repairs_only_the_response_for_same_wrong_answer(grade_wrong_answer, failure, field):
+    calls = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        calls.append(payload)
+        envelope = response("grade", payload).json()
+        result = envelope["result"]
+        result.update(score=10, verdict="오류", feedback="입력 목록을 실제로 합산하세요.")
+        result["items"][0]["earned"], result["items"][1]["earned"] = 0, 10
+        if len(calls) == 1:
+            if failure == "total":
+                result["score"] = 99
+            elif failure == "label":
+                result["items"][0]["item"] = "PRIVATE-RAW-MODEL-TEXT"
+            elif failure == "max":
+                result["items"][0]["max"] = 71
+            elif failure == "earned":
+                result["items"][0]["earned"] = True
+            elif failure == "reason":
+                result["items"][0]["reason"] = None
+            elif failure == "verdict":
+                result["verdict"] = "오답"
+            elif failure == "feedback":
+                result["feedback"] = None
+            elif failure == "empty_feedback":
+                result["feedback"] = "  "
+            elif failure == "missing_items":
+                result["items"] = []
+            elif failure == "bad_json":
+                return httpx.Response(200, content=b"not-json")
+            elif failure == "invalid_json":
+                envelope.update(ok=False, error="invalid_json", detail="PRIVATE-RAW-MODEL-TEXT")
+                return httpx.Response(502, json=envelope)
+            elif failure in ("nonfinite_result", "bad_result_unicode"):
+                result["errors"] = [float("nan") if failure == "nonfinite_result" else chr(0xD800)]
+                return httpx.Response(200, content=json.dumps(envelope, ensure_ascii=True).encode("ascii"))
+        return httpx.Response(200, json=envelope)
+
+    grade = grade_wrong_answer(handler)
+    first, repair = calls
+    assert first["request_id"] != repair["request_id"] and repair["step"] == first["step"] == "grade"
+    assert first["problem"]["intent"] and repair["problem"]["intent"].startswith(first["problem"]["intent"])
+    feedback = repair["problem"]["intent"][len(first["problem"]["intent"]):]
+    assert field in feedback and "PRIVATE-RAW-MODEL-TEXT" not in feedback
+    for key in ("criteria", "submission", "run_result", "concept_list"):
+        assert repair[key] == first[key]
+    assert first["criteria"] == CRITERIA and "solution" not in repair and "answer" not in repair
+    assert grade["score"] == 10 and grade["verdict"] == "오류" and grade["run_result"]["passed"] == 0
+    assert grade["metadata"]["grade_attempts"] == 2 and grade["metadata"]["request_id"] == repair["request_id"]
+    assert field in grade["metadata"]["repair_feedback"] and "PRIVATE-RAW-MODEL-TEXT" not in grade["metadata"]["repair_feedback"]
+
+
+@pytest.mark.parametrize("failure,expected_calls", [
+    ("invalid_items", 2), ("unauthorized", 1), ("network", 1), ("fake", 1), ("wrong_request_id", 1),
+    ("bad_meta_unicode", 1), ("fake_invalid_json", 1),
+])
+def test_invalid_grades_never_become_scores(grade_wrong_answer, failure, expected_calls):
+    from backend.app.integrations.coursework_ai import CourseworkError
+
+    calls = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        calls.append(payload)
+        if failure == "unauthorized":
+            return httpx.Response(401)
+        if failure == "network":
+            raise httpx.ConnectError("offline", request=request)
+        envelope = response("grade", payload).json()
+        if failure == "invalid_items":
+            envelope["result"]["items"] = []
+        elif failure == "fake":
+            envelope["meta"]["fake"] = True
+        elif failure == "fake_invalid_json":
+            envelope.update(ok=False, error="invalid_json")
+            envelope["meta"]["fake"] = True
+        elif failure == "bad_meta_unicode":
+            envelope["meta"]["model"] = chr(0xD800)
+            return httpx.Response(200, content=json.dumps(envelope, ensure_ascii=True).encode("ascii"))
+        else:
+            envelope["request_id"] = "not-this-request"
+        return httpx.Response(200, json=envelope)
+
+    with pytest.raises(CourseworkError):
+        grade_wrong_answer(handler)
+    assert len(calls) == expected_calls
+
+
 def test_runner_resets_mutable_inputs_and_accounts_for_runtime_and_syntax_errors():
     from backend.app.integrations.coursework_runner import UnsupportedProgram, run_tests
 

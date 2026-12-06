@@ -1554,6 +1554,18 @@
       "RegisterRequest": {
         "additionalProperties": false,
         "properties": {
+          "interest": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interest"
+          },
           "password": {
             "maxLength": 128,
             "minLength": 8,

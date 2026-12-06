@@ -19,10 +19,12 @@ def run():
     port = web_port()
     root = Path("content")
     form = read(root / read(root / "manifest.json")["placementForm"])
-    client, credentials = register(port)
+    client, credentials = register(port, interest=" 야구 ")
+    client = relogin(client, credentials)
+    assert client.request("GET", PREFERENCE) == {"interest": "야구"}
     second_session = Client(port)
     second_session.request("POST", "/api/auth/login", credentials)
-    placement = submit_race([client, second_session], {**submit_body(form, 0), "interest": " 야구 "}, same_key=True)
+    placement = submit_race([client, second_session], submit_body(form, 0), same_key=True)
     assert client.request("GET", PREFERENCE) == {"interest": "야구"}
     slug = placement["projectSlug"]
     path = "/api/projects/" + slug + "?version=1"

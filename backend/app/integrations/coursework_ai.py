@@ -41,6 +41,12 @@ class RejectedExercise(CourseworkError):
         self.feedback = feedback
 
 
+class RejectedGrade(CourseworkError):
+    def __init__(self, feedback, reason="invalid_response"):
+        super().__init__(f"grade: {reason}")
+        self.feedback = feedback
+
+
 # The department's generate prompt forwards interest, but ignores additional JSON keys.
 RUNNER_INSTRUCTIONS = """CcleCcle Python 실행기 출제 조건:
 선택한 개념을 한 개의 짧은 순수 함수로 연습시킨다. 자동 선택이면 아래 문법으로 풀 수 있는 개념을 목록에서 고른다.
@@ -165,29 +171,51 @@ def configured_client():
         raise CourseworkError("coursework: unconfigured") from None
 
 
+def _check_utf8_json(value):
+    # MariaDB stores the accepted response as UTF-8 JSON with finite numbers.
+    json.dumps(value, ensure_ascii=False, allow_nan=False).encode("utf-8")
+
+
 def _decode(data, status, step, request_id):
-    body = _object(data)
+    try:
+        body = _object(data)
+    except (ValueError, RecursionError):
+        if step == "grade" and status == 200:
+            raise RejectedGrade("채점 응답을 중복 키가 없는 완전한 JSON 객체 하나로 반환하세요.") from None
+        raise
     if body.get("request_id") != request_id or body.get("step") != step:
         raise ValueError("Response does not match the request")
+    meta = body.get("meta")
+    if isinstance(meta, dict) and "fake" in meta and meta["fake"] is not False:
+        raise CourseworkError(f"{step}: fake_provider")
     if body.get("ok") is False:
         error = body.get("error")
+        if step == "grade" and error == "invalid_json":
+            raise RejectedGrade("학과 서버의 JSON 형식 검사가 실패했습니다. 필수 필드와 자료형을 확인하세요.", "invalid_json")
         if isinstance(error, str) and error in UPSTREAM_ERRORS:
             raise CourseworkError(f"{step}: {error}")
         raise ValueError("Unknown upstream error")
-    result, meta = body.get("result"), body.get("meta")
-    if status != 200 or body.get("ok") is not True or not isinstance(result, dict) or not isinstance(meta, dict):
+    result = body.get("result")
+    if status != 200 or body.get("ok") is not True or not isinstance(meta, dict):
         raise ValueError("Invalid success envelope")
-    if "fake" in meta and meta["fake"] is not False:
-        raise CourseworkError(f"{step}: fake_provider")
-    # The accepted payload is subsequently written to a UTF-8 JSON column.
-    # Reject invalid Unicode and non-finite JSON numbers at the wire boundary.
-    json.dumps(body, ensure_ascii=False, allow_nan=False).encode("utf-8")
     elapsed = meta.get("elapsed_sec")
     if (not isinstance(meta.get("model"), str) or not 0 < len(meta["model"]) <= 150
             or type(elapsed) not in (int, float) or not 0 <= elapsed < float("inf")
             or type(meta.get("cold_start")) is not bool
             or type(meta.get("retried")) is not int or meta["retried"] < 0):
         raise ValueError("Invalid metadata")
+    if step == "grade":
+        _check_utf8_json({k: v for k, v in body.items() if k != "result"})
+        if not isinstance(result, dict):
+            raise RejectedGrade("result에 채점 필드가 담긴 JSON 객체를 반환하세요.")
+        try:
+            _check_utf8_json(result)
+        except (ValueError, RecursionError):
+            raise RejectedGrade("result를 올바른 UTF-8 JSON으로 반환하세요. 모든 숫자는 유한해야 합니다.") from None
+    else:
+        if not isinstance(result, dict):
+            raise ValueError("Expected a result object")
+        _check_utf8_json(body)
     return result, {"request_id": request_id, **{k: meta[k] for k in ("model", "elapsed_sec", "cold_start", "retried")}}
 
 
@@ -210,22 +238,32 @@ def _rubric(result):
 def _grade(result, points):
     items = result.get("items")
     if not isinstance(items, list) or len(items) != len(points):
-        raise CourseworkError("grade: invalid_response")
+        raise RejectedGrade(f"items에는 0점 항목을 포함해 기준표의 {len(points)}개 항목을 모두 한 번씩 넣으세요.")
     seen = set()
     score = 0
-    for row in items:
+    for index, row in enumerate(items):
         label = row.get("item") if isinstance(row, dict) else None
-        if (not isinstance(label, str) or label not in points or label in seen or type(row.get("max")) is not int
-                or row["max"] != points[label] or type(row.get("earned")) is not int
-                or not 0 <= row["earned"] <= row["max"] or not isinstance(row.get("reason"), str)):
-            raise CourseworkError("grade: invalid_response")
+        if not isinstance(label, str) or label not in points or label in seen:
+            raise RejectedGrade(f"items[{index}].item에 아직 사용하지 않은 criteria의 항목명을 정확하게 복사하세요.")
+        if type(row.get("max")) is not int or row["max"] != points[label]:
+            raise RejectedGrade(f"items[{index}].max에 해당 항목의 원래 배점 {points[label]}을 정수로 넣으세요.")
+        if type(row.get("earned")) is not int or not 0 <= row["earned"] <= points[label]:
+            raise RejectedGrade(f"items[{index}].earned에 0부터 해당 배점 {points[label]} 사이의 정수를 넣으세요.")
+        if not isinstance(row.get("reason"), str):
+            raise RejectedGrade(f"items[{index}].reason에 해당 항목의 채점 이유를 문자열로 넣으세요.")
         seen.add(label)
         score += row["earned"]
-    if (type(result.get("score")) is not int or result["score"] != score
-            or result.get("verdict") not in ("정답", "오류", "의도와 다름")
-            or not all(isinstance(result.get(k), list) for k in ("errors", "improvements", "concepts_to_review"))
-            or not all(isinstance(result.get(k), str) for k in ("feedback", "fixed_code"))):
-        raise CourseworkError("grade: invalid_response")
+    if type(result.get("score")) is not int or result["score"] != score:
+        raise RejectedGrade("score는 새로 평가한 모든 items[].earned를 합산한 정수여야 합니다.")
+    if result.get("verdict") not in ("정답", "오류", "의도와 다름"):
+        raise RejectedGrade("verdict에는 정답, 오류, 의도와 다름 중 하나만 넣으세요.")
+    for key in ("errors", "improvements", "concepts_to_review"):
+        if not isinstance(result.get(key), list):
+            raise RejectedGrade(f"{key}를 JSON 배열로 반환하세요. 해당 내용이 없으면 []를 쓰세요.")
+    if not isinstance(result.get("feedback"), str) or not result["feedback"].strip():
+        raise RejectedGrade("feedback에 학습자가 읽을 수 있는 채점 피드백을 문자열로 넣으세요.")
+    if not isinstance(result.get("fixed_code"), str):
+        raise RejectedGrade("fixed_code를 문자열로 반환하세요. 수정 코드가 없으면 빈 문자열을 쓰세요.")
     return {"score": score, "verdict": result["verdict"], "criteria_count": len(points)}
 
 
@@ -363,18 +401,37 @@ async def generate_coursework(*, concept, concept_list, interest=None, recent_wr
     return snapshot
 
 
+async def _request_grade(client, snapshot, code, evidence):
+    rubric = snapshot["rubric"]
+    points = _rubric(rubric)
+    payload = {**_problem_request(snapshot), "criteria": rubric["criteria"], "concept_list": snapshot["concept_list"],
+               "run_result": evidence, "submission": code}
+    # The department template forwards problem.intent verbatim; unknown wire fields are ignored.
+    intent = (f"{payload['problem']['intent']}\n\n[채점 결과 작성 형식]\n"
+              "오답과 0점 기준도 모두 items에 넣으세요. 각 item은 criteria의 이름 그대로 한 번, "
+              "max는 원래 배점, earned는 0부터 max까지의 정수, reason은 문자열입니다. "
+              "score는 earned의 합계이며 feedback에는 학습자가 읽을 피드백을 작성하세요.")
+    payload["problem"]["intent"] = intent
+    retry_metadata = {}
+    for attempt in (1, 2):
+        try:
+            result, meta = await client.request("grade", payload)
+            _grade(result, points)
+            return result, {**meta, **retry_metadata, "grade_attempts": attempt}
+        except RejectedGrade as error:
+            if attempt == 2:
+                raise
+            retry_metadata["repair_feedback"] = error.feedback
+            payload["problem"]["intent"] = f"{intent}\n이전 응답 검증 실패: {error.feedback}\n같은 제출과 기준표로 다시 채점하세요."
+
+
 async def grade_coursework(snapshot, code):
     client = configured_client()
     try:
         evidence = await asyncio.to_thread(runner.run_tests, code, snapshot["tests"])
     except (runner.UnsupportedProgram, RecursionError):
         raise CourseworkError("grade: unsupported_submission") from None
-    rubric = snapshot["rubric"]
-    result, meta = await client.request("grade", {
-        **_problem_request(snapshot), "criteria": rubric["criteria"], "concept_list": snapshot["concept_list"],
-        "run_result": evidence, "submission": code,
-    })
-    _grade(result, _rubric(rubric))
+    result, meta = await _request_grade(client, snapshot, code, evidence)
     graded = {k: result[k] for k in ("score", "verdict", "feedback", "items", "errors", "improvements")}
     if evidence["passed"] != evidence["total"] and graded["verdict"] == "정답":
         graded["verdict"] = "오류"

@@ -6,13 +6,14 @@ import json
 import re
 from uuid import uuid4
 
+from .integrations import coursework_runner as runner
 from .integrations.coursework_ai import CourseworkError, RejectedExercise, RejectedGrade, _grade
 
 
 CRITERIA = {"제목과 결과의 일치": 25, "지문과 풀이의 일치": 25, "주제와 입력값의 타당성": 25, "채점 예시의 일치": 25}
 
 
-def check_meaning(problem, fn, cases):
+def check_meaning(problem, fn, cases, deadline):
     title, prose = problem["title"], problem["story"] + "\n" + problem["intent"]
     # An ordinal search and an extreme are different goals. First occurrence
     # of an extreme (e.g. its index on a tie) is a legitimate separate task.
@@ -25,6 +26,23 @@ def check_meaning(problem, fn, cases):
         if (identifier in names and identifier not in used and
                 re.search(metric + r"(?:\s*성공)?\s*여부", title + "\n" + prose)):
             raise RejectedExercise("판별하려는 야구 기록과 참조 함수가 읽는 입력이 다릅니다. 홈런과 도루의 의미를 구분하세요.", "metric_role")
+    if set(names) - used:
+        raise RejectedExercise("참조 함수가 읽지 않는 입력이 있습니다. 문제 해결에 필요한 값만 매개변수로 두고 지문·예시를 맞추세요.",
+                               "unused_input")
+    if ("정렬" in title and re.search(r"길이|글자\s*수|숫자|수치|오름차순|내림차순", title) and len(names) == 1 and
+            all(isinstance(c["args"][0], list) and isinstance(c["output"], list) and
+                all(type(v) in (int, float) for v in c["output"]) for c in cases)
+            and not re.search(r"짝수|홀수|절댓값|나머지|우선순위|정렬\s*(?:여부|검사|확인)", title + prose)):
+        for c in cases:
+            values, ordered = c["args"][0], c["output"]
+            if len(set(ordered)) < 2:
+                continue
+            # Sorting numeric results by their stated value should give the
+            # same sequence even when the input order is reversed.
+            reverse = runner.evaluate_function(fn, [values[::-1]], deadline)
+            if (reverse != ordered or ordered not in (sorted(ordered), sorted(ordered, reverse=True))):
+                raise RejectedExercise("제목은 정렬을 요구하지만 입력 순서를 바꾸면 숫자 목록이 같은 정렬 결과가 되지 않습니다. "
+                                       "정렬 기준과 방향을 명시하고 구현하거나, 원래 순서를 유지하는 변환이라면 제목을 바꾸세요.", "title_operation")
     if (re.search(r"(?:음표|곡|트랙|재생)(?:의|별)?\s*(?:재생\s*)?(?:길이|시간)", prose)
             and not re.search(r"시간차|시차|오프셋|편차|(?:길이|시간)(?:의|가)?\s*(?:차이|변화|증감)", prose)):
         for i, name in enumerate(names):

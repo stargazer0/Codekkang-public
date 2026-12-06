@@ -172,7 +172,7 @@ def _analysis(result, concept_list):
             f"문제 설명에서 실행기가 지원하지 않는 {required[1]} 사용을 요구합니다. "
             "story와 intent를 실행 가능한 참조 함수의 동작에 맞게 작성하세요.", "description_syntax")
     details = grading_rules(instructions, fn, cases, deadline)
-    check_meaning(problem, fn, cases)
+    check_meaning(problem, fn, cases, deadline)
     if details:
         instructions += "\n" + "\n".join(details)
     if rule:

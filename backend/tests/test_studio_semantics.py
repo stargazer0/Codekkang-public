@@ -39,6 +39,24 @@ def test_note_duration_bound_constrains_each_measurement_and_allows_an_empty_inp
     assert studio._analysis(sample | {"story": "입력 원소는 음표의 길이입니다. 각 길이는 1 이상의 정수입니다."}, ["반복문"])
 
 
+def test_sorting_a_numeric_measurement_must_order_the_result_on_reversed_inputs():
+    lines = exercise("def lengths(lines):", "    out = []\n    for line in lines:\n        out.append(len(line))\n    return out",
+                     [([["hello", "hi"]], [5, 2]), ([["abc"]], [3]), ([[]], [])])
+    with pytest.raises(RejectedExercise, match="title_operation"):
+        studio._analysis(lines | {"title": "가사 길이 정렬하기"}, ["반복문"])
+    assert studio._analysis(lines | {"title": "가사 줄마다 글자 수 구하기"}, ["반복문"])
+    sorted_lines = {**lines, "solution": lines["solution"].replace("return out", "return sorted(out)"),
+                    "tests": [lines["tests"][0].replace("[5, 2]", "[2, 5]"), *lines["tests"][1:]]}
+    assert studio._analysis(sorted_lines | {"title": "가사 길이 정렬하기"}, ["반복문"])
+
+
+def test_exercise_requiring_irrelevant_input_is_sent_back_for_repair():
+    redundant = exercise("def next_song(current_song, queue):", "    return queue[0] if queue else '끝'",
+                         [(["A", ["B"]], "B"), (["C", []], "끝"), (["D", ["E"]], "E")])
+    with pytest.raises(RejectedExercise, match="unused_input"):
+        studio._analysis(redundant, ["반복문"])
+
+
 def test_each_new_project_finishes_with_the_department_task_it_advertises(monkeypatch):
     provider(monkeypatch, [EXERCISE, LONGEST])
     projects = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))

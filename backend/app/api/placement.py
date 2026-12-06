@@ -7,6 +7,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
 from ..attribution import Attribution
 from ..database import transaction
+from ..personal_projects import Interest, preview_project, publish_project, save_interest
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_learner, mutation, require_token
 
 
@@ -31,6 +32,7 @@ class PlacementForm(BaseModel):
 
 class PlacementSubmission(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    interest: Interest = None
     version: StrictInt = Field(ge=1, le=4294967295)
     answers: dict[
         Annotated[str, Field(min_length=1, max_length=64)],
@@ -130,16 +132,21 @@ def submit_placement(body: PlacementSubmission, token: SessionToken) -> Placemen
         learner = _lock_learner(cursor, digest)
         cursor.execute(
             """
-            SELECT form_version, score, level, project_slug, project_version, submission_key, answers_json
-            FROM placement_results WHERE user_id = %s
+            SELECT r.form_version, r.score, r.level, r.project_slug, r.project_version, r.submission_key,
+                   r.answers_json, ip.interest
+            FROM placement_results AS r
+            LEFT JOIN interest_projects AS ip ON (ip.user_id, ip.project_slug, ip.version)
+                                                = (r.user_id, r.project_slug, r.project_version)
+            WHERE r.user_id = %s
             """,
             (learner.id,),
         )
         previous = cursor.fetchone()
         if previous:
-            version, score, level, slug, project_version, prior_key, recorded = previous
+            version, score, level, slug, project_version, prior_key, recorded, original_interest = previous
             prior_answers = json.loads(recorded)
-            if (prior_key, version, prior_answers) != (key, body.version, body.answers):
+            if ((prior_key, version, prior_answers) != (key, body.version, body.answers)
+                    or "interest" in body.model_fields_set and body.interest != original_interest):
                 raise HTTPException(409, "Placement already completed.")
             return PlacementResult(
                 score=score, maxScore=len(prior_answers), level=level, projectSlug=slug,
@@ -153,13 +160,13 @@ def submit_placement(body: PlacementSubmission, token: SessionToken) -> Placemen
             SELECT f.document, COALESCE(
                 (SELECT form_version FROM placement_drafts WHERE user_id = %s),
                 a.version
-            ), newer.document
+            ), newer.document, (SELECT interest FROM user_project_interests WHERE user_id = %s)
             FROM placement_forms AS f
             LEFT JOIN active_placement AS a ON a.singleton = 1
             LEFT JOIN placement_forms AS newer ON newer.version = a.version AND newer.version <> f.version
             WHERE f.version = %s
             """,
-            (learner.id, body.version),
+            (learner.id, learner.id, body.version),
         )
         row = cursor.fetchone()
         if row is None:
@@ -167,6 +174,18 @@ def submit_placement(body: PlacementSubmission, token: SessionToken) -> Placemen
         if body.version != row[1]:
             raise HTTPException(409, "Submit the placement form issued to this learner.")
         result = _grade(json.loads(row[0]), body.answers, json.loads(row[2]) if row[2] else None)
+        interest = row[3]
+        if "interest" in body.model_fields_set:
+            interest = body.interest
+            if interest != row[3]:
+                save_interest(cursor, learner.id, interest)
+        if interest:
+            level = "INTERMEDIATE" if result.level == "intermediate" else "BEGINNER"
+            plan = preview_project(cursor, learner.id, interest, level)
+            if plan:
+                publish_project(cursor, learner.id, plan)
+                result.projectSlug = plan.document["slug"]
+                result.projectVersion = plan.document["version"]
         cursor.execute(
             "INSERT INTO assignments(user_id, project_slug, version) VALUES (%s, %s, %s)",
             (learner.id, result.projectSlug, result.projectVersion),

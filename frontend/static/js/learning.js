@@ -38,6 +38,8 @@ function clearAccount() {
   for (const id of ["past-projects", "word-list", "dictionary-list", "review-list", "recommended-reason"]) byId(id).replaceChildren();
   byId("register-form").reset();
   byId("login-form").reset();
+  byId("placement-interest").value = "";
+  closeInterestEditor();
 }
 
 async function request(path, body, method = "POST") {
@@ -141,7 +143,8 @@ function retryableSubmission(previous, fields) {
   return {intent, body: {...fields, submissionKey: submissionKey()}};
 }
 
-function metadata(isSample, version) {
+function metadata(isSample, version, slug) {
+  if (slug?.startsWith("interest-")) return "관심사 맞춤 · 자체 학습 템플릿 · 버전 " + version;
   return (isSample ? "임시 샘플 · " : "") + "버전 " + version;
 }
 
@@ -165,6 +168,8 @@ function attributionDetails(credit) {
 
 async function showAssignment(user, result) {
   learner = user;
+  closeInterestEditor();
+  byId("project-preferences").hidden = !user.projectSlug;
   byId("assignment-title").textContent = user.projectSlug ? "내 프로젝트" : "수준 평가";
   byId("learner").textContent = user.username + (user.projectSlug
     ? "님의 학습을 이어가세요." : "님, 수준 평가를 마치면 프로젝트가 배정됩니다.");
@@ -188,6 +193,39 @@ async function showAssignment(user, result) {
     }
   }
 }
+
+function closeInterestEditor() {
+  byId("interest-form").hidden = true;
+  byId("interest-form").reset();
+  byId("edit-interest").setAttribute("aria-expanded", "false");
+  byId("interest-status").textContent = "";
+}
+
+action("edit-interest", "click", async () => {
+  if (!byId("interest-form").hidden) {
+    closeInterestEditor();
+    return;
+  }
+  const {interest} = await request("/api/projects/interest");
+  byId("interest-status").textContent = "";
+  byId("saved-interest").value = interest ?? "";
+  byId("interest-form").hidden = false;
+  byId("edit-interest").setAttribute("aria-expanded", "true");
+  byId("saved-interest").focus();
+});
+
+action("interest-form", "submit", async () => {
+  const input = byId("saved-interest");
+  input.readOnly = true;
+  try {
+    const {interest} = await request("/api/projects/interest", {interest: input.value.trim() || null}, "PUT");
+    input.value = interest ?? "";
+    byId("interest-status").textContent = interest
+      ? "관심사 ‘" + interest + "’를 저장했습니다." : "다음 프로젝트는 수준별 기본 추천을 받습니다.";
+  } finally {
+    input.readOnly = false;
+  }
+});
 
 async function enterAccount(user) {
   if (location.hash === "#coursework") {
@@ -247,7 +285,8 @@ for (const route of ["login", "register"]) {
 action("placement-form", "submit", async () => {
   const fields = new FormData(byId("placement-form"));
   const answers = Object.fromEntries(placement.questions.map((q) => [q.id, Number(fields.get(q.id))]));
-  pendingPlacement = retryableSubmission(pendingPlacement, {version: placement.version, answers});
+  const submission = {version: placement.version, answers, interest: byId("placement-interest").value.trim() || null};
+  pendingPlacement = retryableSubmission(pendingPlacement, submission);
   let result;
   try {
     result = await request("/api/placement/attempts", pendingPlacement.body);
@@ -329,7 +368,9 @@ async function openProject(slug = learner.projectSlug, version, stepId) {
   pendingAnswer = null;
   byId("project-title").textContent = project.title;
   const assignedLevel = nextLevels[project.nextLevel];
-  byId("project-meta").textContent = (assignedLevel ? assignedLevel + " · " : "") + metadata(project.isSample, project.version);
+  byId("project-meta").textContent = (assignedLevel ? assignedLevel + " · " : "") + metadata(project.isSample, project.version, project.slug);
+  byId("project-overview").hidden = !project.overview;
+  byId("project-overview").textContent = project.overview ?? "";
   byId("project-credit").replaceChildren(...(project.attribution ? [attributionDetails(project.attribution)] : []));
   byId("step-number").textContent = project.stepNumber + "단계 / 전체 " + project.progress.total + "단계";
   byId("step-title").textContent = project.step.title;
@@ -574,7 +615,7 @@ function renderRecommendation(r) {
   const awaiting = r.action === "assess";
   byId("recommended-title").textContent = awaiting ? "함수 평가 후 다음 프로젝트를 배정합니다" : r.projectTitle;
   byId("recommended-meta").hidden = awaiting;
-  byId("recommended-meta").textContent = metadata(r.isSample, r.projectVersion) + (r.stepTitle ? " · " + r.stepTitle : "");
+  byId("recommended-meta").textContent = metadata(r.isSample, r.projectVersion, r.projectSlug) + (r.stepTitle ? " · " + r.stepTitle : "");
   byId("recommended-reason").textContent = r.reason;
   const follow = byId("follow-recommendation");
   follow.hidden = awaiting;

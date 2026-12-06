@@ -131,7 +131,8 @@ def test_started_level_survives_catalog_retirement_and_does_not_reuse_lower_leve
         [("market", 3, "장보기", "s0", "장보기", 100, 1), ("ticket", 2, "승차권", "start", "첫 단계", 0, 0)],
         [], [],
     ]
-    result, evidence = api._decision(cursor, user)
+    result, evidence, plan = api._decision(cursor, user)
+    assert plan is None
     assert (result.initialLevel, result.currentLevel, result.targetLevel) == ("basic", "intermediate", "intermediate")
     assert result.evidence.completedProjects == 0 and result.action == "continue" and not evidence["candidates"]
     assert result.isSample is False
@@ -145,7 +146,8 @@ def test_legacy_demo_without_placement_reopens_pinned_sample_step(monkeypatch):
     user = auth.Learner(4, "demo", "lunch-total", 1)
     cursor.fetchone.side_effect = [None, None, (NOW.replace(tzinfo=None),)]
     cursor.fetchall.side_effect = [[], [("lunch-total", 1, "점심", "sum", "합계", 0, 1)], [], []]
-    result, evidence = api._decision(cursor, user)
+    result, evidence, plan = api._decision(cursor, user)
+    assert plan is None
     assert evidence["initialPlacement"] is None and result.evidence.recentQuestions == 0
     assert (result.initialLevel, result.action, result.stepId, result.isSample) == ("beginner", "continue", "sum", True)
 
@@ -168,10 +170,11 @@ def login(client):
     client.cookies.set(auth.SESSION_COOKIE, "s" * 43)
 
 
-def arrange_decision(cursor, *, saved=False):
+def arrange_decision(cursor, *, saved=False, interest=None, sequence=1, variant=1):
     cursor.fetchone.side_effect = [
         USER, ("basic", 4, "market", 3), (json.dumps({"steps": [{"id": "s1"}, {"id": "s0"}]}),),
-        (NOW.replace(tzinfo=None),), (1,) if saved else None,
+        (NOW.replace(tzinfo=None),), (interest,) if interest else None,
+        *([(sequence, variant)] if interest else []), (1,) if saved else None,
     ]
     cursor.fetchall.side_effect = [
         [],
@@ -229,13 +232,13 @@ def test_start_atomic_pins_stale_check_and_idempotent_replay(client, cursor, mon
     data = outcome([]).model_dump()
     key = "a" * 64
     saved = json.dumps({**data, "decisionKey": key})
-    latest = Mock(return_value=(api.Recommendation(**data, decisionKey="b"*64), {}))
+    latest = Mock(return_value=(api.Recommendation(**data, decisionKey="b"*64), {}, None))
     monkeypatch.setattr(api, "_decision", latest)
     cursor.fetchone.side_effect = [USER, (saved, None)]
     body = {"decisionKey": key}
     assert client.post("/api/recommendations/start", headers=HEADERS, json=body).status_code == 409
     assert not any("UPDATE assignments" in c.args[0] for c in cursor.execute.call_args_list)
-    latest.return_value = (api.Recommendation(**data, decisionKey=key), {})
+    latest.return_value = (api.Recommendation(**data, decisionKey=key), {}, None)
     cursor.fetchone.side_effect = [USER, (saved, None)]
     result = client.post("/api/recommendations/start", headers=HEADERS, json=body)
     assert result.json() == {"projectSlug": data["projectSlug"], "projectVersion": data["projectVersion"]}
@@ -265,3 +268,53 @@ def test_pending_assessment_cannot_start_a_new_project_but_legacy_started_receip
     cursor.fetchone.side_effect = [USER, (json.dumps(legacy), key)]
     assert client.post("/api/recommendations/start", headers=HEADERS, json=body).json() == {
         "projectSlug": "retired-project", "projectVersion": 2}
+
+
+def test_interest_preview_is_stable_across_reads_and_writes_nothing_until_start(client, cursor):
+    login(client)
+    decisions = []
+    for interest in ("야구", "야구", "음악"):
+        arrange_decision(cursor, interest=interest)
+        response = client.get("/api/recommendations/next")
+        assert response.status_code == 200
+        decisions.append(response.json())
+    first, same, changed = decisions
+    assert first == same and first["decisionKey"] != changed["decisionKey"]
+    assert first["action"] == "start" and first["reasonCode"] == "interest_project"
+    assert "야구" in first["projectTitle"] and first["nextLevel"] == "BEGINNER"
+    assert first["isSample"] is False and first["stepId"] is None
+    assert not any("INSERT" in c.args[0] for c in cursor.execute.call_args_list)
+    cursor.reset_mock()
+    arrange_decision(cursor, interest="야구", sequence=3, variant=3)
+    exhausted = client.get("/api/recommendations/next").json()
+    assert exhausted["reasonCode"] == "default_beginner" and exhausted["projectSlug"] == "count"
+
+
+def test_personal_start_rechecks_preview_then_publishes_one_immutable_pin(client, cursor, monkeypatch):
+    login(client)
+    user = auth.Learner(*USER)
+    arrange_decision(cursor, interest="야구")
+    cursor.fetchone()  # consume simulated session row for direct rule evaluation
+    personal, evidence, plan = api._decision(cursor, user)
+    assert personal.decisionKey.startswith("p")
+    assert evidence["personalProject"]["documentHash"] == plan.evidence()["documentHash"]
+    latest = Mock(return_value=(personal, evidence, plan))
+    monkeypatch.setattr(api, "_decision", latest)
+    cursor.reset_mock()
+    cursor.fetchone.side_effect = [USER, None, USER, None]
+    stale = client.post("/api/recommendations/start", headers=HEADERS, json={"decisionKey": "p" + "a"*63})
+    assert stale.status_code == 409
+    assert not any("INSERT" in c.args[0] for c in cursor.execute.call_args_list)
+    body = {"decisionKey": personal.decisionKey}
+    started = client.post("/api/recommendations/start", headers=HEADERS, json=body)
+    assert started.json() == {"projectSlug": personal.projectSlug, "projectVersion": 1}
+    writes = cursor.execute.call_args_list
+    assert sum("INSERT INTO course_projects" in c.args[0] for c in writes) == 1
+    assert any("INSERT INTO recommendation_decisions" in c.args[0] for c in writes)
+    assert writes[-1].args[1] == (USER[0], personal.decisionKey)
+    cursor.reset_mock()
+    latest.reset_mock()
+    cursor.fetchone.side_effect = [USER, (personal.model_dump_json(), personal.decisionKey)]
+    assert client.post("/api/recommendations/start", headers=HEADERS, json=body).json() == started.json()
+    latest.assert_not_called()
+    assert not any("INSERT" in c.args[0] for c in cursor.execute.call_args_list)

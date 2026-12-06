@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from pymysql.err import IntegrityError
 
 from backend.app import passwords
-from backend.app.api import auth, placement
+from backend.app.api import auth, placement, project_interest
 from backend.app.main import app
 
 
@@ -41,7 +41,7 @@ def client():
 @pytest.fixture
 def cursor(monkeypatch):
     cursor = Mock()
-    for module in (auth, placement):
+    for module in (auth, placement, project_interest):
         monkeypatch.setattr(module, "transaction", lambda: nullcontext(cursor))
     return cursor
 
@@ -143,7 +143,7 @@ def test_licensed_form_exposes_each_question_source_without_answer_key(signed_in
 def test_unassigned_sample_draft_earns_its_own_score_and_enters_current_licensed_course(signed_in, cursor):
     live = {**FORM, "version": 6, "isSample": False,
             "bands": [{**b, "projectSlug": "licensed-" + b["level"], "projectVersion": 1} for b in FORM["bands"]]}
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], json.dumps(live))]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], json.dumps(live), None)]
     result = signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS)
     assert result.status_code == 200
     assert result.json() == {"formVersion": FORM["version"], "score": 1, "maxScore": 2, "level": "basic",
@@ -165,7 +165,7 @@ def test_assigned_learner_can_read_active_form_without_creating_a_draft(signed_i
 def test_attempt_grades_the_requested_version_and_pins_assignment(
     signed_in, cursor, answers, score, level, slug, project_version,
 ):
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None, None)]
     response = signed_in.post("/api/placement/attempts", json={**BODY, "answers": answers}, headers=HEADERS)
     assert response.status_code == 200
     assert response.json() == {
@@ -175,7 +175,7 @@ def test_attempt_grades_the_requested_version_and_pins_assignment(
     isolation, learner, previous, selected, assignment, result, cleanup = cursor.execute.call_args_list
     assert "READ COMMITTED" in isolation.args[0] and "FOR UPDATE" in learner.args[0]
     assert previous.args[1] == (UNASSIGNED[0],)
-    assert selected.args[1] == (UNASSIGNED[0], 5)
+    assert selected.args[1] == (UNASSIGNED[0], UNASSIGNED[0], 5)
     assert assignment.args[1] == (UNASSIGNED[0], slug, project_version)
     assert result.args[1][:-1] == (UNASSIGNED[0], 5, score, level, slug, project_version, BODY["submissionKey"])
     assert json.loads(result.args[1][-1]) == answers
@@ -183,7 +183,7 @@ def test_attempt_grades_the_requested_version_and_pins_assignment(
 
 
 def test_cannot_submit_version_other_than_draft_or_current_undrafted_version(signed_in, cursor):
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 6, None)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 6, None, None)]
     assert signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).status_code == 409
     assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
 
@@ -194,7 +194,7 @@ def test_cannot_submit_version_other_than_draft_or_current_undrafted_version(sig
 ])
 def test_recorded_result_replays_only_for_identical_intent(signed_in, cursor, patch, status):
     cursor.fetchone.side_effect = [
-        (*UNASSIGNED[:2], "medium", 2), (5, 1, "basic", "medium", 2, BODY["submissionKey"], '{"a":0,"b":2}'),
+        (*UNASSIGNED[:2], "medium", 2), (5, 1, "basic", "medium", 2, BODY["submissionKey"], '{"a":0,"b":2}', None),
     ]
     response = signed_in.post("/api/placement/attempts", json={**BODY, **patch}, headers=HEADERS)
     assert response.status_code == status
@@ -218,7 +218,7 @@ def test_assigned_legacy_account_cannot_replace_assignment(signed_in, cursor):
     {"answers": {}}, {"version": True}, {"version": 0}, {"submissionKey": "bad"}, {"userId": 33},
 ])
 def test_invalid_answers_or_spoofed_identity_cannot_assign(signed_in, cursor, patch):
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None, None)]
     assert signed_in.post("/api/placement/attempts", json={**BODY, **patch}, headers=HEADERS).status_code == 422
     assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
 
@@ -228,3 +228,58 @@ def test_missing_form_returns_404_without_writing(signed_in, cursor):
     assert signed_in.get("/api/placement").status_code == 404
     assert signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).status_code == 404
     assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
+
+
+def test_profile_interest_requires_session_marker_and_account_ownership(client, cursor):
+    path = "/api/projects/interest"
+    assert client.get(path).status_code == 401
+    client.cookies.set(auth.SESSION_COOKIE, "x" * 43)
+    assert client.put(path, json={"interest": "야구"}).status_code == 403
+    for body in ({}, {"userId": 99, "interest": "야구"}, {"interest": "가" * 201}, {"interest": "a\u0000b"}):
+        assert client.put(path, headers=HEADERS, json=body).status_code == 422
+    cursor.execute.assert_not_called()
+    cursor.fetchone.side_effect = [UNASSIGNED, UNASSIGNED, ("프로 야구",), UNASSIGNED]
+    assert client.put(path, headers=HEADERS, json={"interest": "  프로  야구  "}).json() == {"interest": "프로 야구"}
+    assert cursor.execute.call_args.args[1] == (UNASSIGNED[0], "프로 야구")
+    assert client.get(path).json() == {"interest": "프로 야구"}
+    assert cursor.execute.call_args.args[1] == (UNASSIGNED[0],)
+    assert client.put(path, headers=HEADERS, json={"interest": None}).json() == {"interest": None}
+    assert cursor.execute.call_args.args[1] == (UNASSIGNED[0], None)
+    assert not any("UPDATE assignments" in c.args[0] for c in cursor.execute.call_args_list)
+
+
+@pytest.mark.parametrize(("score", "level"), [(0, "BEGINNER"), (1, "BEGINNER"), (2, "INTERMEDIATE")])
+def test_placement_pins_three_private_stages_and_replays_original_interest(signed_in, cursor, score, level):
+    answers = {"a": int(score >= 1), "b": 2 if score == 2 else 0}
+    body = {**BODY, "answers": answers, "interest": "  야구 "}
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 5, None, None), (0, 0)]
+    response = signed_in.post("/api/placement/attempts", json=body, headers=HEADERS)
+    result = response.json()
+    slug = result["projectSlug"]
+    assert result["score"] == score and slug.startswith("interest-") and result["projectVersion"] == 1
+    writes = cursor.execute.call_args_list
+    owner = next(c.args[1] for c in writes if "INSERT INTO interest_projects" in c.args[0])
+    assert owner == (UNASSIGNED[0], slug, 1, "야구", 0, level)
+    doc = json.loads(next(c.args[1][2] for c in writes if "INSERT INTO course_projects" in c.args[0]))
+    assert doc["nextLevel"] == level and "야구" in doc["title"] and len(doc["steps"]) == 3
+    assert [len(c.args[1]) for c in cursor.executemany.call_args_list] == [3, 3]
+    assert not any("recommendation_candidates" in c.args[0] for c in writes)
+    previous = (5, score, result["level"], slug, 1, body["submissionKey"], json.dumps(answers), "야구")
+    cursor.reset_mock()
+    cursor.fetchone.side_effect = [(*UNASSIGNED[:2], slug, 1), previous] * 2
+    assert signed_in.post("/api/placement/attempts", json=body, headers=HEADERS).json() == result
+    assert signed_in.post("/api/placement/attempts", json={**body, "interest": "음악"}, headers=HEADERS).status_code == 409
+    assert not any("INSERT" in c.args[0] for c in cursor.execute.call_args_list)
+
+
+def test_placement_uses_existing_preference_if_omitted_and_explicit_null_clears(signed_in, cursor):
+    saved_form = (json.dumps(FORM), 5, None, "야구")
+    cursor.fetchone.side_effect = [UNASSIGNED, None, saved_form, (0, 0)]
+    result = signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).json()
+    assert result["projectSlug"].startswith("interest-")
+    cursor.reset_mock()
+    cursor.fetchone.side_effect = [UNASSIGNED, None, saved_form]
+    result = signed_in.post("/api/placement/attempts", json={**BODY, "interest": None}, headers=HEADERS)
+    assert result.json()["projectSlug"] == "medium"
+    assert any("INSERT INTO user_project_interests" in c.args[0] and c.args[1] == (UNASSIGNED[0], None)
+               for c in cursor.execute.call_args_list)

@@ -56,6 +56,7 @@ class Project(BaseModel):
     slug: str
     version: int
     title: str
+    overview: str | None = Field(default=None, exclude_if=lambda value: value is None)
     isSample: bool
     attribution: Attribution | None = Field(default=None, exclude_if=lambda value: value is None)
     stepNumber: int
@@ -181,7 +182,7 @@ def project(slug: str, token: SessionToken, version: int | None = None, stepId: 
             task = step.get("explanation")
             response = dict(
                 slug=user.slug, version=user.version, title=document["title"], isSample=document["isSample"],
-                attribution=document.get("attribution"),
+                attribution=document.get("attribution"), overview=document.get("overview"),
                 stepNumber=index + 1, step=Step(**step, vocabulary=step_concept(cursor, slug, user.version, step["id"])),
                 quiz=_public_quiz(quiz),
                 progress=_course_progress(steps, completed),

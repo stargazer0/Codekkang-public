@@ -13,6 +13,7 @@ from .api.coursework import router as coursework_router
 from .api.explanations import router as explanation_router
 from .api.insights import router as insights_router
 from .api.placement import router as placement_router
+from .api.project_interest import router as project_interest_router
 from .api.recommendations import router as recommendation_router
 from .database import DatabaseUnavailable, database_is_ready
 from .learning import router as learning_router
@@ -25,6 +26,7 @@ FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 app.include_router(auth_router)
 app.include_router(coursework_router)
 app.include_router(placement_router)
+app.include_router(project_interest_router)
 app.include_router(learning_router)
 app.include_router(explanation_router)
 app.include_router(insights_router)
@@ -47,6 +49,7 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
         "/api/auth/login": "Invalid login request.",
         "/api/auth/register": "Invalid registration request.",
         "/api/placement/attempts": "Invalid placement submission.",
+        "/api/projects/interest": "Invalid project interest.",
         "/api/quiz-attempts": "Invalid quiz submission.",
         "/api/explanation-attempts": "Invalid explanation submission.",
         "/api/recommendations/level-check": "Invalid function assessment submission.",

@@ -12,8 +12,9 @@ from ..database import transaction
 from ..history import load_recent_first_attempts
 from ..learning import _course_document
 from ..level_check import read_result
+from ..personal_projects import preview_project, publish_project, read_interest
 from ..recommendation_rules import (
-    RULES_VERSION, WINDOW_DAYS, WINDOW_SIZE, Candidate, Decision, Enrollment, decide,
+    WINDOW_DAYS, WINDOW_SIZE, Candidate, Decision, Enrollment, decide,
 )
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
 
@@ -21,7 +22,9 @@ from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, 
 router = APIRouter(prefix="/api/recommendations", responses={
     **UNAUTHORIZED, 503: {"description": "Database unavailable"},
 })
-DecisionKey = Annotated[str, Field(pattern="^[0-9a-f]{64}$")]
+# Personal previews are calculated until accepted. The prefix distinguishes these
+# from issued catalog receipts while keeping the same 64-character storage key.
+DecisionKey = Annotated[str, Field(pattern="^[0-9a-fp][0-9a-f]{63}$")]
 
 
 class Recommendation(Decision):
@@ -91,17 +94,18 @@ def _enrollments(cursor, user, initial_level):
     cursor.execute("""
         SELECT p.slug, p.version, p.title, s.step_id, s.title, COALESCE(sp.score, 0),
                COALESCE(JSON_UNQUOTE(JSON_EXTRACT(course.document, '$.isSample')) = 'true', 1)
-        FROM project_versions AS p
+        FROM (
+            SELECT project_slug, version FROM assignments WHERE user_id = %s
+            UNION
+            SELECT project_slug, version FROM learner_projects WHERE user_id = %s
+        ) AS pin
+        JOIN project_versions AS p ON (p.slug, p.version) = (pin.project_slug, pin.version)
         LEFT JOIN course_projects AS course ON (course.slug, course.version) = (p.slug, p.version)
         JOIN steps AS s ON (s.project_slug, s.version) = (p.slug, p.version)
         LEFT JOIN step_progress AS sp ON sp.user_id = %s AND
             (sp.project_slug, sp.version, sp.step_id) = (p.slug, p.version, s.step_id)
-        WHERE (p.slug, p.version) = (%s, %s) OR EXISTS (
-            SELECT 1 FROM learner_projects AS lp WHERE lp.user_id = %s AND
-                (lp.project_slug, lp.version) = (p.slug, p.version)
-        )
         ORDER BY p.slug, p.version, s.step_id
-    """, (user.id, user.slug, user.version, user.id))
+    """, (user.id, user.id, user.id))
     pins = {}
     for slug, version, title, step_id, step_title, score, is_sample in cursor.fetchall():
         key = (slug, version)
@@ -133,6 +137,22 @@ def _decision(cursor, user):
         now - timedelta(days=WINDOW_DAYS), now, WINDOW_SIZE,
     )
     decision = decide(initial_level, current, projects, candidates, recent, assessment)
+    plan = None
+    if current.complete and decision.nextLevel is not None:
+        interest = read_interest(cursor, user.id)
+        if interest:
+            plan = preview_project(cursor, user.id, interest, decision.nextLevel)
+    if plan:
+        doc = plan.document
+        intermediate = decision.nextLevel == "INTERMEDIATE"
+        practice = "함수를 직접 작성" if intermediate else "코드 빈칸을 완성"
+        decision = decision.model_copy(update={
+            "rulesVersion": "interest-topdown-v1", "action": "start", "reasonCode": "interest_project",
+            "targetLevel": "intermediate" if intermediate else "beginner",
+            "projectSlug": doc["slug"], "projectVersion": doc["version"], "projectTitle": doc["title"],
+            "reason": f"관심사 ‘{plan.interest}’에 맞춰 {practice}하며 ‘{doc['title']}’을 만드는 프로젝트입니다.",
+            "isSample": False, "stepId": None, "stepTitle": None,
+        })
     # Store the complete inputs used by this rule version, without submitted answers.
     evidence = {
         "initialPlacement": list(placement) if placement else None,
@@ -148,8 +168,19 @@ def _decision(cursor, user):
         } for a in recent],
     }
     result = decision.model_dump()
-    key = hashlib.sha256(_canonical([user.id, RULES_VERSION, evidence, result]).encode()).hexdigest()
-    return Recommendation(**result, decisionKey=key), evidence
+    if plan:
+        evidence["personalProject"] = plan.evidence()
+    key = hashlib.sha256(_canonical([user.id, decision.rulesVersion, evidence, result]).encode()).hexdigest()
+    if plan:
+        key = "p" + key[1:]
+    return Recommendation(**result, decisionKey=key), evidence, plan
+
+
+def _save_decision(cursor, user_id, result, evidence):
+    cursor.execute("""
+        INSERT INTO recommendation_decisions(user_id, decision_key, rules_version, evidence_json, result_json)
+        VALUES (%s, %s, %s, %s, %s)
+    """, (user_id, result.decisionKey, result.rulesVersion, _canonical(evidence), _canonical(result.model_dump())))
 
 
 @router.get("/next", responses={409: {"description": "Placement required"}})
@@ -157,16 +188,15 @@ def next_recommendation(token: SessionToken) -> Recommendation:
     digest = require_token(token)
     with transaction() as cursor:
         user = _learner(cursor, digest)
-        result, evidence = _decision(cursor, user)
+        result, evidence, plan = _decision(cursor, user)
+        if plan:
+            return result
         # The learner lock serializes decision reads and starts across sessions.
         cursor.execute("""
             SELECT 1 FROM recommendation_decisions WHERE user_id = %s AND decision_key = %s
         """, (user.id, result.decisionKey))
         if not cursor.fetchone():
-            cursor.execute("""
-                INSERT INTO recommendation_decisions(user_id, decision_key, rules_version, evidence_json, result_json)
-                VALUES (%s, %s, %s, %s, %s)
-            """, (user.id, result.decisionKey, RULES_VERSION, _canonical(evidence), _canonical(result.model_dump())))
+            _save_decision(cursor, user.id, result, evidence)
     return result
 
 
@@ -184,17 +214,21 @@ def start_recommendation(body: StartRequest, token: SessionToken) -> StartedProj
             WHERE d.user_id = %s AND d.decision_key = %s
         """, (user.id, body.decisionKey))
         record = cursor.fetchone()
-        if record is None:
+        if record:
+            saved = json.loads(record[0])
+            if record[1]:
+                return StartedProject(projectSlug=saved["projectSlug"], projectVersion=saved["projectVersion"])
+            if saved["action"] != "start":
+                raise HTTPException(409, "Open the current project step.")
+        elif not body.decisionKey.startswith("p"):
             raise HTTPException(404, "Recommendation not found.")
-        saved = json.loads(record[0])
-        started = StartedProject(projectSlug=saved["projectSlug"], projectVersion=saved["projectVersion"])
-        if record[1]:
-            return started
-        if saved["action"] != "start":
-            raise HTTPException(409, "Open the current project step.")
-        latest, _ = _decision(cursor, user)
+        latest, evidence, plan = _decision(cursor, user)
         if latest.decisionKey != body.decisionKey:
             raise HTTPException(409, "The recommendation has changed. Refresh before starting.")
+        if plan:
+            publish_project(cursor, user.id, plan)
+            _save_decision(cursor, user.id, latest, evidence)
+        started = StartedProject(projectSlug=latest.projectSlug, projectVersion=latest.projectVersion)
         # Record the outgoing pin too. New placement assignments and the legacy
         # demo can exist before this learner's first recommendation start.
         for slug, version in ((user.slug, user.version), (started.projectSlug, started.projectVersion)):

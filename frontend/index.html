@@ -50,6 +50,12 @@
           <p id="placement-meta" class="metadata"></p>
           <form id="placement-form">
             <div id="placement-questions"></div>
+            <div class="project-interest">
+              <label for="placement-interest">프로젝트로 만들어 보고 싶은 관심사 <small>(선택)</small></label>
+              <input id="placement-interest" maxlength="200" placeholder="예: 야구, 음악, 별 관측"
+                     aria-describedby="placement-interest-help" autocomplete="off">
+              <p id="placement-interest-help" class="metadata">입력하면 관심사와 평가 수준에 맞춰 첫 프로젝트를 만듭니다. 비워 두면 수준별 기본 프로젝트를 배정합니다.</p>
+            </div>
             <button>평가 제출</button>
           </form>
         </section>
@@ -58,11 +64,25 @@
           <p id="learner"></p>
           <p id="placement-result" hidden></p>
           <button id="open-project" type="button">배정된 프로젝트 열기</button>
+          <div id="project-preferences" hidden>
+            <button id="edit-interest" class="secondary" type="button" aria-expanded="false" aria-controls="interest-form">다음 프로젝트 관심사 설정</button>
+            <form id="interest-form" hidden>
+              <div class="project-interest">
+                <label for="saved-interest">다음 프로젝트의 관심사</label>
+                <input id="saved-interest" maxlength="200" placeholder="예: 야구, 음악, 별 관측"
+                       aria-describedby="saved-interest-help" autocomplete="off">
+                <p id="saved-interest-help" class="metadata">변경 사항은 다음 프로젝트를 시작할 때 적용됩니다. 관심사를 지우고 저장하면 수준별 기본 추천을 받습니다.</p>
+              </div>
+              <button type="submit">관심사 저장</button>
+            </form>
+            <p id="interest-status" role="status"></p>
+          </div>
           <div id="past-projects"></div>
         </section>
         <section id="lesson" hidden>
           <h1 id="project-title"></h1>
           <p id="project-meta" class="metadata"></p>
+          <p id="project-overview" hidden></p>
           <div id="project-credit"></div>
           <p id="progress" aria-live="polite"></p>
           <p id="step-number" class="metadata"></p>

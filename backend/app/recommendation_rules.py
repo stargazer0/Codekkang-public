@@ -63,7 +63,8 @@ class Decision(BaseModel):
     nextLevel: NextLevel | None
     assessment: CheckResult | None
     action: Literal["start", "continue", "review", "assess"]
-    reasonCode: Literal["function_required", "function_passed", "default_beginner", "practice_concept", "continue_step", "review_step"]
+    reasonCode: Literal["function_required", "function_passed", "default_beginner", "practice_concept",
+                        "continue_step", "review_step", "interest_project"]
     reason: str
     projectSlug: str
     projectVersion: int

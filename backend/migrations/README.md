@@ -44,6 +44,8 @@ Version 9 lets the web account insert the ID, title and definition of a verified
 
 Version 10 adds `status` to each learner's `user_vocabulary` membership. New and previously saved words start in `REVIEW`. The learner can switch a saved word to `MEMORIZED` or back to `REVIEW`. The web account can update only the status column. Reapplying the migration preserves the learner's selection.
 
+Version 11 adds the optional learner preference in `user_project_interests` and records the owner, interest, difficulty and sequence of each generated edition in `interest_projects`. Each generated course uses the same versioned steps, concept links and progress records as the published catalog. The web account can insert new editions and change the learner's preference. It has no update permission on published course content.
+
 A named lock serializes provisioners for the database. While version 2 is pending, `003_learning_schema.sql` creates the legacy learning tables. While version 3 is pending, `005_catalog_schema.sql` creates the course, placement, and response tables and grants table-level runtime access. MariaDB commits DDL and grants implicitly. These operations are repeatable after interruption.
 
 While version 4 is pending, `006_personalization_schema.sql` adds the concept registry and step mappings, recommendation candidates and decision records, learner project history, and vocabulary. It adds nullable UTC attempt timestamps to both quiz stores. Attempts recorded before the upgrade retain an unknown time.

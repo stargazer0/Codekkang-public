@@ -129,6 +129,9 @@ jobs:
       - name: Verify next placement and the function check on the shipped catalog
         if: matrix.baseline == 'fresh'
         run: python -m backend.tests.next_level_flow
+      - name: Verify personalized project placement, concurrent starts and re-login
+        if: matrix.baseline == 'fresh'
+        run: python -m backend.tests.interest_flow
       - name: Verify placement, publication and version-pinned learning
         run: python -m backend.tests.placement_flow
       - name: Verify vocabulary, review, recommendations and catalog publication

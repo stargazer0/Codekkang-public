@@ -868,6 +868,28 @@
         "title": "Hint",
         "type": "object"
       },
+      "InterestPreference": {
+        "additionalProperties": false,
+        "properties": {
+          "interest": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interest"
+          }
+        },
+        "required": [
+          "interest"
+        ],
+        "title": "InterestPreference",
+        "type": "object"
+      },
       "LeveledProject": {
         "properties": {
           "attribution": {
@@ -901,6 +923,17 @@
             ],
             "title": "Nextlevel",
             "type": "string"
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
           },
           "progress": {
             "$ref": "#/components/schemas/Progress"
@@ -1123,6 +1156,18 @@
             "title": "Answers",
             "type": "object"
           },
+          "interest": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interest"
+          },
           "submissionKey": {
             "format": "uuid",
             "title": "Submissionkey",
@@ -1191,6 +1236,17 @@
           "isSample": {
             "title": "Issample",
             "type": "boolean"
+          },
+          "overview": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Overview"
           },
           "progress": {
             "$ref": "#/components/schemas/Progress"
@@ -1373,7 +1429,7 @@
             "type": "string"
           },
           "decisionKey": {
-            "pattern": "^[0-9a-f]{64}$",
+            "pattern": "^[0-9a-fp][0-9a-f]{63}$",
             "title": "Decisionkey",
             "type": "string"
           },
@@ -1431,7 +1487,8 @@
               "default_beginner",
               "practice_concept",
               "continue_step",
-              "review_step"
+              "review_step",
+              "interest_project"
             ],
             "title": "Reasoncode",
             "type": "string"
@@ -1712,7 +1769,7 @@
         "additionalProperties": false,
         "properties": {
           "decisionKey": {
-            "pattern": "^[0-9a-f]{64}$",
+            "pattern": "^[0-9a-fp][0-9a-f]{63}$",
             "title": "Decisionkey",
             "type": "string"
           }
@@ -2929,6 +2986,106 @@
           }
         ],
         "summary": "Submit Placement"
+      }
+    },
+    "/api/projects/interest": {
+      "get": {
+        "operationId": "get_interest_api_projects_interest_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterestPreference"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Get Interest"
+      },
+      "put": {
+        "operationId": "set_interest_api_projects_interest_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InterestPreference"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InterestPreference"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Set Interest"
       }
     },
     "/api/projects/{slug}": {

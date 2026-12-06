@@ -24,6 +24,14 @@ def test_inconsistent_publication_is_rejected_with_a_repair_reason(problem, reas
         studio._analysis(problem, ["반복문"])
 
 
+def test_regeneration_feedback_includes_the_counterexample_from_the_runner():
+    sample = {**EXERCISE, "tests": [*EXERCISE["tests"], "assert duration([4]) == 18"]}
+    with pytest.raises(RejectedExercise) as rejected:
+        studio._analysis(sample, ["반복문"])
+    assert "duration([4])" in rejected.value.feedback
+    assert "기대값 18" in rejected.value.feedback and "실제 반환값 4" in rejected.value.feedback
+
+
 def test_complete_indexed_series_requires_a_fixture_for_each_position():
     sample = exercise("def compare_innings(a, b):", "    return a == b",
                       [([[1], [2]], False), ([[], []], True), ([[3, 2], [3, 2]], True)])

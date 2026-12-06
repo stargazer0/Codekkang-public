@@ -143,6 +143,22 @@ def _calculation_body(body, names):
     raise _UnrecognizedRule
 
 
+def _discarded_example(fn, source, number, deadline):
+    detail = "함수 이름과 인수 형식을 확인하고 서로 다른 입력으로 assert를 다시 작성하세요."
+    try:
+        name, args, expected = runner.test_case(source)
+        if name == fn.name:
+            actual = runner.evaluate_function(fn, args, deadline)
+            if not _matches(actual, expected):
+                call = f"{name}({', '.join(map(repr, args))})"
+                detail = f"{call[:64]}의 기대값 {repr(expected)[:32]}과 실제 반환값 {repr(actual)[:32]}이 다릅니다. 지문에 맞게 고치세요."
+    except (runner.UnsupportedProgram, SyntaxError, ArithmeticError, IndexError, TypeError, ValueError, NameError):
+        pass
+    error = RejectedExercise(f"채점 예시 {number}: {detail}", "grading_example")
+    error.review_criteria = f"채점 예시 {number}"
+    return error
+
+
 def _analysis(result, concept_list):
     exercise = _prepare_exercise(result, concept_list)
     problem = exercise["problem"]
@@ -153,10 +169,14 @@ def _analysis(result, concept_list):
             raise RejectedExercise(f"{field} 필드에는 풀이 코드와 코드 블록을 넣지 말고 문제를 문장으로 설명하세요.",
                                    "description_code")
     fn = runner.function(exercise["solution"])
-    if set(exercise["tests"]) != set(result["tests"]):
-        raise RejectedExercise("모든 출제 예시가 독립적인 입력을 사용하고 참조 함수와 일치해야 합니다. 잘못된 assert를 고치세요.", "grading_example")
-    cases = []
     deadline = monotonic() + 8
+    if len(exercise["tests"]) != len(result["tests"]):
+        accepted = set(exercise["tests"])
+        for number, source in enumerate(result["tests"], 1):
+            if not isinstance(source, str) or source not in accepted:
+                raise _discarded_example(fn, source, number, deadline)
+            accepted.remove(source)
+    cases = []
     for test in exercise["tests"]:
         _, args, expected = runner.test_case(test)
         # Studio freezes cases as JSON. Python equality alone would also accept True for 1.

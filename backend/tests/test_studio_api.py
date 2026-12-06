@@ -52,7 +52,7 @@ def test_saved_project_keeps_complete_preview_and_hides_solution(stored):
     result = stored.public()
     assert result.status == "saved" and result.completedSteps == 0
     assert result.previewInput == '["별", "별"]' and result.previewOutput == "2"
-    assert result.steps[0].examples[0].input == 'transform(["별"])'
+    assert result.steps[0].examples[0].input == "transform(['별'])"
     assert result.steps[0].examples[0].output == "1"
     assert all(s.code is None and not s.passed for s in result.steps)
     assert "private" not in result.model_dump_json()

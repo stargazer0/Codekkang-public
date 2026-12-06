@@ -81,3 +81,17 @@ def test_invalid_pipeline_shape_repaired_once_with_reason(monkeypatch):
     with pytest.raises(ai.CourseworkError):
         asyncio.run(studio.generate_candidates('음악', 'INTERMEDIATE', []))
     assert len(requests) == 2
+
+
+def test_learner_sees_exact_scoring_condition_and_weight_when_model_prose_omits_them(monkeypatch):
+    exercise = {
+        **EXERCISE, 'story': '홈런 기록을 점수로 바꿉니다.', 'intent': '반복문을 연습합니다.',
+        'solution': 'def duration(values):\n    total=0\n    for v in values:\n        if v >= 3:\n'
+                    '            total += v * 5\n    return total', 'blank_line': 2,
+        'tests': ['assert duration([])==0', 'assert duration([3])==15', 'assert duration([4, 2])==20'],
+    }
+    provider(monkeypatch, [exercise])
+    project = asyncio.run(studio.generate_candidates('야구', 'BEGINNER'))[0]
+    rule = studio.public_project(project)['steps'][1]['instructions']
+    assert '각 기록 ≥ 3' in rule and '각 기록 × 5' in rule and '합산' in rule
+    assert '홈런' in rule and 'total +=' not in rule

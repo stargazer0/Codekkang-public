@@ -1,5 +1,6 @@
 """Generate and run pinned three-stage projects around a department-authored function."""
 
+import ast
 import asyncio
 import re
 from time import monotonic
@@ -14,7 +15,93 @@ STUDIO_INSTRUCTIONS = """관심사에 어울리는 구체적인 작품·활동�
 이 함수는 관심사 기록을 분석하는 프로젝트의 핵심입니다. 파라미터는 한 개, 입력은
 0~1000 사이의 정수로 된 짧은 리스트, 출력은 정수 하나입니다. 값의 의미와 계산 규칙을 설명하세요.
 예를 들어 재생 목록의 총 길이, 관측한 밝기 중 기준 이상의 개수처럼 주제와 계산을 연결하세요.
-입력이 달라지면 결과도 달라져야 합니다. 빈 목록도 처리하세요. title, story, intent에는 해답 코드를 넣지 마세요."""
+입력이 달라지면 결과도 달라져야 합니다. 빈 목록도 처리하세요. title, story, intent에는 해답 코드를 넣지 마세요.
+학습자가 정확한 규칙을 알 수 있도록 intent에 조건·경계·배수·단위를 모두 명시하세요.
+가급적 solution은 누계=0, 리스트의 각 기록을 순회, 필요하면 if 조건, 누계에 값 또는 점수 합산, 마지막 누계 반환으로 만드세요.
+각 점수는 정수 상수와 기록값의 단순 산술식입니다. 합계·개수처럼 짧은 직접 반환도 가능합니다."""
+
+
+OPERATORS = {ast.Add: "+", ast.Sub: "−", ast.Mult: "×", ast.FloorDiv: "정수 몫", ast.Mod: "나머지",
+             ast.Eq: "=", ast.NotEq: "≠", ast.Lt: "<", ast.LtE: "≤", ast.Gt: ">", ast.GtE: "≥"}
+
+
+def _rule_error():
+    return RejectedExercise("계산 규칙을 해석할 수 없습니다. 누계=0으로 시작하고 각 기록값을 직접 for로 순회해 "
+                            "필요하면 if 조건을 적용하고 누계에 정수값을 더한 뒤 누계만 반환하세요.")
+
+
+def _expression(node, names):
+    """Read the small arithmetic vocabulary used in a learner-facing calculation rule."""
+    text = _read_expression(node, names)
+    if len(text) > 180:
+        raise _rule_error()
+    return text
+
+
+def _read_expression(node, names):
+    match node:
+        case ast.Constant(value=n) if type(n) is int:
+            return str(n)
+        case ast.Name(id=name) if name in names:
+            return names[name]
+        case ast.BinOp(left=left, op=op, right=right) | ast.Compare(left=left, ops=[op], comparators=[right]) if type(op) in OPERATORS:
+            return f"({_expression(left, names)} {OPERATORS[type(op)]} {_expression(right, names)})"
+        case ast.Call(func=ast.Name(id=name), args=[arg]) if name in {"sum", "len", "max", "min", "abs"}:
+            label = {"sum": "합계", "len": "개수", "max": "최댓값", "min": "최솟값", "abs": "절댓값"}[name]
+            return f"{label}({_expression(arg, names)})"
+        case ast.IfExp(test=test, body=yes, orelse=no):
+            return f"({_expression(test, names)}이면 {_expression(yes, names)}, 아니면 {_expression(no, names)})"
+        case ast.UnaryOp(op=ast.USub(), operand=value):
+            return f"(−{_expression(value, names)})"
+    raise _rule_error()
+
+
+def _additions(statements, total, names):
+    lines = []
+    names = dict(names)
+    for stmt in statements:
+        match stmt:
+            case ast.AugAssign(target=ast.Name(id=target), op=ast.Add(), value=value) if target == total:
+                lines.append(f"{_expression(value, names)}을 합산")
+            case ast.Assign(targets=[ast.Name(id=target)], value=ast.BinOp(left=ast.Name(id=left), op=ast.Add(), right=value)) if target == left == total:
+                lines.append(f"{_expression(value, names)}을 합산")
+            case ast.Assign(targets=[ast.Name(id=target)], value=value) if target != total:
+                names[target] = _expression(value, names)
+            case ast.If(test=condition, body=yes, orelse=no) if stmt is statements[-1]:
+                rule = f"{_expression(condition, names)}이면 " + ", ".join(_additions(yes, total, names))
+                if no:
+                    rule += ", 그렇지 않으면 " + ", ".join(_additions(no, total, names))
+                lines.append(rule)
+            case _:
+                raise _rule_error()
+    if not lines:
+        raise _rule_error()
+    return lines
+
+
+def _calculation_rule(fn):
+    """Only publish a precise rule recognized from the validated reference, never fitted to examples."""
+    param = fn.args.args[0].arg
+    body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
+    if len(body) > 1:
+        match body[0]:
+            case ast.If(test=ast.UnaryOp(op=ast.Not(), operand=ast.Name(id=name)),
+                        body=[ast.Return(value=ast.Constant(value=0))], orelse=[]) if name == param:
+                return "빈 기록은 0입니다. " + _calculation_body(body[1:], param)
+    return _calculation_body(body, param)
+
+
+def _calculation_body(body, param):
+    match body:
+        case [ast.Return(value=expr)]:
+            return f"{_expression(expr, {param: '전체 기록'})}을 반환하세요."
+        case [ast.Assign(targets=[ast.Name(id=total)], value=ast.Constant(value=initial)),
+              ast.For(target=ast.Name(id=item), iter=ast.Name(id=items), body=actions, orelse=[]),
+              ast.Return(value=ast.Name(id=result))] if (items == param and total == result
+                    and len({item, total, param}) == 3 and type(initial) is int):
+            rules = _additions(actions, total, {item: "각 기록"})
+            return f"{initial}부터 시작해 기록 순서대로 다음 값을 더하세요. " + ". ".join(rules) + "."
+    raise _rule_error()
 
 
 def _analysis(result, concept_list):
@@ -36,9 +123,12 @@ def _analysis(result, concept_list):
     if len(cases) < 3 or len({case["output"] for case in cases}) < 2:
         raise RejectedExercise("서로 다른 짧은 정수 리스트 하나를 받는 테스트 3개 이상을 작성하세요. "
                                "입력값은 0~1000, 출력은 정수 하나이고 서로 다른 출력이 두 종류 이상이어야 합니다.")
+    rule = _calculation_rule(fn)
+    if len(rule) > 600:
+        raise _rule_error()
     cases.sort(key=lambda case: len(case["args"][0]), reverse=True)
     return {
-        "title": problem["title"], "story": problem["story"], "intent": problem["intent"],
+        "title": problem["title"], "story": problem["story"], "intent": f'{problem["story"]}\n{problem["intent"]}\n계산 규칙\n{rule}',
         "concept": problem["concept"], "starter": exercise["starter_code"], "functionName": fn.name, "cases": cases,
     }
 

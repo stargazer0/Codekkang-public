@@ -89,11 +89,15 @@ class StoredProject:
         steps = []
         for index, item in enumerate(spec["steps"]):
             attempt = self.progress[index] if index < len(self.progress) else {}
+            function_name = item["starterCode"].partition("(")[0].removeprefix("def ").strip()
+            examples = [
+                Example(input=f"{function_name}({', '.join(map(repr, e['input']))})", output=_json(e["output"]))
+                for e in item["examples"]
+            ]
             steps.append(StudioStep(
                 number=index + 1, title=item["title"], instruction=item["instructions"],
                 starterCode=item["starterCode"], code=attempt.get("code"), feedback=attempt.get("feedback"),
-                passed=attempt.get("passed", False),
-                examples=[Example(input=_json(e["input"]), output=_json(e["output"])) for e in item["examples"]],
+                passed=attempt.get("passed", False), examples=examples,
             ))
         return StudioProject(
             id=self.id, title=spec["title"], summary=spec["summary"], interest=self.interest,

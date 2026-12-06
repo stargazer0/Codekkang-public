@@ -30,6 +30,44 @@ def test_does_not_apply_list_length_range_to_element_values():
     analyze(LIGHT, "목록의 길이는 0~4입니다.")
 
 
+@pytest.mark.parametrize("description", [
+    "음악 오디션에서 참가자들이 5번의 실력을 평가받는다. 참가자의 점수 목록이 주어졌을 때, 모든 점수가 60점 이상인지 확인한다.",
+    "5개의 점수를 입력받습니다.",
+    "입력 목록의 길이는 정확히 5입니다.",
+    "입력 목록의 길이는 5이며 최댓값을 반환합니다.",
+])
+def test_declared_fixed_input_cardinality_matches_every_graded_case(description):
+    with pytest.raises(RejectedExercise, match="input_length"):
+        analyze(MAXIMUM, description)
+
+
+def test_fixed_count_includes_new_edge_cases_and_ignores_thresholds_or_background_counts():
+    three = exercise("def score(xs):", "    return max(xs) if xs else 0",
+                     [([[1, 2, 3]], 3), ([[9, 0, 4]], 9), ([[5, 2, 1]], 5)])
+    analyze(three, "3개의 점수를 입력받습니다.")
+    with pytest.raises(RejectedExercise, match="input_length"):
+        analyze(three, "3개의 점수를 입력받습니다. 빈 목록이면 0을 반환하세요.")
+    analyze(MAXIMUM, "참가자들이 5번의 실력을 평가받는다. 입력은 전체 공연의 볼륨 목록이다.")
+    analyze(MAXIMUM, "60점 이상인 경우 통과합니다. 최대 5개의 점수를 입력받습니다.")
+    analyze(MAXIMUM, "예를 들어 5개의 점수를 입력하면 가장 높은 값을 반환합니다.")
+    analyze(MAXIMUM, "공연장 통로의 길이는 5입니다. 트랙의 볼륨 목록을 입력받습니다.")
+    analyze(MAXIMUM, "목록의 길이가 5인 경우에만 알림을 보냅니다.")
+    analyze(MAXIMUM, "출력 목록의 길이는 5이며 첫 번째와 마지막 값을 반환합니다.")
+
+
+def test_raw_inning_run_counts_are_nonnegative_but_differences_and_general_scores_can_be_signed():
+    runs = exercise("def calculate_total_score(innings_scores):", "    return sum(innings_scores)",
+                    [([[1, 0]], 1), ([[0]], 0), ([[-1]], -1)])
+    with pytest.raises(RejectedExercise, match="input_range"):
+        analyze(runs, "야구 경기 중 매 이닝마다 득점 수를 알려주는 상황을 상상해 보자. 처음에는 점수가 0점이다. "
+                "매 이닝마다 득점 수를 더해서 최종 점수를 계산해야 한다. 주어진 이닝별 득점 목록을 받아 "
+                "최종 점수를 반환하는 함수를 작성해 보자.")
+    analyze(MAXIMUM, "각 이닝에서 상대 팀과의 점수 차를 기록한 목록을 받습니다.")
+    analyze(MAXIMUM, "이닝별 득점 목록에는 득점 조정 및 감점도 포함됩니다.")
+    analyze(MAXIMUM, "각 선수의 평가 점수 목록이 주어집니다.")
+    analyze(MAXIMUM, "팀별 득실 차가 입력으로 주어집니다. 이닝별 득점 목록을 반환하세요.")
+
+
 def test_shows_actual_empty_result_and_rejects_conflicting_empty_contract():
     core = analyze(MAXIMUM, "주어진 볼륨 목록에서 가장 큰 값을 찾으세요.")
     assert "빈 목록" in core["intent"] and "0" in core["intent"].split("빈 목록")[-1]

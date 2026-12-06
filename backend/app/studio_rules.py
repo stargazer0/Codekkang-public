@@ -19,6 +19,13 @@ EMPTY_RETURN = re.compile(
     r"\s*(?:을|를|이|가)?\s*(?:반환|돌려|리턴|출력|입니다|이다|이어야)")
 UNIQUE = re.compile(r"중복(?:된?\s*(?:값|요소|항목|이름))?(?:을|를|은|는)?\s*(?:제거|제외|없이)|한\s*번씩만")
 KEEP_DUPLICATES = re.compile(r"중복(?:된?\s*(?:값|요소|항목|이름))?(?:을|를|도)?\s*(?:그대로|유지|포함)")
+FIXED_LENGTH = re.compile(r"(?:목록|리스트|배열)\s*(?:의\s*)?길이(?:는|가)?\s*(?:정확히\s*)?"
+                          r"(?P<count>\d+)\s*(?:개)?\s*(?=입니다|이다|인\s|이며|(?:으)?로\s*고정|$)")
+COUNTED_INPUT = re.compile(r"(?<![\d.])(?P<count>\d+)\s*개(?:의)?\s*(?:점수|정수|숫자|값|항목|원소|요소)"
+                           r"(?:를|을|가|이)?\s*(?:입력받|입력(?:으로|합|한|하|된)|주어)")
+EVALUATIONS = re.compile(r"(?P<person>참가자|지원자|선수|학생|연주자)(?:들)?(?:은|는|이|가|마다)\s*"
+                         r"(?:각각\s*|총\s*|정확히\s*)*(?P<count>\d+)\s*(?:번|회)(?:의)?\s*"
+                         r"(?:(?:실력|기량|수행|연주)(?:을|를)?\s*)?(?:평가|채점)(?:를|을)?\s*받")
 
 
 def _fail(code, message):
@@ -28,6 +35,47 @@ def _fail(code, message):
 def _named_parameters(text, names):
     return [i for i, name in enumerate(names) if re.search(r"(?<![A-Za-z0-9_])" + re.escape(name) +
                                                             r"(?![A-Za-z0-9_])", text)]
+
+
+def _check_fixed_counts(sentences, names, cases):
+    list_indices = [i for i in range(len(names)) if all(isinstance(c["args"][i], list) for c in cases)]
+    for i, sentence in enumerate(sentences):
+        if re.search(r"예를\s*들|예시|가령", sentence):
+            continue
+        claims = list(COUNTED_INPUT.finditer(sentence))
+        # An output length or an input range is not an exact input length.
+        claims.extend(m for m in FIXED_LENGTH.finditer(sentence)
+                      if not re.search(r"(?:출력|결과|반환)(?:할|하는|되는)?\s*$", sentence[:m.start()]))
+        for evaluation in EVALUATIONS.finditer(sentence):
+            following = sentence[evaluation.end():] + " " + " ".join(sentences[i+1:i+2])
+            if re.search(evaluation["person"] + r"(?:의|별)\s*(?:평가\s*)?점수\s*(?:목록|리스트|배열)", following):
+                claims.append(evaluation)
+        for claim in claims:
+            before = sentence[:claim.start("count")]
+            if re.search(r"(?:최대|최소|최다|많아야|적어도|최대치|[~～∼–—]|부터|에서)\s*$", before):
+                continue
+            if re.match(r"\s*(?:개)?\s*인\s*(?:경우|때)", sentence[claim.end("count"):]):
+                continue
+            named = [j for j in _named_parameters(sentence, names) if j in list_indices]
+            targets = named or list_indices
+            if len(targets) == 1 and any(len(c["args"][targets[0]]) != int(claim["count"]) for c in cases):
+                _fail("input_length", "설명에서 정한 목록의 길이·평가 횟수와 채점 입력의 항목 수가 다릅니다. "
+                      "모든 테스트가 같은 개수를 쓰게 하거나, 가변 길이라면 설명의 고정 개수를 삭제하세요.")
+
+
+def _check_run_counts(text, names, cases):
+    # A raw run count is nonnegative. Signed scores, corrections and differentials are separate inputs.
+    if re.search(r"감점|조정|득실|(?:점수|득점)(?:의)?\s*(?:차|변화|증감)", text):
+        return
+    for sentence in re.split(r"[.?!\n]", text):
+        count = re.search(r"이닝(?:별|마다)\s*(?:의\s*)?득점(?:\s*수)?(?:의)?\s*(?:목록|리스트|배열)", sentence)
+        if not count or re.match(r"\s*(?:을|를)?\s*(?:반환|출력|돌려)", sentence[count.end():]):
+            continue
+        indices = [i for i in range(len(names)) if all(isinstance(c["args"][i], list) for c in cases)]
+        named = [i for i in _named_parameters(sentence, names) if i in indices]
+        targets = named or indices
+        if len(targets) == 1 and any(type(v) in (int, float) and v < 0 for c in cases for v in c["args"][targets[0]]):
+            _fail("input_range", "이닝별 실제 득점 수는 음수가 될 수 없습니다. 채점 예시를 0 이상의 득점 수로 작성하세요.")
 
 
 def _bounds(sentence):
@@ -210,6 +258,8 @@ def grading_rules(text, fn, cases, deadline):
                 args[i] = [*sample[i][:-1], sample[i][0]]
                 _probe(fn, args, cases, deadline, "list_policy")
                 rules.append("오름차순으로 정렬하고, 중복된 값은 입력에 등장한 횟수만큼 담습니다.")
+    _check_fixed_counts(sentences, names, cases)
+    _check_run_counts(text, names, cases)
     for sentence in sentences:
         _check_ranges(sentence, names, cases)
         _check_list_claims(sentence, names, cases)

@@ -130,6 +130,23 @@ def test_changing_unsupported_syntax_triggers_one_runner_summary_only_on_repairs
     assert all(body["interest"] == "야구" and not body["recent_wrong_concepts"] for body in requests)
 
 
+def test_repair_preserves_goal_and_concept_then_switches_on_recurring_runner_rejection(monkeypatch, caplog):
+    broken = {**TOTAL, "title": "private-title", "intent": "곡의 가장 긴 무음 구간을 구하세요.",
+              "solution": "def duration(tracks):\n    return isinstance(tracks, list)"}
+    other_error = {**broken, "solution": "def duration(tracks):\n    return f'{tracks}'"}
+    requests = provider(monkeypatch, [broken, other_error, TOTAL, LONGEST])
+    projects = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
+    assert len(projects) == 2 and [p["generation"]["attempts"] for p in projects] == [3, 1]
+    repair, replacement = requests[1:3]
+    assert repair["concept"] == broken["concept"] and replacement["concept"] != repair["concept"]
+    feedback = repair["repair_feedback"]
+    assert "목표 수정" in feedback and "무음 구간" in feedback and "duration(tracks)" in feedback
+    assert "isinstance" in feedback and "sorted" in feedback and len(feedback) <= 700
+    assert "목표 교체" in replacement["repair_feedback"] and "JoinedStr" in replacement["repair_feedback"]
+    assert "private-title" not in caplog.text and "무음 구간" not in caplog.text
+    assert broken["solution"] not in feedback and "repair_feedback" not in requests[-1]
+
+
 @pytest.mark.parametrize(("intent", "keyword"), [
     ("조건을 만족하는 첫 번째 요소를 찾기 위해 for 반복문과 break 문을 사용한다.", "break"),
     ("while문을 활용하여 기록을 탐색하세요.", "while"),

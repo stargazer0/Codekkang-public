@@ -2,6 +2,8 @@
 
 import ast
 import asyncio
+from dataclasses import dataclass, field
+import json
 import logging
 import re
 from random import choice
@@ -228,6 +230,54 @@ def _build_candidate(kind, result, concepts, interest, weak, meta, previous):
         raise RejectedExercise("실행기에서 과제의 함수와 단계별 예시를 검증할 수 없습니다.") from None
 
 
+def _goal_context(result):
+    # Only short descriptions and declaration names belong in the repair prompt, never the prior solution.
+    data = {}
+    for key, limit in (("title", 28), ("intent", 72)):
+        value = result.get(key)
+        if isinstance(value, str) and not re.search(r"```|\bdef\s|\breturn\s", value):
+            data[key] = " ".join(value.split())[:limit]
+    declared = result.get("signature")
+    if isinstance(declared, str) and declared.strip():
+        try:
+            node = runner.parse(declared.strip().splitlines()[0] + "\n    pass", 512).body[0]
+            if isinstance(node, ast.FunctionDef):
+                data["signature"] = f"{node.name}({', '.join(a.arg for a in node.args.args)})"[:64]
+        except (ValueError, SyntaxError, IndexError):
+            pass
+    return "목표 수정: 이전 후보 자료를 참고해 오류를 바로잡으세요. " + json.dumps(data, ensure_ascii=False)
+
+
+@dataclass
+class _CandidateRepair:
+    concept: str | None = None
+    context: str = ""
+    corrections: list[str] = field(default_factory=list)
+    goal_failures: int = 0
+    syntax_failures: int = 0
+
+    def reject(self, error, detail, result):
+        if result is not None:
+            self.goal_failures += 1
+            self.syntax_failures += isinstance(error, RejectedRunnerSyntax)
+            if str(error) == "generate: duplicate_project" or self.syntax_failures >= 2 or self.goal_failures >= 3:
+                self.concept = None
+                self.context = ("목표 교체: 직전 목표를 버리고 같은 주제에서 새로운 문제를 출제하세요. "
+                                "검색·비교·정렬·순서 변환 등 가능한 방식 중 직전과 다른 결과를 고르세요.")
+                self.corrections = []
+                self.goal_failures = self.syntax_failures = 0
+            else:
+                self.concept = result["concept"]
+                self.context = _goal_context(result)
+        self.corrections = [detail, *(prior for prior in self.corrections if prior != detail)]
+
+    def feedback(self):
+        latest, *prior = self.corrections
+        # Keep the actionable reason and runtime contract ahead of lower-priority history on the 700-char wire.
+        notes = [latest[:200], RUNNER_SYNTAX_GUIDE, self.context] if self.context else [latest]
+        return "\n".join([*notes, *prior[:2]])[:700]
+
+
 async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
     weak = list(weak_concepts or ())
     concepts = list(dict.fromkeys([*CONCEPTS, *weak]))
@@ -241,20 +291,19 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
     try:
         async with asyncio.timeout(GENERATION_TIMEOUT_SECONDS):
             for kind in ("goal", "change"):
-                corrections = []
-                needs_runner_guide = False
+                repair = _CandidateRepair()
                 tried = set()
                 for attempt in range(1, MAX_CANDIDATE_ATTEMPTS + 1):
                     eligible = [c for c in concepts if c not in accepted_concepts]
                     untried = [c for c in eligible if c not in tried] or eligible
-                    selection = choice([c for c in untried if c in weak] or untried) if accepted_concepts or tried else "auto"
+                    selection = repair.concept
+                    if selection is None:
+                        selection = choice([c for c in untried if c in weak] or untried) if accepted_concepts or tried else "auto"
                     request_id = str(uuid4())
                     request = {**payload, "concept": selection}
-                    if corrections:
-                        notes = corrections[:3]
-                        if needs_runner_guide:
-                            notes.insert(1, RUNNER_SYNTAX_GUIDE)
-                        request["repair_feedback"] = "\n".join(notes)[:700]
+                    if repair.corrections:
+                        request["repair_feedback"] = repair.feedback()
+                    result = None
                     try:
                         result, meta = await client.request("generate", request, request_id=request_id)
                         tried.add(result["concept"])
@@ -272,11 +321,10 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                                     retry, reason, detail or "-")
                         if not retry:
                             raise
-                        if isinstance(error, RejectedRunnerSyntax):
-                            needs_runner_guide = True
                         if detail:
-                            corrections = [detail, *(prior for prior in corrections if prior != detail)]
+                            repair.reject(error, detail, result)
                         if transient:
+                            repair.concept = selection
                             await asyncio.sleep(min(attempt, 3))
                         elif selection != "auto":
                             tried.add(selection)

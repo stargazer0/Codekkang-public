@@ -54,6 +54,8 @@ GitHub `frontend` 브랜치의 [`PJT/app/ai/`](https://github.com/stargazer0/Ccl
 
 후보가 검증에서 탈락하면 백엔드는 그 후보만 자동으로 다시 요청합니다. 학과 API의 `generate.repair_feedback`에 수정할 조건을 보내고, `interest`에는 학습자가 입력한 주제만 보냅니다. 한 후보당 최초 요청 포함 최대 5회, 한 묶음당 최대 270초입니다. 학과 API가 인증을 거절하면 즉시 종료합니다.
 
+재생성할 때 학과 서버는 문제 유형을 무작위로 다시 뽑는 단계를 건너뛰고 실행기 문법을 모델의 시스템 지침으로 전달합니다. 백엔드는 직전 문제의 목표와 개념을 유지해 수정을 요청하고, 풀이가 다른 후보와 겹치거나 같은 목표에서 검증이 반복해서 실패하면 새 목표를 요청합니다.
+
 운영 로그에서 생성 요청의 `requestId`를 `batch`로 검색하면 후보 위치(`slot`), 시도 횟수(`attempt`), 학과 API의 요청 ID(`upstream`)를 대조할 수 있습니다. 거부된 시도에는 실패 분류(`reason`), 수정 사항(`detail`), 재시도 여부(`retry`)가 기록됩니다.
 
 학과 API에서 수정 사유를 모델 프롬프트에 연결하는 변경은 [학과 서버 패치](department/studio-repair-feedback.patch)에 있습니다. 학과 서버의 요청 기록에는 이 필드의 전달 여부(`repair_feedback_supplied`)가 남습니다.

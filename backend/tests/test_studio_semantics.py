@@ -45,6 +45,33 @@ def test_filtering_values_and_filtering_indices_are_the_same_candidate_family(mo
     assert [p["steps"][-1]["functionName"] for p in projects] == ["long_tracks", "longest"]
 
 
+def test_adding_a_starting_score_does_not_create_another_learning_objective(monkeypatch):
+    initial = exercise("def cumulative(start, runs):",
+                       "    total = start\n    for n in runs:\n        total += n\n    return total",
+                       [([3, []], 3), ([0, [1, 3]], 4), ([4, [2]], 6)])
+    requests = provider(monkeypatch, [EXERCISE, initial, LONGEST])
+    projects = asyncio.run(studio.generate_candidates("야구", "BEGINNER"))
+    assert "합산" in requests[2]["repair_feedback"]
+    assert [p["steps"][-1]["functionName"] for p in projects] == ["duration", "longest"]
+
+
+def test_semantic_reviewer_compares_the_two_learning_objectives_on_the_second_slot(monkeypatch):
+    rejected = []
+    def review(body):
+        grade = studio_review_result(body)
+        pair = next((item for item in grade["items"] if item["item"] == "두 후보 풀이의 차이"), None)
+        if pair:
+            assert "앞선 후보의 풀이" in body["problem"]["story"] and "sum(values)" in body["problem"]["story"]
+            if not rejected:
+                rejected.append(body["request_id"])
+                pair.update(earned=0, reason="둘 다 같은 규칙을 연습하는 문제입니다.")
+                grade.update(score=100-pair["max"], verdict="오류")
+        return grade
+    requests = provider(monkeypatch, [EXERCISE, LONGEST, LONGEST], review)
+    asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
+    assert rejected and "같은 규칙" in requests[2]["repair_feedback"]
+
+
 def test_complete_indexed_series_requires_a_fixture_for_each_position():
     sample = exercise("def compare_innings(a, b):", "    return a == b",
                       [([[1], [2]], False), ([[], []], True), ([[3, 2], [3, 2]], True)])
@@ -151,7 +178,7 @@ def test_semantic_rejection_regenerates_only_the_failed_slot(monkeypatch, caplog
         seen.append(body["request_id"])
         if len(seen) == 4:
             reviewed["items"][2].update(earned=0, reason="이 값은 가상 관측 단위와 맞지 않습니다.")
-            reviewed.update(score=75, verdict="오류")
+            reviewed.update(score=100-reviewed["items"][2]["max"], verdict="오류")
         return reviewed
 
     requests = provider(monkeypatch, [EXERCISE, LONGEST, LONGEST], review)

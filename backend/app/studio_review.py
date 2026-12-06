@@ -12,6 +12,7 @@ from .integrations.coursework_ai import CourseworkError, RejectedExercise, Rejec
 
 
 CRITERIA = {"제목과 결과의 일치": 25, "지문과 풀이의 일치": 25, "주제와 입력값의 타당성": 25, "채점 예시의 일치": 25}
+PAIR_CRITERION = "두 후보 풀이의 차이"
 
 
 def _echoes_parameter(fn, parameter):
@@ -108,7 +109,7 @@ def check_meaning(problem, fn, cases, deadline):
                     raise RejectedExercise("실제 음표·곡의 길이에 음수 입력이 있습니다. 시간의 단위를 밝히고 유효한 길이로 출제하세요.", "physical_input")
 
 
-async def review_candidate(client, interest, level, result, project):
+async def review_candidate(client, interest, level, result, project, previous_fn=None):
     step = project["steps"][-1]
     signature = step["starterCode"].splitlines()[0]
     source = runner.function(result["solution"])
@@ -136,6 +137,11 @@ async def review_candidate(client, interest, level, result, project):
     title_id = await _require_pass(client, title_payload, title_rubric)
     evidence = {"관심사": interest, "제목": project["title"], "지문과 계산 규칙": step["instructions"],
                 "실제 함수 호출과 기대값": examples}
+    rubric = CRITERIA
+    if previous_fn is not None:
+        previous_body = previous_fn.body[1:] if ast.get_docstring(previous_fn) is not None else previous_fn.body
+        evidence["앞선 후보의 풀이"] = "\n".join(ast.unparse(statement) for statement in previous_body)
+        rubric = dict.fromkeys((*CRITERIA, PAIR_CRITERION), 20)
     payload = {
         "level": level, "form": "function", "concept_list": [result["concept"]],
         "problem": {"story": json.dumps(evidence, ensure_ascii=False), "signature": signature,
@@ -145,11 +151,15 @@ async def review_candidate(client, interest, level, result, project):
                               "지문이 전체 회차를 약속한 경우 모든 입력의 길이를 실제 회차 수와 대조하세요. "
                               "학교 수준의 명시적인 단순화는 허용합니다. 문체·구현 취향은 감점하지 마세요. "
                               "구체적인 모순이 있으면 해당 항목을 감점하고 reason에 반례와 수정 방법을 짧게 적으세요."},
-        "criteria": [{"item": item, "points": points} for item, points in CRITERIA.items()],
+        "criteria": [{"item": item, "points": points} for item, points in rubric.items()],
         "submission": result["solution"],
         "run_result": {"type": "tests", "passed": len(step["cases"]), "total": len(step["cases"]), "failures": []},
     }
-    return {"titleReviewId": title_id, "reviewId": await _require_pass(client, payload, CRITERIA)}
+    if previous_fn is not None:
+        payload["problem"]["intent"] += ("\n두 후보의 학습 목표를 각각 한 문장으로 설명해 비교하세요. "
+            "변수·입력 개수·초깃값·임계값·출력 위치/값만 바꾸고 같은 계산이면 두 후보 풀이의 차이를 0점으로 주세요. "
+            "반복문을 같이 쓰더라도 검색·정렬·합산 등 학생이 구현할 핵심 판단이 다르면 통과입니다.")
+    return {"titleReviewId": title_id, "reviewId": await _require_pass(client, payload, rubric)}
 
 
 async def _require_pass(client, payload, rubric):
@@ -170,10 +180,12 @@ async def _require_pass(client, payload, rubric):
             else:
                 await asyncio.sleep(1)
     if checked["verdict"] != "정답" or checked["score"] != 100:
-        reasons = [item["reason"] for item in review["items"] if item["earned"] < item["max"]]
+        deductions = [item for item in review["items"] if item["earned"] < item["max"]]
+        reasons = [item["reason"] for item in deductions]
+        duplicate = any(item["item"] == PAIR_CRITERION for item in deductions)
         error = RejectedExercise("출제 검수: " + " ".join((" ".join(reasons) or review["feedback"]).split())[:168],
-                                 "semantic_review")
+                                 "duplicate_project" if duplicate else "semantic_review")
         error.review_id = review_id
-        error.review_criteria = ", ".join(item["item"] for item in review["items"] if item["earned"] < item["max"]) or "검수 판정"
+        error.review_criteria = ", ".join(item["item"] for item in deductions) or "검수 판정"
         raise error
     return meta["request_id"]

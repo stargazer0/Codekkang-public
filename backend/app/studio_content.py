@@ -234,6 +234,20 @@ def _threshold_filter(fn):
     return False
 
 
+def _sums_list(fn, cases):
+    if not any(isinstance(node, ast.Add) or isinstance(node, ast.Name) and node.id == "sum" for node in ast.walk(fn)):
+        return False
+    for case in cases:
+        args = case["args"]
+        lists = [arg for arg in args if isinstance(arg, list)]
+        offsets = [arg for arg in args if type(arg) in (int, float)]
+        if (len(lists) != 1 or len(offsets) + 1 != len(args)
+                or any(type(n) not in (int, float) for n in lists[0])
+                or type(case["output"]) not in (int, float) or sum(lists[0]) + sum(offsets) != case["output"]):
+            return False
+    return True
+
+
 def _different_operation_feedback(reference):
     fn, cases = reference
     labels = {**OPERATORS, ast.For: "순회", ast.If: "조건", ast.In: "포함 검사", ast.NotIn: "제외 검사"}
@@ -242,6 +256,9 @@ def _different_operation_feedback(reference):
     if _threshold_filter(fn):
         return ("앞선 후보는 임계값 필터입니다. 비교 기준이나 반환 항목을 값에서 인덱스로만 바꾸지 마세요. "
                 "같은 주제에서 필터링과 다른 풀이가 필요한 문제를 출제하세요.")
+    if _sums_list(fn, cases):
+        return (f"앞선 후보는 목록 합산({operations})입니다. 시작 점수나 인수를 추가해도 같은 합산입니다. "
+                "같은 주제에서 누적 합계와 다른 결과·풀이를 요구하세요.")
     outputs = ", ".join(dict.fromkeys(type(c["output"]).__name__ for c in cases))
     return (f"앞선 후보는 인수 {len(fn.args.args)}개, 반환 유형 {outputs}, 연산 {operations}을 사용합니다. "
             "같은 주제에서 다른 결과를 요구하는 문제를 만드세요. 변수명과 상수만 바꾸면 안 됩니다.")
@@ -251,6 +268,8 @@ def _similar_reference(first, other):
     first_fn, first_cases = first
     other_fn, other_cases = other
     if _threshold_filter(first_fn) and _threshold_filter(other_fn):
+        return True
+    if _sums_list(first_fn, first_cases) and _sums_list(other_fn, other_cases):
         return True
     if len(first_fn.args.args) != len(other_fn.args.args):
         return False
@@ -361,11 +380,12 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                         tried.add(result["concept"])
                         project, reference = await asyncio.to_thread(
                             _build_candidate, result, concepts, interest, weak, {**meta, "attempts": attempt}, previous)
-                        project["generation"].update(await review_candidate(client, interest, payload["level"], result, project))
+                        project["generation"].update(await review_candidate(
+                            client, interest, payload["level"], result, project, previous[0] if previous else None))
                     except CourseworkError as error:
                         reason = str(error)
                         detail = error.feedback if isinstance(error, RejectedExercise) else GENERATION_CORRECTIONS.get(reason)
-                        if reason == "generate: duplicate_project" and previous:
+                        if reason == "generate: duplicate_project" and previous and not getattr(error, "review_id", None):
                             detail = _different_operation_feedback(previous)
                         transient = reason in TRANSIENT_GENERATION_ERRORS
                         retry = attempt < MAX_CANDIDATE_ATTEMPTS and (detail is not None or transient)

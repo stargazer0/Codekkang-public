@@ -249,6 +249,10 @@ def test_grading_repairs_only_the_response_for_same_wrong_answer(grade_wrong_ans
     assert first["problem"]["intent"] and repair["problem"]["intent"].startswith(first["problem"]["intent"])
     feedback = repair["problem"]["intent"][len(first["problem"]["intent"]):]
     assert field in feedback and "PRIVATE-RAW-MODEL-TEXT" not in feedback
+    if failure == "total":
+        assert "score=99" in feedback and "earned 합계=10" in feedback
+        # One failed assertion determines the verdict; partial credit still uses the rubric.
+        assert "오류" in first["problem"]["intent"]
     for key in ("criteria", "submission", "run_result", "concept_list"):
         assert repair[key] == first[key]
     assert first["criteria"] == CRITERIA and "solution" not in repair and "answer" not in repair
@@ -291,6 +295,19 @@ def test_invalid_grades_never_become_scores(grade_wrong_answer, failure, expecte
     with pytest.raises(CourseworkError):
         grade_wrong_answer(handler)
     assert len(calls) == expected_calls
+
+
+@pytest.mark.parametrize("untrusted_score", ["PRIVATE-MODEL-OUTPUT", 10**100, True])
+def test_sum_repair_only_quotes_bounded_integer_points(untrusted_score):
+    from backend.app.integrations.coursework_ai import RejectedGrade, _grade
+
+    result = response("grade", {"request_id": "fixture"}).json()["result"]
+    result["items"][0]["earned"], result["items"][1]["earned"] = 3, 16
+    result["score"] = untrusted_score
+    with pytest.raises(RejectedGrade) as error:
+        _grade(result, {r["item"]: r["points"] for r in CRITERIA})
+    assert "earned 합계=19" in error.value.feedback
+    assert str(untrusted_score) not in error.value.feedback
 
 
 def test_runner_resets_mutable_inputs_and_accounts_for_runtime_and_syntax_errors():

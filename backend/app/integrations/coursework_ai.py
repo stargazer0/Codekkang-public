@@ -253,8 +253,6 @@ def _grade(result, points):
             raise RejectedGrade(f"items[{index}].reason에 해당 항목의 채점 이유를 문자열로 넣으세요.")
         seen.add(label)
         score += row["earned"]
-    if type(result.get("score")) is not int or result["score"] != score:
-        raise RejectedGrade("score는 새로 평가한 모든 items[].earned를 합산한 정수여야 합니다.")
     if result.get("verdict") not in ("정답", "오류", "의도와 다름"):
         raise RejectedGrade("verdict에는 정답, 오류, 의도와 다름 중 하나만 넣으세요.")
     for key in ("errors", "improvements", "concepts_to_review"):
@@ -264,6 +262,11 @@ def _grade(result, points):
         raise RejectedGrade("feedback에 학습자가 읽을 수 있는 채점 피드백을 문자열로 넣으세요.")
     if not isinstance(result.get("fixed_code"), str):
         raise RejectedGrade("fixed_code를 문자열로 반환하세요. 수정 코드가 없으면 빈 문자열을 쓰세요.")
+    reported = result.get("score")
+    if type(reported) is not int or reported != score:
+        previous = f"score={reported}" if type(reported) is int and 0 <= reported <= 100 else "score가 유효한 정수가 아님"
+        raise RejectedGrade(f"이전 응답의 {previous}, 검증된 items[].earned 합계={score}. "
+                            "기준별 득점이 그대로면 이 합계를, 득점을 수정하면 다시 더한 값을 score에 쓰세요.")
     return {"score": score, "verdict": result["verdict"], "criteria_count": len(points)}
 
 
@@ -408,9 +411,12 @@ async def _request_grade(client, snapshot, code, evidence):
                "run_result": evidence, "submission": code}
     # The department template forwards problem.intent verbatim; unknown wire fields are ignored.
     intent = (f"{payload['problem']['intent']}\n\n[채점 결과 작성 형식]\n"
-              "오답과 0점 기준도 모두 items에 넣으세요. 각 item은 criteria의 이름 그대로 한 번, "
-              "max는 원래 배점, earned는 0부터 max까지의 정수, reason은 문자열입니다. "
-              "score는 earned의 합계이며 feedback에는 학습자가 읽을 피드백을 작성하세요.")
+              "JSON의 items를 먼저 작성하세요. 실제 criteria의 모든 항목을 각각 한 번씩, 0점 항목까지 포함합니다. "
+              "item은 기준표의 이름과 정확히 같고 max는 원래 배점, earned는 0부터 max까지의 정수, reason은 문자열입니다. "
+              "마지막 항목까지 쓴 뒤 earned 열만 더해 그 결과를 score에 씁니다. "
+              "예를 들어 가상의 earned 값들이 0, 8, 5라면 score는 13입니다. 실제 배점과 득점은 주어진 기준표로 정하세요. "
+              "실패한 테스트가 있으면 verdict는 오류이며 부분점수는 earned의 합계입니다. "
+              "feedback에는 학습자가 읽을 피드백을 작성하세요.")
     payload["problem"]["intent"] = intent
     retry_metadata = {}
     for attempt in (1, 2):
@@ -422,7 +428,9 @@ async def _request_grade(client, snapshot, code, evidence):
             if attempt == 2:
                 raise
             retry_metadata["repair_feedback"] = error.feedback
-            payload["problem"]["intent"] = f"{intent}\n이전 응답 검증 실패: {error.feedback}\n같은 제출과 기준표로 다시 채점하세요."
+            payload["problem"]["intent"] = (
+                f"{intent}\n이전 응답 검증 실패: {error.feedback}\n같은 제출과 기준표로 다시 채점하세요. "
+                "반환 직전 항목 개수와 이름, 각 max를 기준표와 대조하고 모든 earned의 합과 score가 같은지 검산하세요.")
 
 
 async def grade_coursework(snapshot, code):

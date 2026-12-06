@@ -30,10 +30,16 @@ def read_interest(cursor, user_id):
 
 
 def save_interest(cursor, user_id, interest):
-    cursor.execute("""
-        INSERT INTO user_project_interests (user_id, interest) VALUES (%s, %s)
-        ON DUPLICATE KEY UPDATE interest = VALUES(interest)
-    """, (user_id, interest))
+    # Both writers hold the learner lock. A plain UPDATE needs permission only
+    # on interest; MariaDB's duplicate-key form also checks the identity column.
+    cursor.execute("SELECT interest FROM user_project_interests WHERE user_id = %s", (user_id,))
+    existing = cursor.fetchone()
+    if existing is None:
+        if interest is not None:
+            cursor.execute("INSERT INTO user_project_interests (user_id, interest) VALUES (%s, %s)",
+                           (user_id, interest))
+    elif existing[0] != interest:
+        cursor.execute("UPDATE user_project_interests SET interest = %s WHERE user_id = %s", (interest, user_id))
 
 
 @dataclass

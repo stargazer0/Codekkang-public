@@ -241,6 +241,7 @@ def test_invalid_generation_retries_then_stops_before_rubric(monkeypatch):
 ])
 def test_learner_generation_sends_runner_rules_then_specific_repair(monkeypatch, first_result, repair_term):
     from backend.app.integrations import coursework_ai as ai
+    from backend.app.integrations.coursework_runner import run_tests
 
     calls = []
 
@@ -264,7 +265,11 @@ def test_learner_generation_sends_runner_rules_then_specific_repair(monkeypatch,
     # The department template forwards interest and ignores unknown request fields.
     assert "assert " in first["interest"] and "음악" in first["interest"]
     assert retry["interest"].startswith(first["interest"])
-    assert repair_term in retry["interest"][len(first["interest"]):]
+    repair = retry["interest"][len(first["interest"]):]
+    assert repair_term in repair
+    assert "break" in first["interest"] and "continue" in first["interest"]
+    example = repair.split("```python\n", 1)[1].split("\n```", 1)[0]
+    assert run_tests(example, ["assert count_positive([-1, 0, 2, 9]) == 2"])["passed"] == 1
     assert "interest" not in rubric and assignment["metadata"]["generate"]["runner_attempts"] == 2
     assert rubric["answer"] == "def total(values):\n    return sum(values)"
     assert assignment["tests"] == ["assert total([])==0", "assert total([1])==1", "assert total([1,2])==3"]

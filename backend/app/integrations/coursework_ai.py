@@ -47,9 +47,22 @@ RUNNER_INSTRUCTIONS = """CcleCcle Python 실행기 출제 조건:
 입력과 출력은 작은 정수 또는 평평한 정수 리스트 위주다. 단순 변수 대입, 산술, 비교, if/else, for, return을 사용한다.
 호출이 필요하면 sum, len, min, max, abs, range 또는 리스트의 append만 사용하고 인자는 위치로 전달한다.
 import, 입출력, 문자열 메서드, round, enumerate, 컴프리헨션, 제너레이터, 슬라이싱, 재귀, 사전, 집합, 중첩 리스트를 쓰지 않는다.
+while, break, continue, for-else, 다중 대입을 쓰지 않는다. 건너뛸 항목은 if 조건으로 처리하고 for가 끝난 후 결과를 반환한다.
 signature와 solution의 함수명·인자를 일치시키고 blank_line은 solution에서 실행문이 시작되는 실제 줄 번호(1부터)로 정한다.
 tests는 서로 다른 작은 리터럴 입력의 단일 문자열 assert 5개를 작성한다. 형태 예: assert total([2, 3]) == 5
 각 assert에 실제 함수명과 손으로 계산한 기댓값을 사용한다. 제목·설명에는 출제 규칙이나 정답 코드를 넣지 않는다."""
+
+REPAIR_EXAMPLE = """더 단순한 문제로 새로 출제해도 된다. 아래는 허용 문법의 예다. 선택한 개념에 맞게 문제와 함수를 작성한다.
+```python
+def count_positive(values):
+    count = 0
+    for value in values:
+        if value > 0:
+            count += 1
+    return count
+```
+검사 예: assert count_positive([-1, 0, 2, 9]) == 2
+최종 JSON을 내기 전 참조 풀이의 모든 줄과 서로 다른 다섯 입력의 기댓값을 다시 확인한다."""
 
 
 def _validate_selection(step, payload):
@@ -333,7 +346,7 @@ async def _generate_exercise(client, payload):
                 }.get(str(error))
                 if feedback is None:
                     raise
-            prompt = f"{instructions}\n\n이전 생성 결과의 검증 실패 사유: {feedback}\n이 사유를 수정해 문제 전체를 다시 생성한다."
+            prompt = f"{instructions}\n\n이전 생성 결과의 검증 실패 사유: {feedback}\n{REPAIR_EXAMPLE}"
 
 
 async def generate_coursework(*, concept, concept_list, interest=None, recent_wrong_concepts=(), recent_practiced_concepts=()):

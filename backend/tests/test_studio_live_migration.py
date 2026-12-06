@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+from backend.tests.studio_v2_fixture import pinned_project
+
 from backend.app import studio_content
 from backend.app.database import DatabaseUnavailable
 from backend.migrations import coursework_live, studio_live
@@ -30,7 +32,7 @@ def restored(sqlite_cursor):
     core = {"title": "공연 시간", "story": "재생 시간을 합합니다.", "intent": "곡 길이를 더하세요.",
             "concept": "반복문", "starter": "def duration(values):\n    pass", "functionName": "duration",
             "cases": [{"args": [[3]], "output": 3}, {"args": [[]], "output": 0}]}
-    projects = [studio_content._project(kind, core, "음악", [], {}) for kind in ("goal", "compare")]
+    projects = [pinned_project(kind, core, "음악", [], {}) for kind in ("goal", "compare")]
     for key, owner, status, project in (("one", 7, "active", projects[0]), ("two", 7, "saved", projects[1]),
                                         ("three", 8, "completed", projects[0]), ("four", 8, "candidate", projects[1])):
         attempts = [{"code": f"def s{i}():\n    return {i}\n", "passed": True, "feedback": "통과"}

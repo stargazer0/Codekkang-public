@@ -3,6 +3,8 @@ import json
 
 import pytest
 
+from backend.tests.studio_v2_fixture import pinned_project
+
 from backend.app import studio_content, studio_store
 from backend.app.database import DatabaseUnavailable
 from backend.tests.test_studio_content import EXERCISE
@@ -11,7 +13,7 @@ from backend.tests.test_studio_content import EXERCISE
 @pytest.fixture(params=["goal", "change"])
 def stored(request):
     core = studio_content._analysis(EXERCISE, ["반복문"])
-    snapshot = studio_content._project(request.param, core, "음악", [], {"attempts": 1})
+    snapshot = pinned_project(request.param, core, "음악", [], {"attempts": 1})
     # Additional frozen generator fields must survive a round trip too.
     snapshot["steps"][0]["generationVersion"] = 1
     stamp = datetime(2026, 12, 6, 12, 30, 20, 123456)

@@ -6,6 +6,7 @@ import pytest
 
 from backend.app import studio_content as studio
 from backend.app.integrations import coursework_ai as ai
+from backend.tests.ai_stub import studio_review_result
 
 
 CORE = 'def duration(values):\n    return sum(values)'
@@ -22,19 +23,23 @@ LONGEST = {
 }
 
 
-def provider(monkeypatch, results):
+def provider(monkeypatch, results, reviewer=studio_review_result):
     requests = []
 
     def handle(request):
         body = json.loads(request.content)
-        requests.append(body)
-        result = results.pop(0)
-        if isinstance(result, httpx.Response):
-            return result
-        concept = result['concept'] if body['concept'] == 'auto' else body['concept']
+        if body["step"] == "grade":
+            result = reviewer(body)
+        else:
+            requests.append(body)
+            result = results.pop(0)
+            if isinstance(result, httpx.Response):
+                return result
+            concept = result['concept'] if body['concept'] == 'auto' else body['concept']
+            result = {**result, 'concept': concept, 'concepts': [concept]}
         return httpx.Response(200, json={
             'ok': True, 'step': body['step'], 'request_id': body['request_id'],
-            'result': {**result, 'concept': concept, 'concepts': [concept]},
+            'result': result,
             'meta': {'model': 'department-test', 'elapsed_sec': 1, 'cold_start': False, 'retried': 0, 'fake': False},
         })
 
@@ -54,31 +59,14 @@ def test_interest_creates_two_runnable_programs_and_hides_model_solutions(monkey
         assert '공연' in p['title'] and '음악' in p['reason']
         assert len(p['steps']) == 3 and p['steps'][1]['starterCode'].startswith(exercise['signature'])
         assert exercise['solution'].splitlines()[1].strip() not in json.dumps(p, ensure_ascii=False)
-    clean = 'def clean_records(records):\n    out=[]\n    for x in records:\n        if x != -999:\n            out.append(x)\n    return out'
-    goal = 'def goal_status(value, target):\n    return "도달" if value >= target else "미달"'
-    window = 'def recent_records(records, limit):\n    out=[]\n    for i in range(max(0,len(records)-limit), len(records)):\n        out.append(records[i])\n    return out'
-    change = 'def measure_change(current, previous):\n    return current - previous'
-    for project, codes in zip(projects, ([clean, CORE, goal], [window, LONGEST['solution'], change])):
-        for i, code in enumerate(codes):
-            result = studio.check_step(project, i, code, codes[:i])
-            assert result['passed'], result
-        assert result['output'] == studio.public_project(project)['preview']['output']
-        assert not studio.check_step(project, 2, codes[2], [codes[0], 'def duration(values):\n    return 100'])['passed']
-    for invalid in ['def duration(values):\n    return 0', 'def duration(values):\n    import math',
-                    'def duration(other, another):\n    return 0', 'def duration(:', 'def duration(v):\n    return True']:
-        assert not studio.check_step(projects[0], 1, invalid, [clean])['passed']
-
-
-def test_stage_one_checks_actual_pipeline_inputs_before_its_answer_is_locked(monkeypatch):
-    provider(monkeypatch, [EXERCISE, LONGEST])
-    monitor, tracker = asyncio.run(studio.generate_candidates('음악', 'BEGINNER'))
-    partial_clean = ('def clean_records(records):\n    out=[]\n    for value in records:\n'
-                     '        if value != -999 and value != 2:\n            out.append(value)\n    return out')
-    assert not studio.check_step(monitor, 0, partial_clean, [])['passed']
-    partial_recent = ('def recent_records(records, limit):\n    out=[]\n'
-                      '    for i in range(max(0, len(records)-limit), len(records)):\n'
-                      '        if records[i] != 4:\n            out.append(records[i])\n    return out')
-    assert not studio.check_step(tracker, 0, partial_recent, [])['passed']
+    for project, exercise in zip(projects, [EXERCISE, LONGEST]):
+        for index in range(3):
+            check = studio.check_step(project, index, exercise["solution"], [exercise["solution"]] * index)
+            assert check["passed"]
+        assert check["output"] == studio.public_project(project)["preview"]["output"]
+    for invalid in ["def duration(values): return 0", "def duration(values): import math",
+                    "def duration(other, another): return 0", "def duration(:", "def duration(v): return True"]:
+        assert not studio.check_step(projects[0], 2, invalid, [CORE, CORE])["passed"]
 
 
 def test_unusable_result_retried_with_clean_interest(monkeypatch):

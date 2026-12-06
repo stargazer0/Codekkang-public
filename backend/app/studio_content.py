@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from .integrations import coursework_runner as runner
 from .studio_rules import grading_rules
+from .studio_review import check_meaning, review_candidate
 from .studio_store import step_assertions
 from .integrations.coursework_ai import (
     CONCEPTS, CourseworkError, RejectedExercise, RejectedRunnerSyntax, _prepare_exercise, configured_client,
@@ -150,6 +151,8 @@ def _analysis(result, concept_list):
             raise RejectedExercise(f"{field} 필드에는 풀이 코드와 코드 블록을 넣지 말고 문제를 문장으로 설명하세요.",
                                    "description_code")
     fn = runner.function(exercise["solution"])
+    if set(exercise["tests"]) != set(result["tests"]):
+        raise RejectedExercise("모든 출제 예시가 독립적인 입력을 사용하고 참조 함수와 일치해야 합니다. 잘못된 assert를 고치세요.", "grading_example")
     cases = []
     deadline = monotonic() + 8
     for test in exercise["tests"]:
@@ -169,6 +172,7 @@ def _analysis(result, concept_list):
             f"문제 설명에서 실행기가 지원하지 않는 {required[1]} 사용을 요구합니다. "
             "story와 intent를 실행 가능한 참조 함수의 동작에 맞게 작성하세요.", "description_syntax")
     details = grading_rules(instructions, fn, cases, deadline)
+    check_meaning(problem, fn, cases)
     if details:
         instructions += "\n" + "\n".join(details)
     if rule:
@@ -218,13 +222,13 @@ def _similar_reference(first, other):
     return True
 
 
-def _build_candidate(kind, result, concepts, interest, weak, meta, previous):
+def _build_candidate(result, concepts, interest, weak, meta, previous):
     try:
         core = _analysis(result, concepts)
         reference = (runner.function(result["solution"]), core["cases"])
         if previous and _similar_reference(previous, reference):
             raise RejectedExercise("두 후보의 핵심 풀이가 비슷합니다.", "duplicate_project")
-        project = _project(kind, core, interest, weak, meta)
+        project = _learning_project(core, interest, weak, meta)
         return project, reference
     except (runner.UnsupportedProgram, SyntaxError, ArithmeticError, RecursionError, IndexError, TypeError, NameError):
         raise RejectedExercise("실행기에서 과제의 함수와 단계별 예시를 검증할 수 없습니다.") from None
@@ -290,7 +294,7 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
     projects = []
     try:
         async with asyncio.timeout(GENERATION_TIMEOUT_SECONDS):
-            for kind in ("goal", "change"):
+            for slot in (1, 2):
                 repair = _CandidateRepair()
                 tried = set()
                 for attempt in range(1, MAX_CANDIDATE_ATTEMPTS + 1):
@@ -307,8 +311,9 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                     try:
                         result, meta = await client.request("generate", request, request_id=request_id)
                         tried.add(result["concept"])
-                        project, previous = await asyncio.to_thread(
-                            _build_candidate, kind, result, concepts, interest, weak, {**meta, "attempts": attempt}, previous)
+                        project, reference = await asyncio.to_thread(
+                            _build_candidate, result, concepts, interest, weak, {**meta, "attempts": attempt}, previous)
+                        project["generation"]["reviewId"] = await review_candidate(client, interest, payload["level"], result, project)
                     except CourseworkError as error:
                         reason = str(error)
                         detail = error.feedback if isinstance(error, RejectedExercise) else GENERATION_CORRECTIONS.get(reason)
@@ -317,8 +322,9 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                         transient = reason in TRANSIENT_GENERATION_ERRORS
                         retry = attempt < MAX_CANDIDATE_ATTEMPTS and (detail is not None or transient)
                         log.warning("Studio candidate rejected batch=%s slot=%s attempt=%s upstream=%s "
-                                    "retry=%s reason=%s detail=%s", batch_id, kind, attempt, request_id,
-                                    retry, reason, detail or "-")
+                                    "retry=%s reason=%s detail=%s review=%s", batch_id, slot, attempt, request_id,
+                                    retry, reason, getattr(error, "review_criteria", detail) or "-",
+                                    getattr(error, "review_id", "-"))
                         if not retry:
                             raise
                         if detail:
@@ -329,134 +335,49 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                         elif selection != "auto":
                             tried.add(selection)
                         continue
+                    previous = reference
                     accepted_concepts.add(result["concept"])
                     projects.append(project)
                     log.info("Studio candidate accepted batch=%s slot=%s attempt=%s upstream=%s",
-                             batch_id, kind, attempt, request_id)
+                             batch_id, slot, attempt, request_id)
                     break
     except TimeoutError:
         log.warning("Studio generation deadline batch=%s slot=%s attempt=%s upstream=%s budget_seconds=%s",
-                    batch_id, kind, attempt, request_id, GENERATION_TIMEOUT_SECONDS)
+                    batch_id, slot, attempt, request_id, GENERATION_TIMEOUT_SECONDS)
         raise CourseworkError("generate: timeout") from None
     return projects
 
 
-def _step(title, instructions, signature, cases):
-    return {"title": title, "instructions": instructions, "starterCode": signature + "\n    pass",
-            "functionName": signature.split("(", 1)[0][4:], "cases": cases}
-
-
-def _case(args, output):
-    return {"args": args, "output": output}
-
-
-def _result_preview(cases):
-    preview = _step("결과 미리보기", "items의 앞에서 최대 limit개를 원래 순서로 담은 리스트를 반환하세요. "
-                    "limit는 0 이상입니다.", "def preview_items(items, limit):",
-                    [_case([[2, 5], 0], []), _case([[3], 2], [3])])
-    remaining = _step("남은 항목 표시", "전체 항목 수 total에서 미리보기에 표시한 개수 shown을 빼서 반환하세요.",
-                      "def remaining_items(total, shown):", [_case([7, 3], 4), _case([0, 0], 0)])
-    scenarios = []
-    for case in cases:
-        items = case["output"]
-        shown = items[:3]
-        rest = len(items) - len(shown)
-        preview["cases"].append(_case([items, 3], shown))
-        remaining["cases"].append(_case([len(items), len(shown)], rest))
-        scenarios.append({"input": {"args": case["args"], "limit": 3},
-                          "output": {"미리보기": shown, "남은 항목": rest}})
-    return preview, remaining, scenarios
-
-
-def _change_notification(cases):
-    changed = _step("두 결과 비교", "previous와 current의 값이 다르면 True, 같으면 False를 반환하세요.",
-                    "def result_changed(previous, current):", [])
-    status = _step("변경 알림", "changed가 True면 '갱신', False면 '유지'를 반환하세요.",
-                   "def update_status(changed):", [_case([True], "갱신"), _case([False], "유지")])
-    baseline = cases[0]
-    scenarios = []
-    # Show an actual change first and exercise both outcomes in the connected program.
-    for case in sorted(cases, key=lambda c: c["output"] == baseline["output"]):
-        different = baseline["output"] != case["output"]
-        changed["cases"].append(_case([baseline["output"], case["output"]], different))
-        scenarios.append({"input": {"previous": baseline["args"], "current": case["args"]},
-                          "output": "갱신" if different else "유지"})
-    return changed, status, scenarios
-
-
-def _record_pipeline(kind, analysis):
-    cases = sorted(analysis["cases"], key=lambda c: len(c["args"][0]), reverse=True)
-    analysis = {**analysis, "cases": cases}
-    scenarios = []
-    if kind == "goal":
-        suffix = "목표 알림"
-        goal = "빠진 기록을 정리하고 분석값이 목표에 도달했는지 알려주는 프로그램을 만드세요."
-        first = _step("누락된 기록 정리", "누락 표시인 -999만 제거한 새 리스트를 반환하세요. 나머지 기록의 순서를 유지하세요.",
-                      "def clean_records(records):", [
-                          _case([[-999, 3, -999, 1]], [3, 1]), _case([[]], []), _case([[-999, -999]], []),
-                          _case([[0, 4, 0]], [0, 4, 0])])
-        last = _step("목표 도달 알림", "분석값 value가 목표 target 이상이면 '도달', 작으면 '미달'을 반환하세요.",
-                     "def goal_status(value, target):", [
-                         _case([6, 5], "도달"), _case([4, 5], "미달"), _case([0, 0], "도달"), _case([-2, -1], "미달")])
-        for i, case in enumerate(cases):
-            value = case["output"]
-            target = value + (0, 1, -1)[i % 3]
-            records = [-999, *case["args"][0], -999]
-            first["cases"].append(_case([records], case["args"][0]))
-            scenarios.append({"input": {"records": records, "target": target}, "output": "도달" if value >= target else "미달"})
-    else:
-        suffix = "두 기간 비교"
-        goal = "두 기간의 최근 기록을 같은 방식으로 분석하고 결과가 얼마나 늘거나 줄었는지 계산하세요."
-        first = _step("최근 기록 고르기", "records에서 마지막 limit개를 원래 순서로 반환하세요. limit는 0 이상의 정수이며, "
-                      "0이면 빈 리스트, 기록 수보다 크면 전체를 반환합니다.", "def recent_records(records, limit):", [
-                          _case([[5, 1, 2], 2], [1, 2]), _case([[1], 0], []), _case([[], 3], []), _case([[2, 6], 9], [2, 6])])
-        last = _step("기간별 변화 계산", "현재 기간의 분석값 current에서 이전 기간의 분석값 previous를 뺀 정수를 반환하세요.",
-                     "def measure_change(current, previous):", [
-                         _case([9, 4], 5), _case([4, 9], -5), _case([1, 1], 0), _case([0, -2], 2)])
-        limit = len(cases[0]["args"][0])
-        for i, case in enumerate(cases):
-            # Pair each period with a different result to make the preview meaningful.
-            before = next(c for c in cases[i:] + cases[:i] if c["output"] != case["output"])
-            periods = {}
-            for period, sample in (("current", case), ("previous", before)):
-                values = sample["args"][0]
-                periods[period] = [31, *values] if len(values) == limit else list(values)
-                window_case = _case([periods[period], limit], values)
-                if window_case not in first["cases"]:
-                    first["cases"].append(window_case)
-            scenarios.append({"input": {**periods, "limit": limit}, "output": case["output"] - before["output"]})
-    return suffix, goal, [first, analysis, last], scenarios
-
-
-def _project(kind, core, interest, weak, meta):
+def _learning_project(core, interest, weak, meta):
+    """Teach the actual task in cumulative steps with a single evolving learner function."""
     cases = core["cases"]
-    analysis = {"title": core["title"], "instructions": core["intent"], "starterCode": core["starter"],
-                "functionName": core["functionName"], "cases": cases}
-    record_analysis = all(len(c["args"]) == 1 and type(c["args"][0]) is list and len(c["args"][0]) <= 32
-                          and all(type(v) is int and 0 <= v <= 1000 for v in c["args"][0])
-                          and type(c["output"]) is int and abs(c["output"]) <= 1_000_000 for c in cases)
-    if record_analysis:
-        suffix, goal, steps, scenarios = _record_pipeline(kind, analysis)
-    elif all(type(c["output"]) is list for c in cases):
-        kind, suffix = "preview", "결과 미리보기"
-        goal = "결과의 첫 세 항목과 남은 개수를 보여주는 미리보기를 만드세요."
-        preview, remaining, scenarios = _result_preview(sorted(cases, key=lambda c: len(c["output"]), reverse=True))
-        steps = [analysis, preview, remaining]
-    else:
-        kind, suffix = "notification", "변경 알림"
-        goal = "두 입력의 처리 결과를 비교해 갱신이 필요할 때 알려주는 프로그램을 만드세요."
-        changed, status, scenarios = _change_notification(cases)
-        steps = [analysis, changed, status]
-    # The v1.2 store persists executable assertions. Validate their expanded size
-    # here as combining valid individual examples can exceed the per-test limit.
-    for step in steps:
-        for statement in step_assertions(step):
-            runner.test_case(statement)
+    def size(case):
+        return sum(len(arg) if isinstance(arg, (str, list)) else 1 for arg in case["args"])
+
+    ordinary = [c for c in cases if not any(arg in ([], "") for arg in c["args"])]
+    preview = max(ordinary or cases, key=size)
+    basic = min(ordinary or cases, key=size)
+    # Keep a contrasting outcome for the second stage and at least one untested case for the final stage.
+    others = [c for c in cases if c is not basic]
+    contrasting = next(c for c in [*ordinary, *others] if not _matches(c["output"], basic["output"]))
+    regular = [c for c in ordinary if c is not basic and c is not contrasting]
+    middle = [contrasting, *regular[:max(0, len(cases) - 3)]]
+    remaining = [c for c in others if all(c is not taken for taken in middle)]
+    stages = []
+    for title, direction, examples in [
+        ("기본 입력 구현", "첫 예시의 입력과 반환값을 확인하고 함수를 작성하세요.", [basic]),
+        (core["title"], "앞 단계의 함수를 이어서 구현해 다른 결과가 나오는 입력까지 처리하세요.", [*middle, basic]),
+        ("전체 입력 검증", "추가 예시를 확인하고 앞서 통과한 입력까지 모두 처리하도록 함수를 완성하세요.",
+         [*remaining, *middle, basic]),
+    ]:
+        stages.append({"title": title, "instructions": core["intent"] + "\n" + direction, "starterCode": core["starter"],
+                       "functionName": core["functionName"], "cases": examples})
     concept = core["concept"]
-    ability = f"최근 복습 개념인 {concept}을 연습합니다." if concept in weak else f"{concept}을 활용합니다."
-    return {"version": 2, "kind": kind, "title": f'{core["title"]} · {suffix}', "summary": f'{core["story"]} {goal}',
-            "reason": f"관심사 ‘{interest}’에 맞춘 프로젝트로 {ability}", "steps": steps,
-            "scenarios": scenarios, "generation": meta}
+    reason = f"최근 복습한 {concept} 개념을 연습합니다." if concept in weak else f"연습할 개념은 {concept}입니다."
+    inputs = dict(zip((a.arg for a in runner.function(core["starter"]).args.args), preview["args"]))
+    return {"version": 3, "kind": "progressive", "title": core["title"], "summary": core["story"],
+            "reason": f"관심사 ‘{interest}’에서 사용하는 문제입니다. {reason}", "steps": stages,
+            "scenarios": [{"input": inputs, "output": preview["output"]}], "generation": meta}
 
 
 def public_project(snapshot):
@@ -513,6 +434,14 @@ def check_step(snapshot, step_index, code, previous_codes):
             return {"passed": True, "feedback": "단계 테스트를 모두 통과했습니다.", "output": None}
         if len(previous_codes) != step_index:
             return failed("이전 단계의 풀이를 확인하세요.")
+        if snapshot["kind"] == "progressive":
+            preview = snapshot["scenarios"][0]
+            # JSON object key order need not survive DB storage. Bind by the published parameter names.
+            names = [a.arg for a in runner.function(step["starterCode"]).args.args]
+            output = runner.evaluate_function(fn, [preview["input"][name] for name in names], deadline)
+            if not _matches(output, preview["output"]):
+                return failed("완성 예시의 입력과 결과를 확인하세요.")
+            return {"passed": True, "feedback": "작성한 함수가 모든 단계의 채점 예시를 통과했습니다.", "output": output}
         functions = [runner.function(source) for source in previous_codes] + [fn]
         for i, scenario in enumerate(snapshot["scenarios"]):
             output = _composed(snapshot["kind"], functions, scenario["input"], deadline)

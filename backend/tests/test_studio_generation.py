@@ -78,7 +78,7 @@ def test_slow_generation_stops_within_the_studio_lease(monkeypatch, caplog):
     monkeypatch.setattr(studio, "GENERATION_TIMEOUT_SECONDS", 0.02)
     with pytest.raises(ai.CourseworkError, match="generate: timeout"):
         asyncio.run(studio.generate_candidates("천문", "BEGINNER"))
-    assert any("deadline" in m and "slot=goal" in m and "upstream=" in m for m in caplog.messages)
+    assert any("deadline" in m and "slot=1" in m and "upstream=" in m for m in caplog.messages)
 
 
 def test_repeated_repair_feedback_is_scoped_to_the_failed_candidate_and_traceable(monkeypatch, caplog):

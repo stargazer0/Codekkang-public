@@ -35,6 +35,8 @@ def coursework_result(data):
         return {**exercise, "concept": concept, "concepts": [concept]}
     if step == "rubric" and data.get("answer") == EXERCISE["solution"]:
         return {"criteria": CRITERIA}
+    if step == "grade" and data["criteria"][0]["item"] == "제목과 결과의 일치":
+        return studio_review_result(data)
     if (step != "grade" or data.get("criteria") != CRITERIA
             or {"answer", "solution"}.intersection(data) or not isinstance(data.get("submission"), str)):
         raise ValueError("Unexpected coursework request")
@@ -47,6 +49,13 @@ def coursework_result(data):
     feedback = f"테스트 {total}개 중 {passed}개 통과 (시험용 채점)."
     return {"score": points, "verdict": "정답" if passed == total else "오류", "feedback": feedback,
             "items": [{"item": CRITERIA[0]["item"], "earned": points, "max": 100, "reason": feedback}],
+            "errors": [], "improvements": [], "concepts_to_review": [], "fixed_code": ""}
+
+
+def studio_review_result(data):
+    return {"score": 100, "verdict": "정답", "feedback": "일치합니다.",
+            "items": [{"item": c["item"], "earned": c["points"], "max": c["points"], "reason": "일치"}
+                      for c in data["criteria"]],
             "errors": [], "improvements": [], "concepts_to_review": [], "fixed_code": ""}
 
 

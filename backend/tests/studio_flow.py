@@ -32,9 +32,9 @@ def run():
     assert len(candidates) == 2 and all(p["status"] == "candidate" for p in candidates)
     assert len({p["title"] for p in candidates}) == 2
     assert client.request("POST", STUDIO + "/generate", request) == batch
-    goal = next(p for p in candidates if "clean_records(" in p["steps"][0]["starterCode"])
+    goal = next(p for p in candidates if "total(" in p["steps"][0]["starterCode"])
     ranking = next(p for p in candidates if "rank_records(" in p["steps"][0]["starterCode"])
-    assert ranking["steps"][0]["examples"][0]["output"] == "[1, 2, 4, 7]"
+    assert ranking["previewOutput"] == "[1, 2, 4, 7]"
     path = STUDIO + "/" + goal["id"]
     saved = client.request("POST", path + "/save", {})
     assert saved["status"] == "saved" and saved["completedSteps"] == 0
@@ -47,15 +47,9 @@ def run():
 
     started = client.request("POST", path + "/start", {})
     assert started["status"] == "active"
-    code = [
-        "def clean_records(records):\n    result = []\n    for x in records:\n"
-        "        if x != -999:\n            result.append(x)\n    return result",
-        "def total(minutes):\n    return sum(minutes)",
-        "def goal_status(value, target):\n    if value >= target:\n"
-        "        return '도달'\n    return '미달'",
-    ]
+    code = ["def total(minutes): return sum(minutes)"] * 3
     wrong = client.request("POST", path + "/steps/1/submit",
-                           {"code": "def clean_records(records):\n    return []"})
+                           {"code": "def total(minutes):\n    return []"})
     assert wrong["completedSteps"] == 0 and wrong["steps"][0]["feedback"]
     for number, source in enumerate(code, 1):
         url = f"{path}/steps/{number}/submit"

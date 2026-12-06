@@ -1,0 +1,57 @@
+import asyncio
+
+import pytest
+
+from backend.app import studio_content as studio
+from backend.app.integrations.coursework_ai import RejectedExercise
+from backend.tests.test_studio_content import EXERCISE, LONGEST, provider
+from backend.tests.test_studio_pipelines import exercise
+from backend.tests.ai_stub import studio_review_result
+
+
+@pytest.mark.parametrize(("problem", "reason"), [
+    ({**LONGEST, "title": "첫 번째 고음 찾기", "story": "리스트에서 가장 높은 음정을 반환하세요."}, "title_operation"),
+    (exercise("def longest(notes):", "    return max(notes) if notes else -1",
+              [([[-3, -1]], -1), ([[2, 8]], 8), ([[]], -1)]) |
+     {"story": "리스트의 값은 음표의 길이를 나타냅니다."}, "physical_input"),
+    (exercise("def flag(home_runs, steals):", "    return int(home_runs >= 1)",
+              [([2, 0], 1), ([0, 1], 0), ([0, 0], 0)]) |
+     {"story": "도루 여부를 판별하기 위해 home_runs가 1 이상이면 1을 반환합니다."}, "metric_role"),
+    ({**EXERCISE, "tests": [*EXERCISE["tests"], "assert duration([4]) == 18"]}, "grading_example"),
+])
+def test_inconsistent_publication_is_rejected_with_a_repair_reason(problem, reason):
+    with pytest.raises(RejectedExercise, match=reason):
+        studio._analysis(problem, ["반복문"])
+
+
+def test_each_new_project_finishes_with_the_department_task_it_advertises(monkeypatch):
+    provider(monkeypatch, [EXERCISE, LONGEST])
+    projects = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
+    for project, problem, expected in zip(projects, [EXERCISE, LONGEST], (6, 4)):
+        assert project["title"] == problem["title"]
+        assert project["version"] == 3
+        stages = project["steps"]
+        assert len(stages) == 3
+        assert len(stages[0]["cases"]) < len(stages[1]["cases"]) < len(stages[2]["cases"])
+        assert len(stages[2]["cases"]) == len(problem["tests"])
+        for i in range(3):
+            check = studio.check_step(project, i, problem["solution"], [problem["solution"]] * i)
+            assert check["passed"]
+        assert check["output"] == expected == studio.public_project(project)["preview"]["output"]
+
+
+def test_semantic_rejection_regenerates_only_the_failed_slot(monkeypatch, caplog):
+    seen = []
+    def review(body):
+        reviewed = studio_review_result(body)
+        seen.append(body["request_id"])
+        if len(seen) == 2:
+            reviewed["items"][2].update(earned=0, reason="이 값은 가상 관측 단위와 맞지 않습니다.")
+            reviewed.update(score=75, verdict="오류")
+        return reviewed
+
+    requests = provider(monkeypatch, [EXERCISE, LONGEST, LONGEST], review)
+    first, second = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))
+    assert "가상 관측 단위" in requests[-1]["repair_feedback"]
+    assert seen[1] in caplog.text and "가상 관측 단위" not in caplog.text
+    assert [p["generation"]["reviewId"] for p in (first, second)] == [seen[0], seen[2]]

@@ -2,6 +2,8 @@ import json
 
 import pytest
 
+from backend.tests.studio_v2_fixture import pinned_project
+
 from backend.app import studio_content as studio, studio_store
 from backend.app.integrations.coursework_ai import RejectedExercise
 from backend.tests.test_studio_content import EXERCISE
@@ -43,7 +45,7 @@ STATUS = 'def update_status(changed):\n    return "갱신" if changed else "유�
 ])
 def test_new_result_types_run_all_three_steps_from_persisted_examples(interest, problem, kind, codes, want):
     core = studio._analysis(problem, ["반복문"])
-    frozen = studio._project(kind, core, interest, [], {})
+    frozen = pinned_project(kind, core, interest, [], {})
     snapshot = json.loads(json.dumps(frozen))
     for index, step in enumerate(snapshot["steps"]):
         name, cases = studio_store._decode_cases(json.dumps(studio_store.step_assertions(step)))

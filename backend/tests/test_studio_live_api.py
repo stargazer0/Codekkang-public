@@ -67,7 +67,7 @@ def test_studio_uses_normalized_candidates_attempts_and_resume_state(studio_db, 
         shelf = post("/api/studio/generate", request)
         assert post("/api/studio/generate", request) == shelf
         assert len(calls) == 2
-        project = next(item for item in shelf["projects"] if "clean_records(" in item["steps"][0]["starterCode"])
+        project = next(item for item in shelf["projects"] if "duration(" in item["steps"][0]["starterCode"])
         path = "/api/studio/" + project["id"]
         save = post(path + "/save", {})
         assert save["status"] == "saved"
@@ -89,10 +89,10 @@ def test_studio_uses_normalized_candidates_attempts_and_resume_state(studio_db, 
         response = client.get("/api/studio")
         assert response.headers["X-Studio-Source"] == "codegang-v1.2" and save in response.json()["projects"]
         assert post(path + "/start", {})["status"] == "active"
-        code = ("def clean_records(records):\n    out=[]\n    for value in records:\n"
-                "        if value != -999:\n            out.append(value)\n    return out")
+        code = CORE
         first = post(path + "/steps/1/submit", {"code": code})
         assert first["completedSteps"] == 1 and first["steps"][0]["passed"]
+        assert first["steps"][1]["code"] == code
         assert post(path + "/steps/1/submit", {"code": code}) == first
         wrong = post(path + "/steps/2/submit", {"code": "def duration(values): return 0"})
         assert wrong["completedSteps"] == 1 and wrong["steps"][1]["feedback"] and not wrong["steps"][1]["passed"]
@@ -102,8 +102,7 @@ def test_studio_uses_normalized_candidates_attempts_and_resume_state(studio_db, 
         assert studio_db.execute("SELECT current_step,status FROM codegang.user_projects").fetchone() == (
             2, "IN_PROGRESS")
         assert post(path + "/steps/2/submit", {"code": CORE})["completedSteps"] == 2
-        final = post(path + "/steps/3/submit", {
-            "code": 'def goal_status(value, target): return "도달" if value >= target else "미달"'})
+        final = post(path + "/steps/3/submit", {"code": CORE})
         assert final["status"] == "completed" and final["finalOutput"] == final["previewOutput"]
         assert final in client.get("/api/studio").json()["projects"]
     with TestClient(app, cookies={"codekkang_session": "y" * 43}, headers=headers) as other:

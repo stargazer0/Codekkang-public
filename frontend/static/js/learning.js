@@ -64,7 +64,7 @@ async function request(path, body, method = "POST") {
   if (!response.ok) {
     if (response.status === 401) {
       if (path.endsWith("/login")) throw new Error("아이디와 비밀번호를 확인해 주세요.");
-      if (session === accountSession) {
+      if (learner && session === accountSession) {
         clearAccount();
         show("welcome");
       }
@@ -298,7 +298,10 @@ async function openPlacement() {
   show("placement");
 }
 
-action("register-toggle", "click", () => show("registration"));
+action("register-toggle", "click", () => {
+  accountSession++;
+  show("registration");
+});
 action("login-toggle", "click", () => {
   byId("register-form").reset();
   show("welcome");
@@ -307,6 +310,7 @@ action("login-toggle", "click", () => {
 for (const route of ["login", "register"]) {
   const id = route + "-form";
   action(id, "submit", async () => {
+    accountSession++;
     const form = byId(id);
     const user = await request("/api/auth/" + route, Object.fromEntries(new FormData(form)));
     form.reset();
@@ -755,8 +759,23 @@ action("quiz-form", "submit", async () => {
   byId("message").textContent = result.correct ? "정답입니다. 진도를 저장했습니다." : "오답입니다. 힌트를 보고 다시 풀어 보세요.";
 });
 
+async function restoreSession() {
+  const session = accountSession;
+  try {
+    const user = await request("/api/auth/me");
+    if (session !== accountSession) return;
+    setBusy(true);
+    try {
+      await enterAccount(user);
+    } finally {
+      setBusy(false);
+    }
+  } catch (error) {
+    if (session === accountSession && error.message !== "다시 로그인해 주세요.") {
+      byId("message").textContent = "연결 상태를 확인한 후 다시 시도해 주세요.";
+    }
+  }
+}
+
 bindStudio();
-setBusy(true);
-request("/api/auth/me").then(enterAccount).catch((error) => {
-  if (error.message !== "다시 로그인해 주세요.") byId("message").textContent = "연결 상태를 확인한 후 다시 시도해 주세요.";
-}).finally(() => setBusy(false));
+restoreSession();

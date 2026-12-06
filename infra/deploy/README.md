@@ -24,6 +24,15 @@
 4. 서버의 Compose 환경 파일에 `CODEGANG_COURSEWORK_ENABLED=1`을 적용하고 웹을 재생성한다. 로그인한 세션에서 `GET /api/coursework/current`의 `X-Coursework-Source`가 `codegang-v1.2`인지 확인하고 생성·제출을 다시 연다. 학과 서버 채점 후 같은 코드를 재제출하여 `problem_attempts`의 채점 ID·점수·피드백과 답안별 행 수를 대조한다.
 5. 운영 중 과제 본문과 채점 결과는 `codegang`에서 읽는다. 생성·채점 요청의 UUID, 중복 처리 및 작업 만료 정보는 `codekkang`에서 유지한다. 코드·최종 채점 결과의 복사본도 같은 트랜잭션으로 기록한다. 복귀가 필요하면 신규 과제 쓰기를 잠시 멈추고 처리 중인 작업이 끝난 뒤 플래그를 0으로 바꿔 웹을 재생성한다. 다시 켤 때에는 꺼진 동안 발급·채점된 항목에 대해 3단계 이관·대조를 반복한다.
 
+## AI 프로젝트 만들기 v1.2
+
+1. 운영 `codekkang`과 `codegang`을 같은 시점에 백업한다. 별도 MariaDB에 복원한 뒤 운영과 동일한 앱 권한으로 아래 절차를 먼저 검증한다. 학과 코딩 과제의 v1.2 이관으로 생성된 학습자 매핑과 권한을 함께 사용한다.
+2. `CODEGANG_STUDIO_ENABLED=0`으로 웹을 배포한다. 스튜디오의 생성·저장·시작·단계 제출 요청을 잠시 중지하고 처리 중인 요청과 생성 작업이 끝날 때까지 기다린다. 관리용 소켓과 인증 설정은 코딩 과제 이관과 같다.
+3. `python -m backend.migrations.studio_live apply`와 `python -m backend.migrations.studio_live verify`를 실행한다. 보고서의 원본·대상 해시가 일치하는지 확인하고 `python -m backend.migrations.coursework_live verify`로 기존 코딩 과제도 대조한다.
+4. 서버 Compose 환경에서 `CODEGANG_STUDIO_ENABLED=1`로 웹을 재생성한다. 로그인한 계정의 `GET /api/studio` 응답에 `X-Studio-Source: codegang-v1.2`가 있는지, 기존 목록과 일반 프로젝트 진도가 전환 전 값과 같은지 확인하고 요청을 재개한다.
+5. 후보는 v1.2의 개인 AI 프로젝트로 저장한다. 시작하면 `user_projects`에 현재 단계를 기록하고 제출하면 `problem_attempts`에 단계별 코드와 피드백을 기록한다. 공개 UUID와 생성 요청 ID는 유지한다. 기존 후보에 생성 당시 학습 수준이 없으면 그 시점까지의 함수 과제 통과 기록으로 복원한다. 기존 데이터에 없던 시작·제출 시각은 이관 시각으로 기록한다.
+6. 이전 경로로 복귀할 때는 같은 방식으로 쓰기 요청을 중지하고 플래그를 0으로 바꿔 웹을 재생성한다. 기존 저장소에도 같은 트랜잭션으로 쓴 기록이 남아 있다. v1.2를 다시 켜기 전에는 2~4단계를 반복해 복귀 기간의 새 후보와 단계 진도를 반영한다.
+
 ## 공용 개념 사전 전환
 
 [설계 DB 설치](../../backend/migrations/design/README.md) 후 운영 MariaDB에서 기존 웹 계정 `codekkang_app`에 [사전 조회 권한](../../backend/migrations/design/catalog_reader.sql)을 적용한다. 이전 권한을 사용하던 설치도 섹션별 사전 첫 배포 전에 같은 SQL을 실행해 `category`를 읽을 수 있게 한다. 이후 교육과정 추가분은 설계 DB의 `publish-dictionary` 명령으로 반영한다. 웹의 `DB_NAME=codekkang`과 기존 접속 정보를 유지하고, 서버의 Compose 환경 파일에 `CODEGANG_CATALOG_ENABLED=1`을 설정한 뒤 웹을 배포한다. 웹만 다시 적용할 때는 배포 체크아웃에서 다음 명령을 실행한다.

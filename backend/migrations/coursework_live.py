@@ -57,27 +57,28 @@ FOREIGN_KEYS = {
 }
 
 
-def check_unique_indexes(table, indexes):
-    primary, unique = KEYS[table]
+def check_unique_indexes(table, indexes, definitions=KEYS):
+    primary, unique = definitions[table]
     keys = {(name == "PRIMARY", columns) for name, columns, nonunique in indexes if not nonunique}
     if keys != {(True, primary)} | {(False, field) for field in unique}:
         raise ImportFailure(f"Unexpected primary or unique keys on {table}.")
 
 
-def check_columns(table, columns):
-    primary, unique = KEYS[table]
+def check_columns(table, columns, definitions=KEYS):
+    primary, unique = definitions[table]
     names = set(primary.split(",")) | unique
     if {name for name, *_ in columns} != names:
         raise ImportFailure(f"Unexpected mapping columns on {table}.")
     for name, column_type, collation, nullable in columns:
-        expected = {"assignment_id": ("char(36)", "ascii_bin"), "code_hash": ("binary(32)", None)}
+        expected = {"assignment_id": ("char(36)", "ascii_bin"), "studio_id": ("char(36)", "ascii_bin"),
+                    "code_hash": ("binary(32)", None)}
         actual = (re.sub(r"^bigint\(\d+\)", "bigint", column_type), collation)
         if nullable != "NO" or actual != expected.get(name, ("bigint unsigned", None)):
             raise ImportFailure(f"Unexpected identity column type on {table}.")
 
 
-def check_mapping_tables(cur):
-    for table in TABLES:
+def check_mapping_tables(cur, keys=KEYS, foreign_keys=FOREIGN_KEYS):
+    for table in keys:
         params = (table,)
         cur.execute("""SELECT ENGINE FROM information_schema.TABLES
                        WHERE TABLE_SCHEMA='codekkang' AND TABLE_NAME=%s""", params)
@@ -85,11 +86,11 @@ def check_mapping_tables(cur):
             raise ImportFailure(f"A transactional mapping table is required for {table}.")
         cur.execute("""SELECT COLUMN_NAME,COLUMN_TYPE,COLLATION_NAME,IS_NULLABLE FROM information_schema.COLUMNS
                        WHERE TABLE_SCHEMA='codekkang' AND TABLE_NAME=%s""", params)
-        check_columns(table, cur.fetchall())
+        check_columns(table, cur.fetchall(), keys)
         cur.execute("""SELECT INDEX_NAME,GROUP_CONCAT(COLUMN_NAME ORDER BY SEQ_IN_INDEX),NON_UNIQUE
                        FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='codekkang' AND TABLE_NAME=%s
                        GROUP BY INDEX_NAME,NON_UNIQUE HAVING COUNT(SUB_PART)=0""", params)
-        check_unique_indexes(table, cur.fetchall())
+        check_unique_indexes(table, cur.fetchall(), keys)
         cur.execute("""SELECT GROUP_CONCAT(k.COLUMN_NAME ORDER BY k.ORDINAL_POSITION),
                               CONCAT(k.REFERENCED_TABLE_SCHEMA,'.',k.REFERENCED_TABLE_NAME),
                               GROUP_CONCAT(k.REFERENCED_COLUMN_NAME ORDER BY k.ORDINAL_POSITION)
@@ -98,7 +99,7 @@ def check_mapping_tables(cur):
                        WHERE k.TABLE_SCHEMA='codekkang' AND k.TABLE_NAME=%s
                          AND r.UPDATE_RULE IN ('RESTRICT','NO ACTION') AND r.DELETE_RULE IN ('RESTRICT','NO ACTION')
                        GROUP BY k.CONSTRAINT_NAME,k.REFERENCED_TABLE_SCHEMA,k.REFERENCED_TABLE_NAME""", params)
-        if set(cur.fetchall()) != FOREIGN_KEYS[table]:
+        if set(cur.fetchall()) != foreign_keys[table]:
             raise ImportFailure(f"Unexpected mapping ownership constraints on {table}.")
 
 
@@ -228,12 +229,14 @@ def verify(cur):
             counts["graded"] += int(source["grade_json"] is not None)
             counts["stored_test_results"] += int(fields["test_result"] is not None)
     counts["users"] = len(owners)
-    for table, key in (("cw_design_users", "users"), ("cw_design_assignments", "issued_assignments"),
+    # The identity map and private AI projects are now shared with Studio. The
+    # owner loop above checks each coursework owner; audit only coursework roots here.
+    for table, key in (("cw_design_assignments", "issued_assignments"),
                        ("cw_design_submissions", "submissions"), ("coursework_submissions", "submissions")):
         if count(cur, "codekkang." + table) != counts[key]:
             raise ImportFailure(f"Missing or extra source mappings in {table}.")
     for table, column, source, key, name in (
-        ("projects", "created_for", "users", "user_id", "issued_assignments"),
+        ("projects", "project_id", "assignments", "project_id", "issued_assignments"),
         ("problems", "project_id", "assignments", "project_id", "issued_assignments"),
         ("project_steps", "project_id", "assignments", "project_id", "issued_assignments"),
         ("user_projects", "project_id", "assignments", "project_id", "issued_assignments"),

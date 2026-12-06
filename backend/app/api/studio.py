@@ -6,11 +6,11 @@ import logging
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
-from .. import studio_content
+from .. import studio_content, studio_store
 from ..database import transaction
 from ..history import load_recent_misses
 from ..integrations.coursework_ai import CourseworkError
@@ -20,7 +20,12 @@ from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, 
 from .coursework import CodeSubmission
 
 
-router = APIRouter(prefix="/api/studio", responses=UNAUTHORIZED | {
+def _studio_source(response: Response):
+    if studio_store.enabled():
+        response.headers["X-Studio-Source"] = "codegang-v1.2"
+
+
+router = APIRouter(prefix="/api/studio", dependencies=[Depends(_studio_source)], responses=UNAUTHORIZED | {
     503: {"description": "Database or AI project service unavailable"},
 })
 MODIFY = MUTATION_ERRORS | {404: {"description": "Project or step not found"},
@@ -140,14 +145,17 @@ def _stored(row):
 
 
 def _read(cursor, user_id, key):
-    cursor.execute(f"SELECT {_COLUMNS} FROM studio_projects WHERE user_id=%s AND id=%s", (user_id, key))
-    row = cursor.fetchone()
+    if studio_store.enabled():
+        row = studio_store.read_project(cursor, user_id, key)
+    else:
+        cursor.execute(f"SELECT {_COLUMNS} FROM studio_projects WHERE user_id=%s AND id=%s", (user_id, key))
+        row = cursor.fetchone()
     if row is None:
         raise HTTPException(404, "Project not found.")
     return _stored(row)
 
 
-def _library(cursor, user_id, batch=None):
+def _legacy_projects(cursor, user_id, batch):
     if batch is None:
         cursor.execute("""
             SELECT request_id FROM studio_projects WHERE user_id=%s ORDER BY created_at DESC,id DESC LIMIT 1
@@ -159,8 +167,13 @@ def _library(cursor, user_id, batch=None):
         WHERE user_id=%s AND (status <> 'candidate' OR request_id=%s)
         ORDER BY created_at DESC,position_no,id
     """, (user_id, batch))
-    projects = [_stored(row).public() for row in cursor.fetchall()]
-    return StudioLibrary(interest=read_interest(cursor, user_id), projects=projects)
+    return cursor.fetchall()
+
+
+def _library(cursor, user_id, batch=None):
+    load = studio_store.list_projects if studio_store.enabled() else _legacy_projects
+    rows = load(cursor, user_id, batch)
+    return StudioLibrary(interest=read_interest(cursor, user_id), projects=[_stored(row).public() for row in rows])
 
 
 def _locked_learner(cursor, digest):
@@ -168,21 +181,33 @@ def _locked_learner(cursor, digest):
     return current_learner(cursor, digest, lock=True)
 
 
+def _reader(cursor, digest):
+    if studio_store.enabled():
+        # The shelf header and its step attempts must describe the same commit,
+        # even if another session finishes the current step between the reads.
+        cursor.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+    return current_learner(cursor, digest)
+
+
 @router.get("")
 def studio_library(token: SessionToken) -> StudioLibrary:
     digest = require_token(token)
     with transaction() as cursor:
-        return _library(cursor, current_learner(cursor, digest).id)
+        return _library(cursor, _reader(cursor, digest).id)
 
 
 def _reserve_generation(digest, body, batch, lease):
     with transaction() as cursor:
         user = _locked_learner(cursor, digest)
-        cursor.execute("SELECT interest FROM studio_projects WHERE user_id=%s AND request_id=%s LIMIT 1",
-                       (user.id, batch))
-        already = cursor.fetchone()
-        if already:
-            if body.interest is not None and body.interest != already[0]:
+        if studio_store.enabled():
+            previous_interest = studio_store.batch_interest(cursor, user.id, batch)
+        else:
+            cursor.execute("SELECT interest FROM studio_projects WHERE user_id=%s AND request_id=%s LIMIT 1",
+                           (user.id, batch))
+            row = cursor.fetchone()
+            previous_interest = row[0] if row else None
+        if previous_interest is not None:
+            if body.interest is not None and body.interest != previous_interest:
                 raise HTTPException(409, "This generation request was used for another interest.")
             return _library(cursor, user.id, batch), None
         interest = body.interest or read_interest(cursor, user.id)
@@ -211,7 +236,7 @@ def _reserve_generation(digest, body, batch, lease):
         return None, (user.id, interest, level, weak)
 
 
-def _finish_generation(user_id, lease, batch, interest, snapshots):
+def _finish_generation(user_id, lease, batch, interest, snapshots, level=None):
     with transaction() as cursor:
         # Match reservation's lock order so a retry observes both the released lease
         # and every newly published candidate, or neither.
@@ -227,10 +252,13 @@ def _finish_generation(user_id, lease, batch, interest, snapshots):
         if cursor.rowcount != 1:
             raise HTTPException(409, "The generation request expired. Reload your projects.")
         for position, snapshot in enumerate(snapshots, 1):
+            key = str(uuid4())
             cursor.execute("""
                 INSERT INTO studio_projects(id,user_id,request_id,position_no,interest,snapshot_json,progress_json)
                 VALUES (%s,%s,%s,%s,%s,%s,'[]')
-            """, (str(uuid4()), user_id, batch, position, interest, _json(snapshot)))
+            """, (key, user_id, batch, position, interest, _json(snapshot)))
+            if studio_store.enabled():
+                studio_store.sync_project(cursor, user_id, key, level=level)
         return _library(cursor, user_id, batch)
 
 
@@ -243,7 +271,7 @@ async def generate(body: GenerateStudioProjects, token: SessionToken) -> StudioL
     user_id, interest, level, weak = work
     try:
         snapshots = await studio_content.generate_candidates(interest, level, weak)
-        result = await run_in_threadpool(_finish_generation, user_id, lease, batch, interest, snapshots)
+        result = await run_in_threadpool(_finish_generation, user_id, lease, batch, interest, snapshots, level)
         return result
     except CourseworkError:
         log.warning("Studio AI generation did not produce usable candidates")
@@ -259,6 +287,9 @@ def _advance(digest, key, target):
         project = _read(cursor, user.id, key)
         if project.status == "candidate" or (target == "active" and project.status == "saved"):
             cursor.execute("UPDATE studio_projects SET status=%s WHERE user_id=%s AND id=%s", (target, user.id, key))
+            if studio_store.enabled():
+                studio_store.set_status(cursor, user.id, key, target)
+                return _read(cursor, user.id, key).public()
             project.status = target
         return project.public()
 
@@ -277,7 +308,7 @@ def start(id: UUID, token: SessionToken) -> StudioProject:
 def submit(id: UUID, number: int, body: CodeSubmission, token: SessionToken) -> StudioProject:
     digest, key = require_token(token), str(id)
     with transaction() as cursor:
-        project = _read(cursor, current_learner(cursor, digest).id, key)
+        project = _read(cursor, _reader(cursor, digest).id, key)
         if project.already_checked(number, body.code):
             return project.public()
     # Completed stages and their code are immutable, so the runner needs no DB lock.
@@ -293,4 +324,8 @@ def submit(id: UUID, number: int, body: CodeSubmission, token: SessionToken) -> 
             UPDATE studio_projects SET status=%s, progress_json=%s, final_output_json=%s WHERE user_id=%s AND id=%s
         """, (project.status, _json(project.progress), _json(project.output) if project.status == "completed" else None,
               user.id, key))
+        if studio_store.enabled():
+            studio_store.record_progress(cursor, user.id, key, number, project.progress[number - 1],
+                                         project.status, project.output)
+            return _read(cursor, user.id, key).public()
         return project.public()

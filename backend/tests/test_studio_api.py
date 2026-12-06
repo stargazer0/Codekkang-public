@@ -125,7 +125,7 @@ def test_a_failed_generator_releases_its_reservation_for_an_immediate_retry(monk
         pending.add(lease)
         return None, (1, "음악", "BEGINNER", [])
 
-    def finish(user_id, lease, batch, interest, snapshots):
+    def finish(user_id, lease, batch, interest, snapshots, level=None):
         pending.remove(lease)
         return studio.StudioLibrary(interest=interest, projects=[])
 

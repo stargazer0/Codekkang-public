@@ -5,6 +5,7 @@ submitted source nor test source is handed to Python's code execution APIs.
 """
 
 import ast
+import builtins
 import math
 import operator
 from time import monotonic
@@ -34,9 +35,9 @@ SYNTAX = {
 }
 
 
-def require(condition):
+def require(condition, reason=""):
     if not condition:
-        raise UnsupportedProgram()
+        raise UnsupportedProgram(reason)
 
 
 def bounded(value):
@@ -74,43 +75,56 @@ def parse(source, limit):
 
 def function(source):
     body = parse(source, MAX_SOURCE).body
-    require(len(body) == 1 and isinstance(body[0], ast.FunctionDef))
+    require(len(body) == 1 and isinstance(body[0], ast.FunctionDef),
+            "Provide a single def with no other top-level statements.")
     fn = body[0]
     args = fn.args
     require(not (fn.decorator_list or getattr(fn, "type_params", ()) or args.defaults or args.kwonlyargs
-                 or args.posonlyargs or args.vararg or args.kwarg))
+                 or args.posonlyargs or args.vararg or args.kwarg),
+            "Use plain positional parameters without defaults, decorators or type parameters.")
     names = [arg.arg for arg in args.args]
-    require(len(names) == len(set(names)) and len(names) <= 8 and fn.name not in BUILTINS)
+    require(len(names) == len(set(names)) and len(names) <= 8 and fn.name not in BUILTINS,
+            "Use at most eight distinct parameters and a function name different from the supported builtins.")
     # Annotations are never evaluated. Allow only simple data type descriptions.
     for annotation in [fn.returns, *(a.annotation for a in args.args)]:
         if annotation is not None:
+            annotation_hint = "Omit annotations or use simple int, float, str, bool, list or tuple annotations."
             require(all(type(n) in (ast.Name, ast.Subscript, ast.Tuple, ast.Load, ast.Constant)
-                        for n in ast.walk(annotation)))
+                        for n in ast.walk(annotation)), annotation_hint)
             require(all(not isinstance(n, ast.Name) or n.id in
                         {"int", "float", "str", "bool", "list", "tuple", "List", "Tuple"}
-                        for n in ast.walk(annotation)))
-            require(all(not isinstance(n, ast.Constant) or n.value is None for n in ast.walk(annotation)))
+                        for n in ast.walk(annotation)), annotation_hint)
+            require(all(not isinstance(n, ast.Constant) or n.value is None for n in ast.walk(annotation)), annotation_hint)
     locals_ = set(names)
     callees = {n.func for n in ast.walk(fn) if isinstance(n, ast.Call)}
     for statement in fn.body:
         for n in ast.walk(statement):
-            require(type(n) in SYNTAX)
+            if type(n) not in SYNTAX:
+                raise UnsupportedProgram(f"{type(n).__name__} is unsupported. Use simple assignments, for, if and return.")
             if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
                 locals_.add(n.id)
             if isinstance(n, ast.Name) and n.id in BUILTINS:
-                require(n in callees)
+                require(n in callees, "Use a supported builtin only as the function in a direct call.")
             if isinstance(n, ast.Assign):
-                require(len(n.targets) == 1 and isinstance(n.targets[0], ast.Name))
+                require(len(n.targets) == 1 and isinstance(n.targets[0], ast.Name),
+                        "Assign to one variable at a time. Use list.append(value) to build a list.")
             if isinstance(n, (ast.AugAssign, ast.For)):
-                require(isinstance(n.target, ast.Name))
+                require(isinstance(n.target, ast.Name), "Use one variable as the target of a for loop or augmented assignment.")
             if isinstance(n, ast.Attribute):
-                require(n.attr == "append")
+                require(n.attr == "append", "The only supported method is list.append(value).")
             if isinstance(n, ast.Call):
-                require(not n.keywords and (
-                    isinstance(n.func, ast.Name) and n.func.id in BUILTINS
-                    or isinstance(n.func, ast.Attribute) and n.func.attr == "append" and len(n.args) == 1))
+                require(not n.keywords, "Use positional arguments in calls.")
+                if isinstance(n.func, ast.Name):
+                    if n.func.id not in BUILTINS:
+                        # Only echo known Python names, never generated identifiers or source.
+                        name = n.func.id if n.func.id in vars(builtins) else "This function"
+                        raise UnsupportedProgram(f"{name} is unsupported. Use a supported builtin or an explicit loop.")
+                else:
+                    require(isinstance(n.func, ast.Attribute) and n.func.attr == "append" and len(n.args) == 1,
+                            "Call a supported builtin directly or use list.append(value).")
     # In Python any assignment shadows a builtin throughout the function.
-    require(locals_.isdisjoint(BUILTINS) and "__debug__" not in locals_)
+    require(locals_.isdisjoint(BUILTINS) and "__debug__" not in locals_,
+            "Give parameters and local variables names different from the supported builtins and __debug__.")
     return fn
 
 

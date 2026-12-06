@@ -35,6 +35,23 @@ class CourseworkError(Exception):
     """A controlled error suitable for diagnostic output."""
 
 
+class RejectedExercise(CourseworkError):
+    def __init__(self, feedback, reason="unusable_tests"):
+        super().__init__(f"generate: {reason}")
+        self.feedback = feedback
+
+
+# The department's generate prompt forwards interest, but ignores additional JSON keys.
+RUNNER_INSTRUCTIONS = """CcleCcle Python 실행기 출제 조건:
+선택한 개념을 한 개의 짧은 순수 함수로 연습시킨다. 자동 선택이면 아래 문법으로 풀 수 있는 개념을 목록에서 고른다.
+입력과 출력은 작은 정수 또는 평평한 정수 리스트 위주다. 단순 변수 대입, 산술, 비교, if/else, for, return을 사용한다.
+호출이 필요하면 sum, len, min, max, abs, range 또는 리스트의 append만 사용하고 인자는 위치로 전달한다.
+import, 입출력, 문자열 메서드, round, enumerate, 컴프리헨션, 제너레이터, 슬라이싱, 재귀, 사전, 집합, 중첩 리스트를 쓰지 않는다.
+signature와 solution의 함수명·인자를 일치시키고 blank_line은 solution에서 실행문이 시작되는 실제 줄 번호(1부터)로 정한다.
+tests는 서로 다른 작은 리터럴 입력의 단일 문자열 assert 5개를 작성한다. 형태 예: assert total([2, 3]) == 5
+각 assert에 실제 함수명과 손으로 계산한 기댓값을 사용한다. 제목·설명에는 출제 규칙이나 정답 코드를 넣지 않는다."""
+
+
 def _validate_selection(step, payload):
     choices = payload.get("concept_list")
     selection = payload.get("concept")
@@ -222,23 +239,24 @@ def _prepare_exercise(result, concepts):
             or not isinstance(result.get("concepts"), list)
             or not all(isinstance(c, str) for c in result["concepts"])
             or not isinstance(result.get("tests"), list) or not 3 <= len(result["tests"]) <= runner.MAX_TESTS):
-        raise CourseworkError("generate: invalid_response")
+        raise RejectedExercise("Supply title, story, intent, signature, solution, concepts and 5 short tests.", "invalid_response")
     if any(result["solution"].strip() in result[k] for k in ("title", "story", "intent")):
-        raise CourseworkError("generate: invalid_response")
+        raise RejectedExercise("Keep the reference solution out of the title, story and intent.", "invalid_response")
     try:
         fn = runner.function(result["solution"])
         sig = runner.signature(fn)
         # Signature may be followed by a generated docstring. Its function and
         # parameters must describe the reference that actually passed the tests.
         declared = runner.parse(result["signature"].strip() + "\n    pass", runner.MAX_SOURCE).body
-        runner.require(len(declared) == 1 and isinstance(declared[0], ast.FunctionDef))
-        runner.require(declared[0].name == fn.name
-                       and [a.arg for a in declared[0].args.args] == [a.arg for a in fn.args.args])
+        if (len(declared) != 1 or not isinstance(declared[0], ast.FunctionDef) or declared[0].name != fn.name
+                or [a.arg for a in declared[0].args.args] != [a.arg for a in fn.args.args]):
+            raise RejectedExercise("Use the same function name and parameters in signature, solution and tests.")
         blank_line = result.get("blank_line")
-        runner.require(type(blank_line) is int and any(
+        if type(blank_line) is not int or not any(
             isinstance(n, ast.stmt) and not isinstance(n, ast.FunctionDef)
             and not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))
-            and n.lineno == blank_line for n in ast.walk(fn)))
+            and n.lineno == blank_line for n in ast.walk(fn)):
+            raise RejectedExercise("blank_line must point to the first line of an executable statement inside solution, counting from 1.")
         cases = {}
         for source in result["tests"]:
             try:
@@ -247,14 +265,20 @@ def _prepare_exercise(result, concepts):
                     cases[source] = repr(args)
             except (runner.UnsupportedProgram, SyntaxError):
                 continue
-        runner.require(len(cases) >= 3)
+        if len(set(cases.values())) < 3:
+            raise RejectedExercise("Provide distinct literal inputs in at least 3 valid tests: assert your_function(...) == literal.")
         proof = runner.run_tests(result["solution"], list(cases))
         failed = {f["test"] for f in proof["failures"]}
         tests_by_input = {args: test for test, args in cases.items() if test not in failed}
         tests = list(tests_by_input.values())
-        runner.require(len(tests) >= 3)
-    except (runner.UnsupportedProgram, SyntaxError, RecursionError, OverflowError):
-        raise CourseworkError("generate: unusable_tests") from None
+        if len(tests) < 3:
+            raise RejectedExercise(f"Only {len(tests)} distinct inputs passed. Recalculate the expected values against the solution.")
+    except runner.UnsupportedProgram as error:
+        raise RejectedExercise(str(error) or "Simplify the solution and inputs to fit the runner's size and execution limits.") from None
+    except SyntaxError:
+        raise RejectedExercise("Fix the Python syntax in signature and solution. Begin with a valid def ending in a colon.") from None
+    except (RecursionError, OverflowError):
+        raise RejectedExercise("Use small literal inputs and a short, non-recursive function.") from None
     problem = {k: result[k] for k in ("title", "story", "intent", "concept")}
     problem["signature"] = sig
     return {"level": "중급", "form": "function", "concept_list": list(concepts),
@@ -267,7 +291,7 @@ def _problem_request(snapshot):
             "problem": {k: snapshot["problem"][k] for k in ("story", "signature", "intent")}}
 
 
-async def _request_generation(client, step, payload, *, prepare_exercise=False):
+async def _request_generation(client, step, payload):
     # Allow one replacement for an unknown automatic choice or unusable exercise.
     # A response that changed the learner's explicit choice fails immediately.
     for attempt in range(2):
@@ -278,14 +302,38 @@ async def _request_generation(client, step, payload, *, prepare_exercise=False):
                 continue
             raise
         try:
-            if prepare_exercise:
-                result = await asyncio.to_thread(_prepare_exercise, result, payload["concept_list"])
-            else:
-                _generation(result, step)
+            _generation(result, step)
             return result, meta
         except CourseworkError:
             if attempt:
                 raise
+
+
+async def _generate_exercise(client, payload):
+    instructions = RUNNER_INSTRUCTIONS
+    if payload["interest"]:
+        instructions = f"학습자 관심 주제: {payload['interest']}\n\n{instructions}"
+    prompt = instructions
+    for attempt in (1, 2):
+        try:
+            result, meta = await client.request("generate", {**payload, "interest": prompt})
+            snapshot = await asyncio.to_thread(_prepare_exercise, result, payload["concept_list"])
+            return snapshot, {**meta, "runner_attempts": attempt}
+        except CourseworkError as error:
+            if attempt == 2:
+                raise
+            if isinstance(error, RejectedExercise):
+                feedback = error.feedback
+            else:
+                feedback = {
+                    "generate: unknown_concept": "Set concept to one exact entry in concept_list.",
+                    "generate: concept_mismatch": "Use the learner's selected concept exactly as given.",
+                    "generate: invalid_json": "Return a complete, valid JSON object following the generate schema.",
+                    "generate: invalid_response": "Return all required generate fields with their expected types.",
+                }.get(str(error))
+                if feedback is None:
+                    raise
+            prompt = f"{instructions}\n\n이전 생성 결과의 검증 실패 사유: {feedback}\n이 사유를 수정해 문제 전체를 다시 생성한다."
 
 
 async def generate_coursework(*, concept, concept_list, interest=None, recent_wrong_concepts=(), recent_practiced_concepts=()):
@@ -294,7 +342,7 @@ async def generate_coursework(*, concept, concept_list, interest=None, recent_wr
                "recent_practiced_concepts": list(recent_practiced_concepts)}
     _validate_selection("generate", payload)
     client = configured_client()
-    snapshot, generation_meta = await _request_generation(client, "generate", payload, prepare_exercise=True)
+    snapshot, generation_meta = await _generate_exercise(client, payload)
     rubric, rubric_meta = await client.request("rubric", {**_problem_request(snapshot), "answer": snapshot["solution"]})
     _rubric(rubric)
     snapshot["rubric"] = {"criteria": [{"item": c["item"], "points": c["points"]} for c in rubric["criteria"]]}

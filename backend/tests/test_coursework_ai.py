@@ -233,6 +233,43 @@ def test_invalid_generation_retries_then_stops_before_rubric(monkeypatch):
     assert calls == ["generate", "generate"]
 
 
+@pytest.mark.parametrize("first_result,repair_term", [
+    ({"solution": "def total(values):\n    return round(sum(values))"}, "round"),
+    ({"blank_line": 1}, "blank_line"),
+    ({"tests": ["assert total([]) == 0"] * 3}, "distinct"),
+    ({"tests": ["assert total([])==12", "assert total([1])==12", "assert total([2])==12"]}, "expected"),
+])
+def test_learner_generation_sends_runner_rules_then_specific_repair(monkeypatch, first_result, repair_term):
+    from backend.app.integrations import coursework_ai as ai
+
+    calls = []
+
+    def handler(request):
+        payload = json.loads(request.content)
+        calls.append(payload)
+        envelope = response(payload["step"], payload).json()
+        if len(calls) == 1:
+            envelope["result"].update(first_result)
+        return httpx.Response(200, json=envelope)
+
+    monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
+        ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
+    assignment = asyncio.run(ai.generate_coursework(concept="함수", concept_list=["함수", "변수"],
+                                                    interest="음악", recent_wrong_concepts=["변수"]))
+    first, retry, rubric = calls
+    assert [c["step"] for c in calls] == ["generate", "generate", "rubric"]
+    assert first["request_id"] != retry["request_id"]
+    assert retry["concept"] == first["concept"] == "함수"
+    assert retry["recent_wrong_concepts"] == first["recent_wrong_concepts"] == ["변수"]
+    # The department template forwards interest and ignores unknown request fields.
+    assert "assert " in first["interest"] and "음악" in first["interest"]
+    assert retry["interest"].startswith(first["interest"])
+    assert repair_term in retry["interest"][len(first["interest"]):]
+    assert "interest" not in rubric and assignment["metadata"]["generate"]["runner_attempts"] == 2
+    assert rubric["answer"] == "def total(values):\n    return sum(values)"
+    assert assignment["tests"] == ["assert total([])==0", "assert total([1])==1", "assert total([1,2])==3"]
+
+
 @pytest.mark.parametrize("invalid", [chr(0xD800), float("nan"), float("inf")])
 def test_generate_rejects_payload_that_cannot_be_stored_as_utf8_json(invalid):
     from backend.app.integrations.coursework_ai import CourseworkClient, CourseworkError
@@ -302,11 +339,6 @@ def test_learner_rubric_waits_for_an_acceptable_final_concept(monkeypatch, selec
     monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
         ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
     work = ai.generate_coursework(concept=selection, concept_list=["함수", "리스트"])
-    if selection == "auto":
-        snapshot = asyncio.run(work)
-        assert snapshot["problem"]["concept"] == "함수"
-        assert calls == ["generate", "generate", "rubric"]
-    else:
-        with pytest.raises(ai.CourseworkError, match="generate: concept_mismatch"):
-            asyncio.run(work)
-        assert calls == ["generate"]
+    snapshot = asyncio.run(work)
+    assert snapshot["problem"]["concept"] == "함수"
+    assert calls == ["generate", "generate", "rubric"]

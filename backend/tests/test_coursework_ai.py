@@ -38,8 +38,9 @@ def response(step, payload):
     })
 
 
-def test_all_documented_operations_use_team_protocol():
-    from backend.app.integrations.coursework_ai import CourseworkClient, verify_coursework
+@pytest.mark.parametrize("selection", ["auto", "반복문"])
+def test_all_documented_operations_use_team_protocol(selection):
+    from backend.app.integrations.coursework_ai import CONCEPTS, CourseworkClient, verify_coursework
 
     steps = []
 
@@ -50,12 +51,21 @@ def test_all_documented_operations_use_team_protocol():
         step = payload["step"]
         steps.append(step)
         if step == "grade":
+            assert "concept" not in payload
             assert payload["criteria"] == CRITERIA
             assert payload["run_result"] == {"type": "tests", "passed": 3, "total": 3, "failures": []}
             assert "answer" not in payload and "solution" not in payload
+        if step in ("generate", "topic"):
+            assert payload["concept"] == selection and payload["concept_list"] == CONCEPTS
+            assert payload["recent_wrong_concepts"] == [] and payload["recent_practiced_concepts"] == []
+            if selection != "auto":
+                envelope = json.loads(response(step, payload).content)
+                envelope["result"]["concept"] = selection
+                return httpx.Response(200, json=envelope)
         return response(step, payload)
 
-    result = asyncio.run(verify_coursework(CourseworkClient(ENDPOINT, KEY, transport=httpx.MockTransport(handler))))
+    client = CourseworkClient(ENDPOINT, KEY, transport=httpx.MockTransport(handler))
+    result = asyncio.run(verify_coursework(client, concept=selection))
     assert steps == ["rubric", "grade", "generate", "topic"]
     assert result["grade"]["score"] == 100
 
@@ -142,7 +152,11 @@ def test_real_coursework_validates_generation_and_grades_learner_evidence(monkey
 
     monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
         ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
-    task = asyncio.run(ai.generate_coursework(concept_list=["함수"]))
+    task = asyncio.run(ai.generate_coursework(concept="함수", concept_list=["함수", "반복"],
+                                              recent_wrong_concepts=["반복"], recent_practiced_concepts=["함수"]))
+    assert calls[0]["concept"] == task["problem"]["concept"] == "함수"
+    assert calls[0]["concept_list"] == ["함수", "반복"]
+    assert calls[0]["recent_wrong_concepts"] == ["반복"] and calls[0]["recent_practiced_concepts"] == ["함수"]
     assert len(task["tests"]) == 3
     assert "sum(" not in task["starter_code"] and "solution" not in task["problem"]
     code = "def total(values):\n    return 0"
@@ -197,7 +211,7 @@ def test_coursework_uds_configuration(monkeypatch):
     monkeypatch.setenv("COURSEWORK_AI_ENDPOINT", "http://127.0.0.1/ai")
     monkeypatch.setenv("COURSEWORK_AI_API_KEY", KEY)
     monkeypatch.setenv("COURSEWORK_AI_UDS", "/run/coursework/ai.sock")
-    asyncio.run(ai.generate_coursework(concept_list=["함수"]))
+    asyncio.run(ai.generate_coursework(concept="auto", concept_list=["함수"]))
     assert paths == ["/run/coursework/ai.sock", "/run/coursework/ai.sock"]
 
 
@@ -215,7 +229,7 @@ def test_invalid_generation_retries_then_stops_before_rubric(monkeypatch):
     monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
         ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
     with pytest.raises(ai.CourseworkError, match="generate: unusable_tests"):
-        asyncio.run(ai.generate_coursework(concept_list=["함수"]))
+        asyncio.run(ai.generate_coursework(concept="함수", concept_list=["함수"]))
     assert calls == ["generate", "generate"]
 
 
@@ -231,4 +245,68 @@ def test_generate_rejects_payload_that_cannot_be_stored_as_utf8_json(invalid):
 
     client = CourseworkClient(ENDPOINT, KEY, transport=httpx.MockTransport(handler))
     with pytest.raises(CourseworkError, match="generate: invalid_response"):
-        asyncio.run(client.request("generate", {}))
+        asyncio.run(client.request("generate", {"concept": "auto", "concept_list": ["함수"],
+                                                "recent_wrong_concepts": [], "recent_practiced_concepts": []}))
+
+
+@pytest.mark.parametrize("step", ["generate", "topic"])
+@pytest.mark.parametrize(("selection", "returned", "count"),
+                         [("auto", "미등록", 2), ("함수", "리스트", 1), ("함수", None, 1)])
+def test_concept_result_retry_policy_for_each_generation_step(step, selection, returned, count):
+    from backend.app.integrations import coursework_ai as ai
+
+    calls = []
+    def handler(request):
+        payload = json.loads(request.content)
+        operation = payload["step"]
+        calls.append(operation)
+        envelope = json.loads(response(operation, payload).content)
+        if operation in ("generate", "topic") and selection != "auto":
+            envelope["result"]["concept"] = selection
+        if operation == step:
+            envelope["result"]["concept"] = returned
+        return httpx.Response(200, json=envelope)
+
+    client = ai.CourseworkClient(ENDPOINT, KEY, transport=httpx.MockTransport(handler))
+    with pytest.raises(ai.CourseworkError, match=step + ": "):
+        asyncio.run(ai.verify_coursework(client, concept=selection))
+    assert calls.count(step) == count
+
+
+@pytest.mark.parametrize("step", ["generate", "topic"])
+@pytest.mark.parametrize("choice", [{}, {"concept": "Auto"}, {"concept": " 함수"}])
+def test_missing_and_unlisted_wire_selections_are_rejected_before_http(step, choice):
+    from backend.app.integrations import coursework_ai as ai
+
+    client = ai.CourseworkClient(ENDPOINT, KEY, transport=httpx.MockTransport(
+        lambda req: pytest.fail("invalid selection reached upstream")))
+    with pytest.raises(ai.CourseworkError, match=step + ": bad_request"):
+        asyncio.run(client.request(step, {**choice, "concept_list": ["함수"],
+                                          "recent_wrong_concepts": [], "recent_practiced_concepts": []}))
+
+
+@pytest.mark.parametrize("selection", ["auto", "함수"])
+def test_learner_rubric_waits_for_an_acceptable_final_concept(monkeypatch, selection):
+    from backend.app.integrations import coursework_ai as ai
+
+    calls = []
+    def handler(request):
+        payload = json.loads(request.content)
+        step = payload["step"]
+        calls.append(step)
+        envelope = json.loads(response(step, payload).content)
+        if len(calls) == 1:
+            envelope["result"]["concept"] = "없는 개념"
+        return httpx.Response(200, json=envelope)
+
+    monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
+        ENDPOINT, KEY, transport=httpx.MockTransport(handler)))
+    work = ai.generate_coursework(concept=selection, concept_list=["함수", "리스트"])
+    if selection == "auto":
+        snapshot = asyncio.run(work)
+        assert snapshot["problem"]["concept"] == "함수"
+        assert calls == ["generate", "generate", "rubric"]
+    else:
+        with pytest.raises(ai.CourseworkError, match="generate: concept_mismatch"):
+            asyncio.run(work)
+        assert calls == ["generate"]

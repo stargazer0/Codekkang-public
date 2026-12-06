@@ -19,7 +19,11 @@ CRITERIA = [{"item": "입력별 합계", "points": 100}]
 def coursework_result(data):
     step = data["step"]
     if step == "generate":
-        concept = data["concept_list"][0]
+        concepts = data["concept_list"]
+        choice = data["concept"]
+        if not isinstance(concepts, list) or not concepts or (choice != "auto" and choice not in concepts):
+            raise ValueError("Expected auto or a supplied vocabulary concept")
+        concept = concepts[0] if choice == "auto" else choice
         return {**EXERCISE, "concept": concept, "concepts": [concept]}
     if step == "rubric" and data.get("answer") == EXERCISE["solution"]:
         return {"criteria": CRITERIA}

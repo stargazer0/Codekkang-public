@@ -264,6 +264,10 @@
       },
       "CourseworkAssignment": {
         "properties": {
+          "concept": {
+            "title": "Concept",
+            "type": "string"
+          },
           "grade": {
             "anyOf": [
               {
@@ -323,6 +327,7 @@
         },
         "required": [
           "id",
+          "concept",
           "title",
           "story",
           "intent",
@@ -333,6 +338,22 @@
           "grade"
         ],
         "title": "CourseworkAssignment",
+        "type": "object"
+      },
+      "CourseworkConcepts": {
+        "properties": {
+          "concepts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Concepts",
+            "type": "array"
+          }
+        },
+        "required": [
+          "concepts"
+        ],
+        "title": "CourseworkConcepts",
         "type": "object"
       },
       "CourseworkCurrent": {
@@ -514,7 +535,17 @@
       },
       "GenerateRequest": {
         "additionalProperties": false,
-        "properties": {},
+        "properties": {
+          "concept": {
+            "maxLength": 255,
+            "minLength": 1,
+            "title": "Concept",
+            "type": "string"
+          }
+        },
+        "required": [
+          "concept"
+        ],
         "title": "GenerateRequest",
         "type": "object"
       },
@@ -1661,6 +1692,35 @@
         "summary": "Register"
       }
     },
+    "/api/coursework/concepts": {
+      "get": {
+        "operationId": "available_concepts_api_coursework_concepts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CourseworkConcepts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Database or coursework service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Available Concepts"
+      }
+    },
     "/api/coursework/current": {
       "get": {
         "operationId": "current_api_coursework_current_get",
@@ -1715,18 +1775,11 @@
           "content": {
             "application/json": {
               "schema": {
-                "anyOf": [
-                  {
-                    "$ref": "#/components/schemas/GenerateRequest"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "title": "Body"
+                "$ref": "#/components/schemas/GenerateRequest"
               }
             }
-          }
+          },
+          "required": true
         },
         "responses": {
           "200": {
@@ -1746,7 +1799,7 @@
             "description": "Origin or request header rejected"
           },
           "409": {
-            "description": "Another request is in progress"
+            "description": "Generation already in progress or unfinished assignment uses a different concept"
           },
           "415": {
             "description": "JSON content type required"

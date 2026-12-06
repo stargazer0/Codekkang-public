@@ -35,6 +35,17 @@ class CourseworkError(Exception):
     """A controlled error suitable for diagnostic output."""
 
 
+def _validate_selection(step, payload):
+    choices = payload.get("concept_list")
+    selection = payload.get("concept")
+    if (not isinstance(choices, list) or not choices
+            or not all(isinstance(c, str) and c.strip() for c in choices)
+            or not isinstance(selection, str) or (selection != "auto" and selection not in choices)
+            or not all(isinstance(payload.get(k), list) and all(isinstance(c, str) for c in payload[k])
+                       for k in ("recent_wrong_concepts", "recent_practiced_concepts"))):
+        raise CourseworkError(f"{step}: bad_request")
+
+
 @dataclass(frozen=True)
 class CourseworkClient:
     endpoint: str
@@ -56,6 +67,8 @@ class CourseworkClient:
             raise ValueError("Use a loopback HTTP endpoint with an absolute Unix socket path.")
 
     async def request(self, step, payload):
+        if step in ("generate", "topic"):
+            _validate_selection(step, payload)
         request_id = str(uuid4())
         body = {**payload, "request_id": request_id, "step": step}
         if step == "grade" and not set(payload).isdisjoint({"answer", "solution"}):
@@ -81,7 +94,7 @@ class CourseworkClient:
                                 raise ValueError("Response is too large")
                             data.extend(chunk)
             try:
-                result = _decode(data, status, step, request_id)
+                result, meta = _decode(data, status, step, request_id)
             except (ValueError, TypeError, RecursionError):
                 if status >= 400:
                     raise CourseworkError(f"{step}: http_{status}") from None
@@ -92,7 +105,14 @@ class CourseworkClient:
             raise CourseworkError(f"{step}: network_error") from None
         except (ValueError, TypeError, RecursionError):
             raise CourseworkError(f"{step}: invalid_response") from None
-        return result
+        if step in ("generate", "topic"):
+            selected = result.get("concept")
+            if payload["concept"] == "auto":
+                if selected == "auto" or selected not in payload["concept_list"]:
+                    raise CourseworkError(f"{step}: unknown_concept")
+            elif selected != payload["concept"]:
+                raise CourseworkError(f"{step}: concept_mismatch")
+        return result, meta
 
 
 def _loopback(host):
@@ -183,8 +203,7 @@ def _generation(result, step):
     simple = step == "generate"
     texts = ("title", "story", "intent", "signature", "solution") if simple else ("title", "description", "intent")
     lists = ("tests", "concepts") if simple else ("requirements", "examples", "constraints", "concepts", "hints")
-    if (result.get("concept") not in CONCEPTS
-            or not all(isinstance(result.get(k), str) and result[k].strip() for k in texts)
+    if (not all(isinstance(result.get(k), str) and result[k].strip() for k in texts)
             or not all(isinstance(result.get(k), list) for k in lists)):
         raise CourseworkError(f"{step}: invalid_response")
     if simple and (len(result["tests"]) < 3 or not all(isinstance(t, str) and t.strip() for t in result["tests"])
@@ -197,7 +216,7 @@ def _prepare_exercise(result, concepts):
     # The full function, original tests and rubric are private task state. Build
     # the starter from the declaration so an upstream implementation accidentally
     # included in the signature field cannot become initial learner code.
-    if (result.get("concept") not in concepts or not all(
+    if (not all(
             isinstance(result.get(k), str) and result[k].strip()
             for k in ("title", "story", "intent", "signature", "solution"))
             or not isinstance(result.get("concepts"), list)
@@ -248,21 +267,34 @@ def _problem_request(snapshot):
             "problem": {k: snapshot["problem"][k] for k in ("story", "signature", "intent")}}
 
 
-async def generate_coursework(*, concept_list, interest=None, recent_wrong_concepts=(), recent_practiced_concepts=()):
-    client = configured_client()
-    payload = {"level": "중급", "interest": interest, "concept_list": list(concept_list),
-               "recent_wrong_concepts": list(recent_wrong_concepts),
-               "recent_practiced_concepts": list(recent_practiced_concepts)}
-    # A model can return an unsupported program or invalid tests. Request one
-    # replacement before returning a retryable failure to the learner.
+async def _request_generation(client, step, payload, *, prepare_exercise=False):
+    # Allow one replacement for an unknown automatic choice or unusable exercise.
+    # A response that changed the learner's explicit choice fails immediately.
     for attempt in range(2):
-        result, generation_meta = await client.request("generate", payload)
         try:
-            snapshot = await asyncio.to_thread(_prepare_exercise, result, payload["concept_list"])
-            break
+            result, meta = await client.request(step, payload)
+        except CourseworkError as error:
+            if not attempt and str(error) == f"{step}: unknown_concept":
+                continue
+            raise
+        try:
+            if prepare_exercise:
+                result = await asyncio.to_thread(_prepare_exercise, result, payload["concept_list"])
+            else:
+                _generation(result, step)
+            return result, meta
         except CourseworkError:
             if attempt:
                 raise
+
+
+async def generate_coursework(*, concept, concept_list, interest=None, recent_wrong_concepts=(), recent_practiced_concepts=()):
+    payload = {"level": "중급", "interest": interest, "concept": concept, "concept_list": list(concept_list),
+               "recent_wrong_concepts": list(recent_wrong_concepts),
+               "recent_practiced_concepts": list(recent_practiced_concepts)}
+    _validate_selection("generate", payload)
+    client = configured_client()
+    snapshot, generation_meta = await _request_generation(client, "generate", payload, prepare_exercise=True)
     rubric, rubric_meta = await client.request("rubric", {**_problem_request(snapshot), "answer": snapshot["solution"]})
     _rubric(rubric)
     snapshot["rubric"] = {"criteria": [{"item": c["item"], "points": c["points"]} for c in rubric["criteria"]]}
@@ -300,8 +332,11 @@ async def grade_coursework(snapshot, code):
     return {**graded, "run_result": evidence, "metadata": meta}
 
 
-async def verify_coursework(client):
+async def verify_coursework(client, *, concept="auto"):
     """Send synthetic inputs and return only validated metadata and scores."""
+    context = {"interest": None, "concept": concept, "concept_list": CONCEPTS,
+               "recent_wrong_concepts": [], "recent_practiced_concepts": []}
+    _validate_selection("generate", context)
     problem = {"level": "중급", "form": "function", "problem": PROBLEM}
     rule, rubric_meta = await client.request("rubric", {**problem, "answer": REFERENCE_CODE})
     points = _rubric(rule)
@@ -315,11 +350,9 @@ async def verify_coursework(client):
     })
     report = {"rubric": {**rubric_meta, "criteria_count": len(points)},
               "grade": {**grade_meta, **_grade(marked, points)}}
-    context = {"interest": None, "concept_list": CONCEPTS, "recent_wrong_concepts": [], "recent_practiced_concepts": []}
     for step, level in (("generate", "입문"), ("topic", "고급")):
-        generated, meta = await client.request(step, {"level": level, **context})
-        _generation(generated, step)
-        report[step] = meta
+        generated, meta = await _request_generation(client, step, {"level": level, **context})
+        report[step] = {**meta, "concept": generated["concept"]}
     return report
 
 
@@ -327,6 +360,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--private-http", action="store_true", help="Use HTTP over an approved private route.")
+    parser.add_argument("--concept", choices=["auto", *CONCEPTS], default="auto",
+                        help="Practice concept for generate and topic (default: auto).")
     args = parser.parse_args()
     try:
         key = os.environ.get("COURSEWORK_AI_API_KEY")
@@ -335,7 +370,8 @@ def main():
                 warnings.simplefilter("error", getpass.GetPassWarning)
                 key = getpass.getpass("Department API key: ")
         client = CourseworkClient(args.endpoint, key, allow_private_http=args.private_http)
-        print(json.dumps(asyncio.run(verify_coursework(client)), ensure_ascii=False, indent=2).replace(key, "[redacted]"))
+        report = asyncio.run(verify_coursework(client, concept=args.concept))
+        print(json.dumps(report, ensure_ascii=False, indent=2).replace(key, "[redacted]"))
     except (ValueError, CourseworkError) as exc:
         print(str(exc), file=sys.stderr)
         return 1

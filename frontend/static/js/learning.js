@@ -24,6 +24,7 @@ function show(section) {
 function clearAccount() {
   learner = project = placement = pendingAnswer = pendingPlacement = recommendation = null;
   explanationAttempt = pendingExplanation = null;
+  byId("coursework-concept-choice").replaceChildren();
   renderCoursework(null);
   byId("explanation-answer").value = "";
   byId("explanation-result").replaceChildren();
@@ -52,7 +53,10 @@ async function request(path, body, method = "POST") {
       if (response.status === 422) throw new Error("아이디와 비밀번호의 입력 조건을 확인해 주세요.");
     }
     if (path.startsWith("/api/coursework/")) {
-      if (response.status === 409) throw new Error("다른 요청이 처리 중입니다. 잠시 후 저장 상태를 확인해 주세요.");
+      if (response.status === 409) throw new Error("과제 상태가 바뀌었습니다. 저장 상태를 확인해 주세요.");
+      if (response.status === 422 && path.endsWith("/generate")) {
+        throw new Error("현재 선택할 수 없는 개념입니다. 저장 상태를 확인하고 개념을 다시 골라 주세요.");
+      }
       if (response.status === 422) throw new Error("제출한 코드를 처리할 수 없습니다. 함수 정의와 코드를 확인해 주세요.");
       if (response.status === 503) throw new Error("과제 서버를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.");
     }
@@ -66,6 +70,7 @@ async function request(path, body, method = "POST") {
 
 function setBusy(value) {
   busy = value;
+  byId("coursework-concept-choice").disabled = value;
   for (const button of document.querySelectorAll("button")) button.disabled = value;
 }
 
@@ -382,6 +387,11 @@ async function saveWord(word) {
 action("save-word", "click", () => saveWord(project.step.vocabulary));
 action("nav-home", "click", async () => showAssignment(await request("/api/auth/me")));
 
+function showCourseworkGeneration() {
+  byId("coursework-generation").hidden = !byId("coursework-concept-choice").options.length
+    || Boolean(coursework && coursework.status !== "graded");
+}
+
 function renderCoursework(assignment, preserveDraft = false) {
   const editor = byId("coursework-code");
   const keepCode = preserveDraft && assignment && assignment.id === coursework?.id
@@ -390,6 +400,7 @@ function renderCoursework(assignment, preserveDraft = false) {
   byId("coursework-empty").hidden = Boolean(assignment);
   byId("coursework-task").hidden = !assignment;
   byId("coursework-title").textContent = assignment?.title ?? "";
+  byId("coursework-concept").textContent = assignment ? "학습 개념 · " + assignment.concept : "";
   byId("coursework-story").textContent = assignment?.story ?? "";
   byId("coursework-intent").textContent = assignment?.intent ?? "";
   byId("coursework-signature").textContent = assignment?.signature ?? "";
@@ -399,7 +410,7 @@ function renderCoursework(assignment, preserveDraft = false) {
   byId("coursework-submit").hidden = grading;
   byId("coursework-submit").textContent = assignment?.status === "retryable" ? "채점 다시 요청" : "코드 제출 및 채점";
   byId("coursework-refresh").hidden = !grading;
-  byId("coursework-generate").hidden = Boolean(assignment) && assignment.status !== "graded";
+  showCourseworkGeneration();
   byId("coursework-generate").textContent = assignment ? "다음 과제 생성" : "과제 생성";
   const grade = assignment?.grade;
   byId("coursework-result").hidden = !grade;
@@ -428,8 +439,21 @@ async function updateCoursework(path, body, message) {
   }
 }
 
-function refreshCoursework() {
-  return updateCoursework("current", undefined, "저장한 과제를 불러오는 중입니다.");
+async function refreshCoursework() {
+  const select = byId("coursework-concept-choice");
+  const previous = select.value;
+  select.replaceChildren();
+  showCourseworkGeneration();
+  await updateCoursework("current", undefined, "저장한 과제를 불러오는 중입니다.");
+  try {
+    const {concepts} = await request("/api/coursework/concepts");
+    select.replaceChildren(new Option("AI 자동 선택", "auto"), ...concepts.map(name => new Option(name, name)));
+    if (concepts.includes(previous)) select.value = previous;
+    showCourseworkGeneration();
+  } catch (error) {
+    if (learner) byId("coursework-refresh").hidden = false;
+    throw error;
+  }
 }
 
 async function openCoursework() {
@@ -440,7 +464,8 @@ async function openCoursework() {
 action("nav-coursework", "click", openCoursework);
 action("coursework-refresh", "click", refreshCoursework);
 action("coursework-generate", "click", async () => {
-  await updateCoursework("generate", {}, "과제를 생성하고 있습니다. 잠시 기다려 주세요.");
+  const concept = byId("coursework-concept-choice").value;
+  await updateCoursework("generate", {concept}, "과제를 생성하고 있습니다. 잠시 기다려 주세요.");
   byId("coursework-code").focus();
 });
 action("coursework-form", "submit", async () => {

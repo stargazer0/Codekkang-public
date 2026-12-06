@@ -94,6 +94,7 @@
           <p id="coursework-empty" hidden>새 과제를 생성해 파이썬 함수를 작성해 보세요.</p>
           <div id="coursework-task" hidden>
             <h2 id="coursework-title"></h2>
+            <p id="coursework-concept" class="metadata"></p>
             <p id="coursework-story"></p>
             <h3>구현할 기능</h3>
             <p id="coursework-intent"></p>
@@ -112,7 +113,11 @@
           </div>
           <p id="coursework-status" role="status"></p>
           <button id="coursework-refresh" type="button" class="secondary" hidden>저장 상태 확인</button>
-          <button id="coursework-generate" type="button" hidden>과제 생성</button>
+          <div id="coursework-generation" hidden>
+            <label for="coursework-concept-choice">연습할 개념</label>
+            <select id="coursework-concept-choice"></select>
+            <button id="coursework-generate" type="button">과제 생성</button>
+          </div>
         </section>
         <section id="words" hidden>
           <h1>내 단어장</h1>

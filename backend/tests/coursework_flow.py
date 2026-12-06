@@ -16,7 +16,7 @@ PARTIAL = "def total(minutes):\n    return 0"
 CORRECT = "def total(minutes):\n    return sum(minutes)"
 
 
-def check_interrupted_requests(student, credentials, previous):
+def check_interrupted_requests(student, credentials, previous, manual_concept):
     # A dead generation worker left an unpublished reservation after the prior grade.
     key, previous_id = uuid4(), UUID(previous["assignment"]["id"])
     query(f"""
@@ -24,10 +24,14 @@ def check_interrupted_requests(student, credentials, previous):
         SELECT '{key}',user_id,UUID(),UTC_TIMESTAMP(6) + INTERVAL 1 MINUTE
         FROM coursework_assignments WHERE id='{previous_id}'
     """)
-    student.request("POST", BASE + "/generate", {}, status=409)
+    selection = {"concept": manual_concept}
+    student.request("POST", BASE + "/generate", selection, status=409)
     assert student.request("GET", BASE + "/current") == previous
     query(f"UPDATE coursework_assignments SET lease_until=UTC_TIMESTAMP(6) WHERE id='{key}'")
-    assert student.request("POST", BASE + "/generate", {})["assignment"]["id"] == str(key)
+    generated = student.request("POST", BASE + "/generate", selection)
+    assert generated["assignment"]["id"] == str(key) and generated["assignment"]["concept"] == manual_concept
+    assert generated["assignment"]["concept"] != previous["assignment"]["concept"]
+    assert student.request("POST", BASE + "/generate", selection) == generated
 
     second = Client(student.port)
     second.request("POST", "/api/auth/login", credentials)
@@ -45,7 +49,7 @@ def check_interrupted_requests(student, credentials, previous):
         assert second.request("GET", BASE + "/current")["assignment"]["status"] == "retryable"
         saved = second.request("POST", path, body)
         original.result()
-    assert saved["assignment"]["grade"]["score"] == 100
+    assert saved["assignment"]["grade"]["score"] == 100 and saved["assignment"]["concept"] == manual_concept
     assert student.request("GET", BASE + "/current") == saved
     assert query(f"SELECT COUNT(*) FROM coursework_submissions WHERE assignment_id='{key}'") == ["1"]
 
@@ -59,19 +63,34 @@ def run():
     port = web_port()
     anonymous = Client(port)
     anonymous.request("GET", BASE + "/current", status=401)
-    anonymous.request("POST", BASE + "/generate", {}, status=401)
+    anonymous.request("GET", BASE + "/concepts", status=401)
+    auto = {"concept": "auto"}
+    anonymous.request("POST", BASE + "/generate", auto, status=401)
     student, credentials = register(port)
     assert student.request("GET", BASE + "/current") == {"assignment": None}
-    task = student.request("POST", BASE + "/generate", {})["assignment"]
+    catalog = student.request("GET", BASE + "/concepts")["concepts"]
+    saved_terms = {student.request("PUT", "/api/vocabulary/" + key, {})["term"]
+                   for key in ("accumulation", "arithmetic")}
+    concepts = student.request("GET", BASE + "/concepts")["concepts"]
+    assert len(concepts) == 2 and set(concepts) == saved_terms and saved_terms < set(catalog)
+    outside_vocabulary = next(title for title in catalog if title not in concepts)
+    student.request("POST", BASE + "/generate", {}, status=422)
+    student.request("POST", BASE + "/generate", {"concept": outside_vocabulary}, status=422)
+    assert student.request("GET", BASE + "/current") == {"assignment": None}
+    task = student.request("POST", BASE + "/generate", auto)["assignment"]
     assert task["status"] == "ready" and task["grade"] is None and task["submission_code"] is None
+    assert task["concept"] == concepts[0]
     assert task["signature"] == "def total(minutes):" and "sum(" not in task["starter_code"]
     assert {"solution", "tests", "rubric"}.isdisjoint(task)
-    assert student.request("POST", BASE + "/generate", {}) == {"assignment": task}
+    assert student.request("POST", BASE + "/generate", auto) == {"assignment": task}
+    assert student.request("POST", BASE + "/generate", {"concept": task["concept"]}) == {"assignment": task}
+    student.request("POST", BASE + "/generate", {"concept": concepts[1]}, status=409)
     key = UUID(task["id"])
     submit = f"{BASE}/{key}/submit"
     anonymous.request("POST", submit, {"code": CORRECT}, status=401)
     outsider, _ = register(port)
     assert outsider.request("GET", BASE + "/current") == {"assignment": None}
+    assert outsider.request("GET", BASE + "/concepts")["concepts"] == catalog
     outsider.request("POST", submit, {"code": CORRECT}, status=404)
 
     for code, passed, verdict in [(PARTIAL, 1, "오류"), (CORRECT, 3, "정답")]:
@@ -98,9 +117,10 @@ def run():
     returning = Client(port)
     returning.request("POST", "/api/auth/login", credentials)
     assert returning.request("GET", BASE + "/current") == latest
+    assert returning.request("GET", BASE + "/concepts")["concepts"] == concepts
     assert outsider.request("GET", BASE + "/current") == {"assignment": None}
-    check_interrupted_requests(returning, credentials, latest)
-    print("Coursework CI stub: 1/3 and 3/3, replay, re-login and expired worker recovery passed.")
+    check_interrupted_requests(returning, credentials, latest, concepts[1])
+    print("Coursework CI stub: auto/manual vocabulary, 1/3 and 3/3, replay, re-login and lease recovery passed.")
 
 
 if __name__ == "__main__":

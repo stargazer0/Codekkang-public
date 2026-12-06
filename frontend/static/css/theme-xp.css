@@ -110,8 +110,9 @@ article h2, .review-entry h3 { margin-top: 0; }
 #explanation textarea { display: block; width: 100%; padding: .6rem; font: inherit; border: 1px solid #667389; resize: vertical; }
 #explanation-result p, #ai-hint-result { overflow-wrap: anywhere; white-space: pre-wrap; }
 #coursework-form { gap: .5rem; }
+#coursework-generation { display: grid; grid-template-columns: minmax(0, 1fr); gap: .5rem; max-width: 23rem; margin-top: 1rem; }
 #coursework-code { width: 100%; padding: .75rem; border: 1px solid #667389; font: 1rem/1.5 var(--font-mono); resize: vertical; tab-size: 4; }
 #coursework-task h3 { margin-bottom: .25rem; font-size: 1rem; }
-#coursework-title, #coursework-story, #coursework-intent, #coursework-feedback { white-space: pre-wrap; overflow-wrap: anywhere; }
+#coursework-title, #coursework-concept, #coursework-story, #coursework-intent, #coursework-feedback { white-space: pre-wrap; overflow-wrap: anywhere; }
 #coursework-result { margin: 1.25rem 0; padding: 0 1rem; border: 1px solid var(--xp-line-soft); background: white; }
 #coursework-status:empty { display: none; }

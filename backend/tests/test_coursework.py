@@ -1,9 +1,13 @@
-from uuid import uuid4
+from contextlib import nullcontext
+from types import SimpleNamespace
 from unittest.mock import MagicMock
+from uuid import uuid4
 
 import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 
+from backend.app.api import coursework
 from backend.app.main import app
 
 
@@ -13,8 +17,8 @@ SUBMIT = f"/api/coursework/{uuid4()}/submit"
 
 @pytest.mark.parametrize(("method", "path", "body"), [
     ("GET", "/api/coursework/current", None),
-    ("POST", "/api/coursework/generate", {}),
-    ("POST", "/api/coursework/generate", None),
+    ("GET", "/api/coursework/concepts", None),
+    ("POST", "/api/coursework/generate", {"concept": "auto"}),
     ("POST", SUBMIT, {"code": "def f(): return 2"}),
 ])
 def test_requires_learner_session(method, path, body):
@@ -38,25 +42,67 @@ def test_generation_requires_same_origin_request_marker():
     assert response.status_code == 403
 
 
-def test_generation_uses_personal_vocabulary_and_sends_only_known_review_names():
-    from backend.app.api import coursework
+@pytest.mark.parametrize("body", [{}, None, {"concept": ""}, {"concept": None}])
+def test_generation_requires_concept_in_request(body):
+    with TestClient(app) as client:
+        response = client.post("/api/coursework/generate", json=body, headers=HEADERS)
+    assert response.status_code == 422
 
+
+@pytest.mark.parametrize(("rows", "expected"), [
+    ([[("리스트",)]], ["리스트"]),
+    ([[], [("리스트",), ("반복",)]], ["리스트", "반복"]),
+])
+def test_authenticated_concept_picker_uses_saved_titles_or_catalog(monkeypatch, rows, expected):
+    cursor = MagicMock()
+    cursor.fetchall.side_effect = rows
+    monkeypatch.setattr(coursework, "transaction", lambda: nullcontext(cursor))
+    monkeypatch.setattr(coursework, "current_learner", lambda *args: SimpleNamespace(id=31))
+    with TestClient(app, cookies={"codekkang_session": "x" * 43}) as client:
+        response = client.get("/api/coursework/concepts")
+    assert response.status_code == 200
+    assert response.json() == {"concepts": expected}
+
+
+def test_generation_sends_explicit_concept_and_only_known_review_names():
     cursor = MagicMock()
     cursor.fetchall.side_effect = [
-        [("반복",), ("리스트",)],
         [("반복",), ("리스트",)],
         [('[{"concept":"리스트","line":4,"reason":"private text"},{"concept":"외부"}]',),
          ('[{"concept":"리스트"}]',)],
     ]
-    assert coursework._generation_context(cursor, 1) == {
+    assert coursework._generation_context(cursor, 1, "리스트", ["반복", "리스트"]) == {
+        "concept": "리스트",
         "concept_list": ["반복", "리스트"], "recent_practiced_concepts": ["반복", "리스트"],
         "recent_wrong_concepts": ["리스트"],
     }
 
 
-def test_errors_logged_as_stage_and_reason_only(caplog):
-    from backend.app.api import coursework
+@pytest.mark.parametrize(("requested", "status"), [
+    ("리스트", 200), ("auto", 200), ("반복", 409), ("외부", 422),
+])
+def test_resuming_unfinished_assignment_checks_vocabulary_and_resolved_concept(monkeypatch, requested, status):
+    key = str(uuid4())
+    snapshot = {"problem": {"concept": "리스트", "title": "항목 수", "story": "개수를 셉니다.",
+                            "intent": "길이", "signature": "def count(items):"},
+                "starter_code": "def count(items):\n    pass"}
+    cursor = MagicMock()
+    cursor.fetchall.return_value = [("반복",), ("리스트",)]
+    monkeypatch.setattr(coursework, "transaction", lambda: nullcontext(cursor))
+    monkeypatch.setattr(coursework, "current_learner", lambda *args, **kwargs: SimpleNamespace(id=31))
+    monkeypatch.setattr(coursework, "_read", lambda *args, **kwargs:
+                        coursework.StoredAssignment(key, snapshot, False, None, False, None))
+    if status != 200:
+        with pytest.raises(HTTPException) as exc:
+            coursework._reserve_generation("session", "lease", requested)
+        assert exc.value.status_code == status
+    else:
+        restored, work = coursework._reserve_generation("session", "lease", requested)
+        assert work is None and str(restored.assignment.id) == key
+        assert restored.assignment.concept == "리스트"
 
+
+def test_errors_logged_as_stage_and_reason_only(caplog):
     with caplog.at_level("WARNING"):
         coursework._log_failure(coursework.coursework_ai.CourseworkError("rubric: http_404"))
         coursework._log_failure(coursework.coursework_ai.CourseworkError("payload: private data"))

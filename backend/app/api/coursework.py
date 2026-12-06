@@ -33,7 +33,7 @@ def _log_failure(error):
         stage = "coursework"
     safe_reasons = coursework_ai.UPSTREAM_ERRORS | {
         "invalid_request", "invalid_response", "network_error", "unconfigured",
-        "unusable_tests", "unsupported_submission", "fake_provider",
+        "unusable_tests", "unsupported_submission", "fake_provider", "concept_mismatch", "unknown_concept",
     }
     if reason not in safe_reasons and not re.fullmatch(r"http_[345][0-9]{2}", reason):
         reason = "unknown_error"
@@ -42,6 +42,11 @@ def _log_failure(error):
 
 class GenerateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
+    concept: str = Field(min_length=1, max_length=255)
+
+
+class CourseworkConcepts(BaseModel):
+    concepts: list[str]
 
 
 class CodeSubmission(BaseModel):
@@ -65,6 +70,7 @@ class CourseworkGrade(BaseModel):
 
 class CourseworkAssignment(BaseModel):
     id: UUID
+    concept: str
     title: str
     story: str
     intent: str
@@ -96,7 +102,7 @@ class StoredAssignment:
         elif self.code is not None:
             status = "grading" if self.grading else "retryable"
         return CourseworkCurrent(assignment=CourseworkAssignment(
-            id=self.id, title=problem["title"], story=problem["story"], intent=problem["intent"],
+            id=self.id, concept=problem["concept"], title=problem["title"], story=problem["story"], intent=problem["intent"],
             signature=problem["signature"], starter_code=self.snapshot["starter_code"],
             status=status, submission_code=self.code,
             grade=CourseworkGrade.model_validate(self.grade) if self.grade is not None else None,
@@ -135,7 +141,7 @@ def current(token: SessionToken) -> CourseworkCurrent:
         return row.public() if row else CourseworkCurrent(assignment=None)
 
 
-def _generation_context(cursor, user_id):
+def _concept_titles(cursor, user_id):
     cursor.execute("""
         SELECT c.title FROM user_vocabulary v JOIN concepts c USING (concept_id)
         WHERE v.user_id=%s ORDER BY c.concept_id
@@ -144,7 +150,18 @@ def _generation_context(cursor, user_id):
     if not vocabulary:
         cursor.execute("SELECT title FROM concepts ORDER BY concept_id")
         vocabulary = cursor.fetchall()
-    concepts = [title for title, in vocabulary]
+    return [title for title, in vocabulary]
+
+
+@router.get("/concepts")
+def available_concepts(token: SessionToken) -> CourseworkConcepts:
+    digest = require_token(token)
+    with transaction() as cursor:
+        user = current_learner(cursor, digest)
+        return CourseworkConcepts(concepts=_concept_titles(cursor, user.id))
+
+
+def _generation_context(cursor, user_id, concept, concepts):
     cursor.execute("""
         SELECT JSON_UNQUOTE(JSON_EXTRACT(snapshot_json,'$.problem.concept')) FROM coursework_assignments
         WHERE user_id=%s AND snapshot_json IS NOT NULL ORDER BY created_at DESC, id DESC LIMIT 5
@@ -161,16 +178,21 @@ def _generation_context(cursor, user_id):
         for item in json.loads(recorded or "[]"):
             if item["concept"] in concepts:
                 wrong[item["concept"]] = None
-    return {"concept_list": concepts, "recent_practiced_concepts": practiced,
+    return {"concept": concept, "concept_list": concepts, "recent_practiced_concepts": practiced,
             "recent_wrong_concepts": list(wrong)}
 
 
-def _reserve_generation(digest, lease):
+def _reserve_generation(digest, lease, concept):
     with transaction() as cursor:
         cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
         user = current_learner(cursor, digest, lock=True)
+        concepts = _concept_titles(cursor, user.id)
+        if concept != "auto" and concept not in concepts:
+            raise HTTPException(422, "Choose a concept from your current vocabulary.")
         latest = _read(cursor, user.id, published=False)
         if latest and latest.snapshot is not None and latest.grade is None:
+            if concept != "auto" and concept != latest.snapshot["problem"]["concept"]:
+                raise HTTPException(409, "Complete your current assignment before choosing a different concept.")
             return latest.public(), None
         if latest and latest.generating:
             raise HTTPException(409, "Assignment generation in progress.")
@@ -186,7 +208,7 @@ def _reserve_generation(digest, lease):
                 INSERT INTO coursework_assignments(id,user_id,generation_token,lease_until)
                 VALUES (%s,%s,%s,TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)))
             """, (key, user.id, lease, GENERATION_LEASE_SECONDS))
-        return None, (user.id, key, _generation_context(cursor, user.id))
+        return None, (user.id, key, _generation_context(cursor, user.id, concept, concepts))
 
 
 def _finish_generation(user_id, key, lease, snapshot):
@@ -202,10 +224,12 @@ def _finish_generation(user_id, key, lease, snapshot):
             return _read(cursor, user_id, key=key).public()
 
 
-@router.post("/generate", dependencies=mutation, responses=MUTATION_ERRORS | BUSY)
-async def generate(token: SessionToken, body: GenerateRequest | None = None) -> CourseworkCurrent:
+@router.post("/generate", dependencies=mutation, responses=MUTATION_ERRORS | {
+    409: {"description": "Generation already in progress or unfinished assignment uses a different concept"},
+})
+async def generate(token: SessionToken, body: GenerateRequest) -> CourseworkCurrent:
     lease = str(uuid4())
-    current, work = await run_in_threadpool(_reserve_generation, require_token(token), lease)
+    current, work = await run_in_threadpool(_reserve_generation, require_token(token), lease, body.concept)
     if work is None:
         return current
     user_id, key, context = work

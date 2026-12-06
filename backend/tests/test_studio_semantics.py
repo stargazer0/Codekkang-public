@@ -57,6 +57,24 @@ def test_exercise_requiring_irrelevant_input_is_sent_back_for_repair():
         studio._analysis(redundant, ["반복문"])
 
 
+def test_shared_bound_with_two_named_scores_is_checked_on_both_inputs():
+    problem = exercise("def wins(home_score, away_score):", "    return home_score > away_score",
+                       [([5, 3], True), ([0, 0], False), ([0, 99], False)])
+    problem["story"] = "홈팀 점수와 원정팀 점수를 비교합니다. 두 점수는 모두 0 이상 99 이하의 정수입니다."
+    assert studio._analysis(problem, ["반복문"])
+    with pytest.raises(RejectedExercise, match="input_range"):
+        studio._analysis(problem | {"tests": [*problem["tests"], "assert wins(0, 101) == False"]}, ["반복문"])
+
+
+def test_scalar_initial_value_list_length_and_final_value_have_separate_ranges():
+    problem = exercise("def volume(initial_volume, changes):", "    return max(0, min(100, initial_volume + sum(changes)))",
+                       [([50, [-20]], 30), ([95, [20]], 100), ([0, []], 0)])
+    problem["story"] = "최종 볼륨은 0 이상 100 이하입니다. 초기 볼륨은 0 이상 100 이하이며, 명령 목록의 길이는 0 이상 5개 이하입니다."
+    assert studio._analysis(problem, ["반복문"])
+    with pytest.raises(RejectedExercise, match="input_range"):
+        studio._analysis(problem | {"tests": [*problem["tests"], "assert volume(0,[1,1,1,1,1,1]) == 6"]}, ["반복문"])
+
+
 def test_each_new_project_finishes_with_the_department_task_it_advertises(monkeypatch):
     provider(monkeypatch, [EXERCISE, LONGEST])
     projects = asyncio.run(studio.generate_candidates("음악", "BEGINNER"))

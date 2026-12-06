@@ -9,8 +9,8 @@ from .integrations.coursework_ai import RejectedExercise
 
 NUMBER = r"(?<![\d.])-?\d+(?:\.\d+)?"
 INTERVAL = re.compile(
-    rf"(?P<lo>{NUMBER})\s*(?P<lower>이상|초과|~|～|∼|–|—|부터|에서)\s*[,~]?\s*"
-    rf"(?P<hi>{NUMBER})(?:\s*(?P<upper>이하|미만|까지))?"
+    rf"(?P<lo>{NUMBER})\s*(?:개\s*)?(?P<lower>이상|초과|~|～|∼|–|—|부터|에서)\s*[,~]?\s*"
+    rf"(?P<hi>{NUMBER})(?:\s*(?:개\s*)?(?P<upper>이하|미만|까지))?"
 )
 BOUND = re.compile(rf"(?P<value>{NUMBER})\s*(?P<kind>이상|이하|초과|미만)")
 EMPTY = r"(?:빈\s*(?:입력\s*)?(?:목록|리스트|배열)|비어\s*있|\[\])"
@@ -112,10 +112,22 @@ def _check_ranges(sentence, names, cases, measurement_lengths=False):
         lengths = bool(re.search(r"(?:길이|원소\s*수|항목\s*수)(?:는|가|가\s*각각)?\s*[:(]?\s*$", before))
         if measurement_lengths and re.search(r"(?:각|음표의?|곡의?|트랙의?)\s*길이(?:는|가)?\s*$", before):
             lengths = False
-        output_range = re.search(r"(?:출력|결과|반환)(?:값|물)?(?:의\s*길이|의\s*범위)?(?:은|는|가)?\s*[:(]?\s*$", before)
-        indices = _named_parameters(before.rsplit(",", 1)[-1], names)
+        clause = before.rsplit(",", 1)[-1]
+        indices = _named_parameters(clause, names)
+        output_range = re.search(r"(?:출력|결과|반환)(?:값|물)?(?:의\s*길이|의\s*범위)?(?:은|는|가)?\s*[:(]?\s*$", clause)
+        if not indices and re.search(r"최종\s*[가-힣]{1,8}(?:은|는|가)\s*$", clause):
+            output_range = True
+        if not indices and lengths and re.search(r"목록|리스트|배열", clause):
+            lists = [i for i in range(len(names)) if all(isinstance(c["args"][i], list) for c in cases)]
+            if len(lists) == 1:
+                indices = lists
+        if not indices and "초기" in clause:
+            initial = [i for i, n in enumerate(names) if n.startswith(("initial", "start_"))]
+            if len(initial) == 1:
+                indices = initial
         if not indices and not output_range:
-            if len(names) > 1 and not re.search(r"(?:모든|각각의|두\s*(?:입력|목록|리스트))", before):
+            both = len(names) == 2 and re.search(r"두\s*\w+(?:\s*(?:모두|각각|전부))\s*$", clause)
+            if len(names) > 1 and not both and not re.search(r"(?:모든|각각의|두\s*(?:입력|목록|리스트))", clause):
                 _fail("input_range", "수치 범위가 어느 매개변수나 반환값에 해당하는지 명시하세요.")
             indices = range(len(names))
         lower = (float(lo) if "." in lo else int(lo)) if lo else None

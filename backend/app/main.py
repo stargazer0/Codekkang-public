@@ -15,6 +15,7 @@ from .api.insights import router as insights_router
 from .api.placement import router as placement_router
 from .api.project_interest import router as project_interest_router
 from .api.recommendations import router as recommendation_router
+from .api.studio import router as studio_router
 from .database import DatabaseUnavailable, database_is_ready
 from .learning import router as learning_router
 from .level_check import router as level_check_router
@@ -32,6 +33,7 @@ app.include_router(explanation_router)
 app.include_router(insights_router)
 app.include_router(recommendation_router)
 app.include_router(level_check_router)
+app.include_router(studio_router)
 
 
 @app.middleware("http")
@@ -57,6 +59,8 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
     message = private_messages.get(request.url.path)
     if request.url.path.startswith("/api/coursework/"):
         message = "Invalid coursework request."
+    if request.url.path.startswith("/api/studio/"):
+        message = "Invalid project studio request."
     if message:
         return JSONResponse(status_code=422, content={"detail": [
             {"loc": ["body"], "type": "value_error", "msg": message}

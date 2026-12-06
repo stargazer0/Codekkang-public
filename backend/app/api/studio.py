@@ -1,0 +1,292 @@
+"""Learner-owned top-down projects, independent of the assigned curriculum."""
+
+from dataclasses import dataclass
+import json
+import logging
+from typing import Literal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, ConfigDict
+from starlette.concurrency import run_in_threadpool
+
+from .. import studio_content
+from ..database import transaction
+from ..history import load_recent_misses
+from ..integrations.coursework_ai import CourseworkError
+from ..level_check import read_result
+from ..personal_projects import Interest, read_interest
+from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
+from .coursework import CodeSubmission
+
+
+router = APIRouter(prefix="/api/studio", responses=UNAUTHORIZED | {
+    503: {"description": "Database or AI project service unavailable"},
+})
+MODIFY = MUTATION_ERRORS | {404: {"description": "Project or step not found"},
+                            409: {"description": "Project state changed or generation in progress"}}
+log = logging.getLogger("uvicorn.error")
+GENERATION_LEASE_SECONDS = 300
+Status = Literal["candidate", "saved", "active", "completed"]
+
+
+class GenerateStudioProjects(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    interest: Interest = None
+    requestId: UUID | None = None
+
+
+class Example(BaseModel):
+    input: str
+    output: str
+
+
+class StudioStep(BaseModel):
+    number: int
+    title: str
+    instruction: str
+    starterCode: str
+    examples: list[Example]
+    code: str | None
+    passed: bool
+    feedback: str | None
+
+
+class StudioProject(BaseModel):
+    id: UUID
+    title: str
+    summary: str
+    interest: str
+    reason: str
+    previewInput: str
+    previewOutput: str
+    status: Status
+    steps: list[StudioStep]
+    completedSteps: int
+    finalOutput: str | None
+
+
+class StudioLibrary(BaseModel):
+    interest: str | None
+    projects: list[StudioProject]
+
+
+def _json(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False)
+
+
+@dataclass
+class StoredProject:
+    id: str
+    interest: str
+    status: Status
+    snapshot: dict
+    progress: list
+    output: object
+
+    def public(self):
+        spec = studio_content.public_project(self.snapshot)
+        steps = []
+        for index, item in enumerate(spec["steps"]):
+            attempt = self.progress[index] if index < len(self.progress) else {}
+            steps.append(StudioStep(
+                number=index + 1, title=item["title"], instruction=item["instructions"],
+                starterCode=item["starterCode"], code=attempt.get("code"), feedback=attempt.get("feedback"),
+                passed=attempt.get("passed", False),
+                examples=[Example(input=_json(e["input"]), output=_json(e["output"])) for e in item["examples"]],
+            ))
+        return StudioProject(
+            id=self.id, title=spec["title"], summary=spec["summary"], interest=self.interest,
+            reason=spec["reason"], previewInput=_json(spec["preview"]["input"]),
+            previewOutput=_json(spec["preview"]["output"]), status=self.status, steps=steps,
+            completedSteps=sum(s.passed for s in steps), finalOutput=_json(self.output) if self.status == "completed" else None,
+        )
+
+    def already_checked(self, number, code):
+        count = len(studio_content.public_project(self.snapshot)["steps"])
+        if not 1 <= number <= count:
+            raise HTTPException(404, "Step not found.")
+        if self.status not in ("active", "completed"):
+            raise HTTPException(409, "Start the project before submitting code.")
+        if number <= len(self.progress):
+            stored = self.progress[number - 1]
+            if stored["code"] == code:
+                return True
+            if stored["passed"]:
+                raise HTTPException(409, "This step has already been completed.")
+        if number != 1 + sum(step["passed"] for step in self.progress):
+            raise HTTPException(409, "Complete the preceding steps first.")
+        return False
+
+    def record(self, number, code, check):
+        attempt = {"code": code, "passed": check["passed"], "feedback": check["feedback"]}
+        self.progress[number - 1:] = [attempt]
+        if check["passed"] and number == len(studio_content.public_project(self.snapshot)["steps"]):
+            self.status = "completed"
+            self.output = check["output"]
+
+
+_COLUMNS = "id, interest, status, snapshot_json, progress_json, final_output_json"
+
+
+def _stored(row):
+    key, interest, status, spec, progress, output = row
+    return StoredProject(key, interest, status, json.loads(spec), json.loads(progress),
+                         json.loads(output) if output is not None else None)
+
+
+def _read(cursor, user_id, key):
+    cursor.execute(f"SELECT {_COLUMNS} FROM studio_projects WHERE user_id=%s AND id=%s", (user_id, key))
+    row = cursor.fetchone()
+    if row is None:
+        raise HTTPException(404, "Project not found.")
+    return _stored(row)
+
+
+def _library(cursor, user_id, batch=None):
+    if batch is None:
+        cursor.execute("""
+            SELECT request_id FROM studio_projects WHERE user_id=%s ORDER BY created_at DESC,id DESC LIMIT 1
+        """, (user_id,))
+        row = cursor.fetchone()
+        batch = row[0] if row else None
+    cursor.execute(f"""
+        SELECT {_COLUMNS} FROM studio_projects
+        WHERE user_id=%s AND (status <> 'candidate' OR request_id=%s)
+        ORDER BY created_at DESC,position_no,id
+    """, (user_id, batch))
+    projects = [_stored(row).public() for row in cursor.fetchall()]
+    return StudioLibrary(interest=read_interest(cursor, user_id), projects=projects)
+
+
+def _locked_learner(cursor, digest):
+    cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
+    return current_learner(cursor, digest, lock=True)
+
+
+@router.get("")
+def studio_library(token: SessionToken) -> StudioLibrary:
+    digest = require_token(token)
+    with transaction() as cursor:
+        return _library(cursor, current_learner(cursor, digest).id)
+
+
+def _reserve_generation(digest, body, batch, lease):
+    with transaction() as cursor:
+        user = _locked_learner(cursor, digest)
+        cursor.execute("SELECT interest FROM studio_projects WHERE user_id=%s AND request_id=%s LIMIT 1",
+                       (user.id, batch))
+        already = cursor.fetchone()
+        if already:
+            if body.interest is not None and body.interest != already[0]:
+                raise HTTPException(409, "This generation request was used for another interest.")
+            return _library(cursor, user.id, batch), None
+        interest = body.interest or read_interest(cursor, user.id)
+        if not interest:
+            raise HTTPException(422, "Enter a project interest.")
+        cursor.execute("""
+            SELECT lease_until > UTC_TIMESTAMP(6) FROM studio_generation_state WHERE user_id=%s
+        """, (user.id,))
+        pending = cursor.fetchone()
+        if pending and pending[0]:
+            raise HTTPException(409, "Project generation is already in progress.")
+        if pending:
+            cursor.execute("""
+                UPDATE studio_generation_state
+                SET lease_token=%s,lease_until=TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)) WHERE user_id=%s
+            """, (lease, GENERATION_LEASE_SECONDS, user.id))
+        else:
+            cursor.execute("""
+                INSERT INTO studio_generation_state(user_id, lease_token, lease_until)
+                VALUES (%s,%s,TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)))
+            """, (user.id, lease, GENERATION_LEASE_SECONDS))
+        assessment = read_result(cursor, user.id)
+        level = "INTERMEDIATE" if assessment and assessment["qualified"] else "BEGINNER"
+        recent = load_recent_misses(cursor, user.id, 8)
+        weak = list(dict.fromkeys(a.concept.term for a in recent if a.concept and not a.recovered))[:2]
+        return None, (user.id, interest, level, weak)
+
+
+def _finish_generation(user_id, lease, batch, interest, snapshots):
+    with transaction() as cursor:
+        # Match reservation's lock order so a retry observes both the released lease
+        # and every newly published candidate, or neither.
+        cursor.execute("SELECT id FROM users WHERE id=%s FOR UPDATE", (user_id,))
+        cursor.fetchone()
+        # Clear only our own lease. A late or duplicated response cannot publish a second batch.
+        cursor.execute("""
+            UPDATE studio_generation_state SET lease_token=NULL,lease_until=NULL
+            WHERE user_id=%s AND lease_token=%s AND lease_until > UTC_TIMESTAMP(6)
+        """, (user_id, lease))
+        if snapshots is None:
+            return None
+        if cursor.rowcount != 1:
+            raise HTTPException(409, "The generation request expired. Reload your projects.")
+        for position, snapshot in enumerate(snapshots, 1):
+            cursor.execute("""
+                INSERT INTO studio_projects(id,user_id,request_id,position_no,interest,snapshot_json,progress_json)
+                VALUES (%s,%s,%s,%s,%s,%s,'[]')
+            """, (str(uuid4()), user_id, batch, position, interest, _json(snapshot)))
+        return _library(cursor, user_id, batch)
+
+
+@router.post("/generate", dependencies=mutation, responses=MODIFY)
+async def generate(body: GenerateStudioProjects, token: SessionToken) -> StudioLibrary:
+    batch, lease = str(body.requestId or uuid4()), str(uuid4())
+    result, work = await run_in_threadpool(_reserve_generation, require_token(token), body, batch, lease)
+    if work is None:
+        return result
+    user_id, interest, level, weak = work
+    try:
+        snapshots = await studio_content.generate_candidates(interest, level, weak)
+        result = await run_in_threadpool(_finish_generation, user_id, lease, batch, interest, snapshots)
+        return result
+    except CourseworkError:
+        log.warning("Studio AI generation did not produce usable candidates")
+        raise HTTPException(503, "Project generation unavailable. Please retry.") from None
+    finally:
+        if result is None:
+            await run_in_threadpool(_finish_generation, user_id, lease, batch, interest, None)
+
+
+def _advance(digest, key, target):
+    with transaction() as cursor:
+        user = _locked_learner(cursor, digest)
+        project = _read(cursor, user.id, key)
+        if project.status == "candidate" or (target == "active" and project.status == "saved"):
+            cursor.execute("UPDATE studio_projects SET status=%s WHERE user_id=%s AND id=%s", (target, user.id, key))
+            project.status = target
+        return project.public()
+
+
+@router.post("/{id}/save", dependencies=mutation, responses=MODIFY)
+def save(id: UUID, token: SessionToken) -> StudioProject:
+    return _advance(require_token(token), str(id), "saved")
+
+
+@router.post("/{id}/start", dependencies=mutation, responses=MODIFY)
+def start(id: UUID, token: SessionToken) -> StudioProject:
+    return _advance(require_token(token), str(id), "active")
+
+
+@router.post("/{id}/steps/{number}/submit", dependencies=mutation, responses=MODIFY)
+def submit(id: UUID, number: int, body: CodeSubmission, token: SessionToken) -> StudioProject:
+    digest, key = require_token(token), str(id)
+    with transaction() as cursor:
+        project = _read(cursor, current_learner(cursor, digest).id, key)
+        if project.already_checked(number, body.code):
+            return project.public()
+    # Completed stages and their code are immutable, so the runner needs no DB lock.
+    prior = [step["code"] for step in project.progress[:number - 1]]
+    checked = studio_content.check_step(project.snapshot, number - 1, body.code, prior)
+    with transaction() as cursor:
+        user = _locked_learner(cursor, digest)
+        project = _read(cursor, user.id, key)
+        if project.already_checked(number, body.code):
+            return project.public()
+        project.record(number, body.code, checked)
+        cursor.execute("""
+            UPDATE studio_projects SET status=%s, progress_json=%s, final_output_json=%s WHERE user_id=%s AND id=%s
+        """, (project.status, _json(project.progress), _json(project.output) if project.status == "completed" else None,
+              user.id, key))
+        return project.public()

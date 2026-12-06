@@ -55,6 +55,7 @@ def provision(args: argparse.Namespace, password_hash: str) -> int:
         (MIGRATIONS / "011_dictionary_vocabulary.sql").read_text(encoding="utf-8"),
         (MIGRATIONS / "012_vocabulary_status.sql").read_text(encoding="utf-8"),
         (MIGRATIONS / "013_interest_projects.sql").read_text(encoding="utf-8"),
+        (MIGRATIONS / "014_studio_projects.sql").read_text(encoding="utf-8"),
         "START TRANSACTION;",
         f"SET @demo_password_hash = UNHEX('{encoded}');",
         PROJECT.read_text(encoding="utf-8"),
@@ -64,7 +65,7 @@ def provision(args: argparse.Namespace, password_hash: str) -> int:
            SELECT a.user_id, a.project_slug, a.version FROM assignments a
            LEFT JOIN learner_projects p USING (user_id, project_slug, version)
            WHERE p.user_id IS NULL;""",
-        "INSERT INTO schema_migrations (version) VALUES (3), (4), (5), (6), (8), (9), (10), (11) ON DUPLICATE KEY UPDATE version = VALUES(version);",
+        "INSERT INTO schema_migrations (version) VALUES (3), (4), (5), (6), (8), (9), (10), (11), (12) ON DUPLICATE KEY UPDATE version = VALUES(version);",
         "COMMIT;",
         "DO RELEASE_LOCK(@migration_lock);",
         "SELECT 'ccle_catalog_committed';",
@@ -93,7 +94,7 @@ def provision(args: argparse.Namespace, password_hash: str) -> int:
             error = error.replace(secret, "[redacted]")
         print(error.strip() or "MariaDB did not confirm the committed catalog.", file=sys.stderr)
         return result.returncode or 1
-    print(f"MariaDB schema version 11 and placement v{release.form['version']} are ready.")
+    print(f"MariaDB schema version 12 and placement v{release.form['version']} are ready.")
     return 0
 
 

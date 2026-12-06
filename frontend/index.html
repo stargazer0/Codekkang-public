@@ -4,9 +4,10 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Codekkang | 파이썬 코딩 학습</title>
-    <link rel="stylesheet" href="/static/css/theme-xp.css">
+    <link rel="stylesheet" href="/static/css/theme-xp.css?v=fbed87ef062e">
     <script src="/static/js/dictionary.js" defer></script>
-    <script src="/static/js/learning.js?v=d8be3f9fa527" defer></script>
+    <script src="/static/js/studio.js?v=3017c8d74bd2" defer></script>
+    <script src="/static/js/learning.js?v=dce6fe006791" defer></script>
   </head>
   <body>
     <div class="workspace">
@@ -18,10 +19,10 @@
       <main class="learning">
         <nav id="study-nav" aria-label="학습 메뉴" hidden>
           <button id="nav-home" type="button">내 프로젝트</button>
+          <button id="nav-studio" type="button">AI 프로젝트 만들기</button>
           <button id="nav-coursework" type="button">코딩 과제</button>
           <button id="nav-words" type="button">단어장</button>
           <button id="nav-review" type="button">오답 복습</button>
-          <button id="nav-next" type="button">다음 프로젝트 추천</button>
         </nav>
         <section id="welcome">
           <h1>파이썬 프로젝트 학습</h1>
@@ -66,6 +67,7 @@
           <p id="learner"></p>
           <p id="placement-result" hidden></p>
           <button id="open-project" type="button">배정된 프로젝트 열기</button>
+          <button id="nav-next" class="secondary" type="button" hidden>다음 프로젝트 추천</button>
           <div id="project-preferences" hidden>
             <button id="edit-interest" class="secondary" type="button" aria-expanded="false" aria-controls="interest-form">다음 프로젝트 관심사 설정</button>
             <form id="interest-form" hidden>
@@ -80,6 +82,61 @@
             <p id="interest-status" role="status"></p>
           </div>
           <div id="past-projects"></div>
+          <section id="studio-home-section" class="studio-group" hidden>
+            <h2>내가 시작한 AI 프로젝트</h2>
+            <div id="studio-home" class="studio-list"></div>
+          </section>
+        </section>
+        <section id="studio" hidden>
+          <h1>AI 프로젝트 만들기</h1>
+          <p>만들고 싶은 프로그램을 고르고, 완성 예시를 보며 필요한 함수를 차례로 구현해 보세요.</p>
+          <form id="studio-generation">
+            <label for="studio-interest">어떤 주제로 만들까요?</label>
+            <div class="studio-input-row">
+              <input id="studio-interest" maxlength="200" required placeholder="예: 음악, 우주 관측" autocomplete="off">
+              <button id="studio-generate" type="submit">아이디어 생성</button>
+            </div>
+          </form>
+          <p id="studio-status" role="status"></p>
+          <section class="studio-group" id="studio-ideas-section" hidden>
+            <h2>추천 아이디어</h2>
+            <div id="studio-ideas" class="studio-list"></div>
+          </section>
+          <section class="studio-group">
+            <h2>저장한 후보</h2>
+            <div id="studio-saved" class="studio-list"></div>
+          </section>
+          <section class="studio-group" id="studio-started-section" hidden>
+            <h2>시작한 프로젝트</h2>
+            <div id="studio-started" class="studio-list"></div>
+          </section>
+        </section>
+        <section id="studio-project" hidden>
+          <button id="studio-back" class="dictionary-back" type="button">← AI 프로젝트 목록</button>
+          <h1 id="studio-title"></h1>
+          <p id="studio-summary"></p>
+          <div id="studio-preview"></div>
+          <h2>구현 단계</h2>
+          <p id="studio-progress" class="metadata"></p>
+          <ol id="studio-roadmap"></ol>
+          <article id="studio-editor">
+            <h2 id="studio-step-title" tabindex="-1"></h2>
+            <p id="studio-instruction"></p>
+            <div id="studio-examples"></div>
+            <form id="studio-step-form">
+              <label for="studio-code">내 파이썬 함수</label>
+              <textarea id="studio-code" class="python-code" rows="7" maxlength="8000" required
+                        spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+              <button id="studio-submit" type="submit">단계 제출</button>
+            </form>
+            <p id="studio-feedback" role="status"></p>
+            <button id="studio-next" type="button" hidden>다음 단계 열기</button>
+          </article>
+          <section id="studio-final" class="studio-group" hidden>
+            <h2 id="studio-finish-heading" tabindex="-1">프로젝트 완성</h2>
+            <p>제출한 함수들을 연결해 실행한 결과입니다.</p>
+            <pre id="studio-final-output"></pre>
+          </section>
         </section>
         <section id="lesson" hidden>
           <h1 id="project-title"></h1>

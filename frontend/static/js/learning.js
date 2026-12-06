@@ -1,7 +1,7 @@
 "use strict";
 
 const byId = (id) => document.getElementById(id);
-const sections = ["welcome", "registration", "placement", "assignment", "lesson", "coursework", "words", "dictionary", "review", "recommendation"];
+const sections = ["welcome", "registration", "placement", "assignment", "lesson", "studio", "studio-project", "coursework", "words", "dictionary", "review", "recommendation"];
 const levels = {beginner: "입문", basic: "기초", intermediate: "중급"};
 const nextLevels = {BEGINNER: "초급", INTERMEDIATE: "중급"};
 let learner, project, placement, pendingAnswer, pendingPlacement, recommendation;
@@ -9,14 +9,21 @@ let explanationAttempt, pendingExplanation;
 let coursework;
 let levelCheck, pendingLevelCheck;
 let busy = false;
+let accountSession = 0;
 
 function show(section) {
   for (const id of sections) byId(id).hidden = id !== section;
   byId("logout").hidden = section === "welcome" || section === "registration";
   byId("study-nav").hidden = !learner || byId("logout").hidden;
   for (const id of ["nav-words", "nav-review", "nav-next"]) byId(id).hidden = !learner?.projectSlug;
-  if (section === "coursework") history.replaceState(null, "", "#coursework");
-  else if (location.hash === "#coursework") history.replaceState(null, "", location.pathname + location.search);
+  const nav = {assignment: "home", lesson: "home", recommendation: "home", placement: "home",
+    studio: "studio", "studio-project": "studio", dictionary: "words"}[section] || section;
+  for (const link of byId("study-nav").querySelectorAll("button")) {
+    if (link.id === "nav-" + nav) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  if (nav === "coursework" || nav === "studio") history.replaceState(null, "", "#" + nav);
+  else if (["#coursework", "#studio"].includes(location.hash)) history.replaceState(null, "", location.pathname + location.search);
   byId("message").textContent = "";
   const heading = byId(section).querySelector("h1");
   heading.tabIndex = -1;
@@ -24,6 +31,7 @@ function show(section) {
 }
 
 function clearAccount() {
+  accountSession++;
   learner = project = placement = pendingAnswer = pendingPlacement = recommendation = null;
   explanationAttempt = pendingExplanation = null;
   levelCheck = pendingLevelCheck = null;
@@ -35,6 +43,7 @@ function clearAccount() {
   byId("explanation-answer").value = "";
   byId("explanation-result").replaceChildren();
   resetDictionary();
+  resetStudio();
   for (const id of ["past-projects", "word-list", "dictionary-list", "review-list", "recommended-reason"]) byId(id).replaceChildren();
   byId("register-form").reset();
   byId("login-form").reset();
@@ -44,6 +53,7 @@ function clearAccount() {
 }
 
 async function request(path, body, method = "POST") {
+  const session = accountSession;
   const options = {cache: "no-store", credentials: "same-origin"};
   if (body !== undefined) {
     options.method = method;
@@ -54,8 +64,10 @@ async function request(path, body, method = "POST") {
   if (!response.ok) {
     if (response.status === 401) {
       if (path.endsWith("/login")) throw new Error("아이디와 비밀번호를 확인해 주세요.");
-      clearAccount();
-      show("welcome");
+      if (session === accountSession) {
+        clearAccount();
+        show("welcome");
+      }
       throw new Error("다시 로그인해 주세요.");
     }
     if (path.endsWith("/register")) {
@@ -69,6 +81,15 @@ async function request(path, body, method = "POST") {
       }
       if (response.status === 422) throw new Error("제출한 코드를 처리할 수 없습니다. 함수 정의와 코드를 확인해 주세요.");
       if (response.status === 503) throw new Error("과제 서버를 이용할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+    }
+    if (path.startsWith("/api/studio")) {
+      const messages = {
+        404: "이 프로젝트를 찾을 수 없습니다. AI 프로젝트 목록을 다시 열어 주세요.",
+        409: "진행 상태가 바뀌었거나 생성 중입니다. 잠시 후 목록에서 다시 확인해 주세요.",
+        422: path.endsWith("/generate") ? "관심사를 200자 이내로 입력해 주세요." : "파이썬 함수와 제출 단계를 확인해 주세요.",
+        503: path.endsWith("/generate") ? "AI가 아이디어를 완성하지 못했습니다. 잠시 후 다시 생성해 주세요." : "프로젝트를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.",
+      };
+      if (messages[response.status]) throw new Error(messages[response.status]);
     }
     if (path === "/api/recommendations/level-check" && response.status === 422) {
       throw new Error("함수 이름과 인자, 지원하는 파이썬 문법을 확인해 주세요.");
@@ -186,6 +207,7 @@ async function showAssignment(user, result) {
   show("assignment");
   const past = byId("past-projects");
   past.replaceChildren();
+  await loadStudioHome();
   if (user.projectSlug) {
     const previous = await request("/api/my-projects/previous");
     if (previous.length) {
@@ -229,6 +251,11 @@ action("interest-form", "submit", async () => {
 });
 
 async function enterAccount(user) {
+  if (location.hash === "#studio") {
+    learner = user;
+    await openStudio();
+    return;
+  }
   if (location.hash === "#coursework") {
     learner = user;
     await openCoursework();
@@ -728,6 +755,7 @@ action("quiz-form", "submit", async () => {
   byId("message").textContent = result.correct ? "정답입니다. 진도를 저장했습니다." : "오답입니다. 힌트를 보고 다시 풀어 보세요.";
 });
 
+bindStudio();
 setBusy(true);
 request("/api/auth/me").then(enterAccount).catch((error) => {
   if (error.message !== "다시 로그인해 주세요.") byId("message").textContent = "연결 상태를 확인한 후 다시 시도해 주세요.";

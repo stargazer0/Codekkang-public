@@ -261,6 +261,17 @@ class Machine:
                 raise UnsupportedProgram()
 
 
+def evaluate_function(fn, args, deadline):
+    """Run one parsed function with isolated, bounded literal arguments."""
+    isolated = [bounded(value.copy() if type(value) is list else value) for value in args]
+    body = fn.body[1:] if ast.get_docstring(fn, clean=False) is not None else fn.body
+    try:
+        Machine(fn, isolated, deadline).block(body)
+    except _Return as returned:
+        return returned.value
+    return None
+
+
 def run_tests(source, tests):
     require(0 < len(tests) <= MAX_TESTS)
     deadline = monotonic() + 8
@@ -277,12 +288,7 @@ def run_tests(source, tests):
                 raise SyntaxError()
             if fn.name != name:
                 raise NameError()
-            value = None
-            try:
-                body = fn.body[1:] if ast.get_docstring(fn, clean=False) is not None else fn.body
-                Machine(fn, args, deadline).block(body)
-            except _Return as returned:
-                value = returned.value
+            value = evaluate_function(fn, args, deadline)
             if value != expected:
                 reason = "AssertionError"
         except UnsupportedProgram:

@@ -1,3 +1,4 @@
+import re
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -49,7 +50,7 @@ def test_home_serves_the_frontend_entry(client):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert response.content == (FRONTEND / "index.html").read_bytes()
-    assert 'href="/static/css/theme-xp.css"' in response.text
+    assert re.search(r'href="/static/css/theme-xp\.css(?:\?[^"]+)?"', response.text)
 
 
 def test_static_mount_serves_theme_css(client):
@@ -58,6 +59,14 @@ def test_static_mount_serves_theme_css(client):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/css")
     assert response.content == (FRONTEND / "static" / "css" / "theme-xp.css").read_bytes()
+
+
+def test_studio_rejects_invalid_submissions_without_echoing_student_code(client):
+    url = "/api/studio/551b35d9-0cc5-46b9-918c-889bce9ab734/steps/1/submit"
+    response = client.post(url, headers={"X-Codekkang-Request": "1"},
+                           json={"code": {"private draft": True}})
+    assert response.status_code == 422
+    assert "private draft" not in response.text
 
 
 def test_openapi_documents_health_and_both_readiness_responses(client):

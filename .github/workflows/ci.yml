@@ -132,6 +132,9 @@ jobs:
       - name: Verify personalized project placement, concurrent starts and re-login
         if: matrix.baseline == 'fresh'
         run: python -m backend.tests.interest_flow
+      - name: Verify the AI project shelf, step submissions and original learning progress
+        if: matrix.baseline == 'fresh'
+        run: python -m backend.tests.studio_flow
       - name: Verify placement, publication and version-pinned learning
         run: python -m backend.tests.placement_flow
       - name: Verify vocabulary, review, recommendations and catalog publication

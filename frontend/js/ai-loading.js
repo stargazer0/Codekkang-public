@@ -23,6 +23,18 @@
       steps: ["내 코드를 읽는 중", "막힌 부분을 찾는 중", "다음 한 걸음을 정리하는 중"] },
     { method: "POST", re: /^\/api\/placement$/, title: "AI가 실력을 분석하고 있어요",
       steps: ["답안을 채점하는 중", "수준을 판정하는 중", "맞춤 학습법을 고르는 중"] },
+    { method: "POST", re: /^\/api\/studio\/generate$/, title: "AI가 맞춤 프로젝트를 만들고 있어요",
+      steps: ["관심사를 살펴보는 중", "단계별 과제를 만드는 중", "예시 입출력을 준비하는 중"] },
+    { method: "POST", re: /^\/api\/studio\/[^/]+\/steps\/\d+\/submit$/, title: "AI가 코드를 채점하고 있어요",
+      steps: ["테스트를 실행하는 중", "결과를 비교하는 중", "피드백을 정리하는 중"] },
+    { method: "POST", re: /^\/api\/coursework\/generate$/, title: "AI가 개념 연습 과제를 만들고 있어요",
+      steps: ["개념을 살펴보는 중", "과제 이야기를 쓰는 중", "시작 코드를 준비하는 중"] },
+    { method: "POST", re: /^\/api\/coursework\/[^/]+\/submit$/, title: "AI가 과제를 채점하고 있어요",
+      steps: ["코드를 실행하는 중", "의도와 맞는지 확인하는 중", "피드백을 정리하는 중"] },
+    { method: "POST", re: /^\/api\/projects\/[^/]+\/hint$/, title: "AI가 힌트를 만들고 있어요",
+      steps: ["문제를 읽는 중", "다음 한 걸음을 정리하는 중"] },
+    { method: "POST", re: /^\/api\/explanation-attempts\/[^/]+\/retry$/, title: "AI가 내 설명을 다시 채점하고 있어요",
+      steps: ["설명을 읽는 중", "점수를 매기는 중"] },
     { method: "GET", re: /^\/api\/coach\/recommend$/, title: "AI가 맞춤 학습법을 고르고 있어요",
       steps: ["학습 기록을 살펴보는 중", "약한 개념을 찾는 중"] }
   ];

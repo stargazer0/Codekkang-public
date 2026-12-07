@@ -169,7 +169,9 @@ function renderPlacementStep(body) {
   if (PLACE.idx === -1) {
     body.innerHTML = `
       <div class="placement-intro">
-        <p>안녕하세요, 저는 <strong>깡교수님</strong>이에요! 먼저 지금 실력을 살짝 볼게요. 틀려도 괜찮아요 — <strong>모르면 '모르겠어요'</strong>를 누르는 게 더 정확해요.</p>
+        <p>안녕하세요, 저는 <strong>깡교수님</strong>이에요! 먼저 지금 실력을 살짝 볼게요. 틀려도 괜찮아요 — ${PLACE.data.allow_skip === false
+          ? "<strong>헷갈리면 가장 그럴듯한 답</strong>을 골라 주세요."
+          : "<strong>모르면 '모르겠어요'</strong>를 누르는 게 더 정확해요."}</p>
         <div class="room-card-title">코딩 경험이 어느 정도예요?</div>
         <div class="tracer-options-grid placement-exp">${PLACE.data.experience.map((e, i) =>
           `<button class="tracer-option-card ${PLACE.experience === i ? "picked" : ""}" type="button" data-exp="${i}"><span class="opt-no">${i + 1}.</span><span>${escapeHtml(e)}</span></button>`).join("")}</div>
@@ -186,15 +188,16 @@ function renderPlacementStep(body) {
   body.innerHTML = `
     <div class="placement-progress"><i style="width:${Math.round(PLACE.idx / qs.length * 100)}%"></i></div>
     <div class="placement-q">
-      <div class="quiz-card-head"><span class="code-mission-badge">${PLACE.idx + 1} / ${qs.length}</span>${levelBadge({ 하: 1, 중: 2, 상: 3 }[q.level])}</div>
+      <div class="quiz-card-head"><span class="code-mission-badge">${PLACE.idx + 1} / ${qs.length}</span>${q.level ? levelBadge({ 하: 1, 중: 2, 상: 3 }[q.level]) : ""}</div>
       <div class="tracer-question-banner">${escapeHtml(q.question)}</div>
       ${q.code ? codeBlock(q.code) : ""}
       <div class="tracer-options-grid">${q.options.map((o, i) =>
         `<button class="tracer-option-card" type="button" data-pick="${i}"><span class="opt-no">${i + 1}.</span><span>${escapeHtml(o)}</span></button>`).join("")}</div>
       <div class="placement-nav">
         ${PLACE.idx > 0 ? '<button class="btn btn-secondary" type="button" data-act="back">◀ 이전</button>' : "<span></span>"}
-        <button class="btn-clear" type="button" data-pick="-1">모르겠어요 →</button>
+        ${PLACE.data.allow_skip === false ? "" : '<button class="btn-clear" type="button" data-pick="-1">모르겠어요 →</button>'}
       </div>
+      ${q.attribution ? placementSourceHtml(q.attribution) : ""}
     </div>`;
   body.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => {
     PLACE.answers[PLACE.idx] = Number(b.dataset.pick);
@@ -203,6 +206,14 @@ function renderPlacementStep(body) {
   }));
   const back = body.querySelector('[data-act="back"]');
   if (back) back.addEventListener("click", () => { PLACE.idx -= 1; renderPlacementStep(body); });
+}
+
+// 공개 문제를 각색한 문항의 출처 · 라이선스 고지 (백엔드 문항의 attribution)
+function placementSourceHtml(a) {
+  const link = (url, text) => `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>`;
+  return `<details class="room-note placement-source"><summary>출처</summary>
+    ${link(a.url, `${a.provider} · ${a.title}`)} (${escapeHtml(a.revision)}) ·
+    ${link(a.licenseUrl, a.license)} · ${link(a.noticeUrl, "고지문")}<br>${escapeHtml(a.changes)}</details>`;
 }
 
 async function submitPlacement(body) {

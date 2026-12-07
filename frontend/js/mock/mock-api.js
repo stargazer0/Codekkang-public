@@ -284,5 +284,24 @@
     return clone(res);
   }
 
-  window.MockApi = { request, routes: ROUTES };
+  // 실제 백엔드에 연결한 API(backend-api.js)가 쓰는 함수: 서버에 없는 사용자 값(닉네임 · 코인 등)을 여기 보관한다
+  // syncUser: 이 아이디의 임시 사용자로 맞춘다 (fresh = 새로 가입한 계정이라 처음 상태로)
+  function syncUser(username, nickname, fresh = false) {
+    if (fresh || !state.user || state.user.username !== username) {
+      state.user = freshUser(username, nickname);
+      state.vocab = null;
+    } else if (nickname) {
+      state.user.nickname = nickname;
+    }
+    saveState();
+    return clone(state.user);
+  }
+  // patchUser: 서버에서 받은 실제 값으로 임시 사용자를 덮어쓴다
+  function patchUser(fields) {
+    Object.assign(user(), fields);
+    saveState();
+    return clone(user());
+  }
+
+  window.MockApi = { request, routes: ROUTES, syncUser, patchUser };
 })();

@@ -41,7 +41,7 @@ function blocked(msg) {
 
 document.addEventListener("DOMContentLoaded", async () => {
   if (location.protocol === "file:") {
-    blocked("개발 서버를 켠 뒤 http://127.0.0.1:5173/admin.html 로 접속해주세요.");
+    blocked("서버를 켠 뒤 http://127.0.0.1:8000/admin.html 로 접속해주세요.");
     return;
   }
   if (!getToken()) {

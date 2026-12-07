@@ -2599,3 +2599,25 @@ button.badge-tile:hover { border-color: var(--accent-amber); transform: translat
   .currency-pills { order: 3; }
   .room-avatar-stage { flex-direction: column; text-align: center; }
 }
+
+/* 실제 백엔드 프로젝트 · 순서 맞추기 문제 (js/learn.js renderCourseQuiz) */
+.course-order { display: grid; gap: 6px; margin: 10px 0; padding-left: 24px; }
+.course-order li { display: flex; align-items: center; gap: 8px; }
+.course-order li code { flex: 1; }
+
+/* 배정 프로젝트 퀴즈: 오답 결과는 정답(초록)과 구분되게 */
+.tracer-explanation.is-wrong { background: #fff0e8; border-color: #d0541f; }
+.tracer-explanation.is-wrong .exp-title { color: #8a2d0a; }
+body[data-theme="night"] .tracer-explanation.is-wrong { background: #3a2216; }
+body[data-theme="night"] .tracer-explanation.is-wrong .exp-title { color: #ffb59a; }
+
+/* 백엔드 전용 기능 (backend-features.js) */
+.bk-feature { margin-bottom: 14px; }
+.bk-feature .project-grid { margin-top: 12px; }
+.bk-level-check { margin-top: 12px; }
+.bk-level-check summary { cursor: pointer; font-weight: 700; }
+.bk-error { color: #8a2d0a; }
+body[data-theme="night"] .bk-error { color: #ffb59a; }
+.bk-explain-input { width: 100%; resize: vertical; margin: 8px 0; font-family: inherit; }
+.bk-criteria { margin: 6px 0 8px 18px; }
+.course-hint [data-act="ai-hint"] { margin-top: 6px; }

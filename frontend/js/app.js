@@ -20,7 +20,7 @@ const STATE = {
   notesOpenOnly: false
 };
 
-const SERVER_URL = "http://127.0.0.1:5173/";   // 개발 서버 주소 (dev-server/server.js)
+const SERVER_URL = "http://127.0.0.1:8000/";   // FastAPI 서버 주소 (프론트도 여기서 제공)
 const TOKEN_KEY = "pystep_token";
 
 // Document Ready
@@ -144,7 +144,24 @@ function setupAuthUI() {
     tabRegister.classList.toggle("active", mode === "register");
     document.getElementById("auth-register-fields").style.display = mode === "register" ? "block" : "none";
     document.getElementById("auth-submit-btn").textContent = mode === "register" ? "가입하고 시작하기" : "로그인";
-    document.getElementById("auth-password").autocomplete = mode === "register" ? "new-password" : "current-password";
+    // 가입 규칙은 백엔드(POST /api/auth/register)와 같게: 아이디 영문·숫자·_·- 3~32자, 비밀번호 8자 이상
+    const register = mode === "register";
+    const userInput = document.getElementById("auth-username");
+    const pwInput = document.getElementById("auth-password");
+    pwInput.autocomplete = register ? "new-password" : "current-password";
+    pwInput.placeholder = register ? "8자 이상" : "비밀번호";
+    userInput.placeholder = register ? "영문 · 숫자 · _ · - 로 3~32자" : "아이디";
+    if (register) {
+      pwInput.minLength = 8;
+      userInput.minLength = 3;
+      userInput.pattern = "[A-Za-z0-9_\\-]+";
+      userInput.title = "영문 · 숫자 · _ · - 로 3~32자";
+    } else {
+      pwInput.removeAttribute("minlength");
+      userInput.removeAttribute("minlength");
+      userInput.removeAttribute("pattern");
+      userInput.removeAttribute("title");
+    }
     document.getElementById("auth-error").textContent = "";
   };
   tabLogin.addEventListener("click", () => switchMode("login"));
@@ -670,6 +687,15 @@ function renderNoteDetail(note) {
   if (!d) {
     // 예전에 저장된 오답: 저장된 글을 그대로 보여준다
     return `<pre class="note-code-preview">${escapeHtml(note.failed_code)}</pre>`;
+  }
+  if (d.kind === "project") {
+    // 실제 백엔드 프로젝트 퀴즈의 오답: 백엔드는 정답을 알려주지 않으므로 내 답 · 힌트 · 개념을 보여준다
+    return `
+      <div class="note-q">${escapeHtml(d.question)}</div>
+      <div class="ans-compare"><div class="ans-row mine"><span class="ans-tag">✗ 내 답</span><span>${escapeHtml(d.picked)}</span></div></div>
+      ${d.recovered ? '<div class="room-note">✅ 이후에 같은 문제를 맞혔어요.</div>' : ""}
+      <div class="note-why"><strong>💡 힌트</strong><p>${fmt(d.hint || "")}</p></div>
+      <div class="note-explain"><strong>📖 개념 · ${escapeHtml(d.concept || "")}</strong><p>${fmt(d.definition || "")}</p></div>`;
   }
   if (d.kind === "quiz") {
     return `

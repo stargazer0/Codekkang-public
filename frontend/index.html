@@ -30,13 +30,13 @@
   <div class="file-protocol-overlay" id="file-protocol-overlay" style="display:none;">
     <div class="file-protocol-card">
       <div class="file-protocol-icon"><svg data-px="bot" width="56" height="56"></svg></div>
-      <h2>코드깡은 개발 서버를 켜고 접속해야 해요</h2>
+      <h2>코드깡은 서버를 켜고 접속해야 해요</h2>
       <p id="file-protocol-status">index.html 파일을 직접 열면 로그인·채점·저장 기능이 동작하지 않아요.</p>
       <ol>
-        <li>프로젝트 폴더에서 <code>node dev-server/server.js</code> 로 개발 서버를 켜세요.</li>
-        <li>브라우저에서 <a href="http://127.0.0.1:5173/">http://127.0.0.1:5173</a> 으로 접속하세요.</li>
+        <li>Codekkang 폴더에서 <code>docker compose --env-file .env -f infra/local/compose.yaml up -d --wait</code> (또는 <code>python -m uvicorn backend.app.main:app</code>)로 서버를 켜세요.</li>
+        <li>브라우저에서 <a href="http://127.0.0.1:8000/">http://127.0.0.1:8000</a> 으로 접속하세요.</li>
       </ol>
-      <a class="btn btn-submit" href="http://127.0.0.1:5173/">서버 주소로 이동 ▶</a>
+      <a class="btn btn-submit" href="http://127.0.0.1:8000/">서버 주소로 이동 ▶</a>
     </div>
   </div>
 
@@ -50,11 +50,11 @@
       </div>
       <form id="auth-form" class="auth-form" autocomplete="on">
         <label class="form-label" for="auth-username">아이디</label>
-        <input class="form-input" id="auth-username" name="username" autocomplete="username" required maxlength="20"
-          placeholder="영문/숫자/한글 3~20자">
+        <input class="form-input" id="auth-username" name="username" autocomplete="username" required maxlength="32"
+          placeholder="아이디">
         <label class="form-label" for="auth-password">비밀번호</label>
         <input class="form-input" id="auth-password" name="password" type="password" autocomplete="current-password"
-          required minlength="6" maxlength="128" placeholder="6자 이상">
+          required maxlength="128" placeholder="비밀번호">
         <div id="auth-register-fields" style="display:none;">
           <label class="form-label" for="auth-password2">비밀번호 확인</label>
           <input class="form-input" id="auth-password2" type="password" autocomplete="new-password" maxlength="128">
@@ -63,7 +63,6 @@
         </div>
         <div class="form-error" id="auth-error" role="alert"></div>
         <button class="btn btn-submit btn-modal-full" id="auth-submit-btn" type="submit">로그인</button>
-        <p class="auth-help">예전에 쓰던 계정은 닉네임을 아이디로 입력하세요. 처음 로그인할 때 입력한 비밀번호가 등록돼요.</p>
       </form>
     </div>
   </div>
@@ -113,8 +112,8 @@
       <form id="profile-password-form" class="profile-section">
         <label class="form-label" for="profile-current-pw">비밀번호 변경</label>
         <input class="form-input" id="profile-current-pw" type="password" autocomplete="current-password" placeholder="현재 비밀번호" required>
-        <input class="form-input" id="profile-new-pw" type="password" autocomplete="new-password" placeholder="새 비밀번호 (6자 이상)" minlength="6" required>
-        <input class="form-input" id="profile-new-pw2" type="password" autocomplete="new-password" placeholder="새 비밀번호 한 번 더" minlength="6" required>
+        <input class="form-input" id="profile-new-pw" type="password" autocomplete="new-password" placeholder="새 비밀번호 (8자 이상)" minlength="8" required>
+        <input class="form-input" id="profile-new-pw2" type="password" autocomplete="new-password" placeholder="새 비밀번호 한 번 더" minlength="8" required>
         <button class="btn btn-secondary" type="submit">비밀번호 변경</button>
       </form>
       <div class="form-error" id="account-error" role="alert"></div>
@@ -153,7 +152,7 @@
           <div class="daily-avatar-badge"><svg data-px="bot" width="38" height="38"></svg></div>
           <div>
             <h2 class="daily-modal-title">깡교수님의 레벨 테스트</h2>
-            <div class="daily-modal-sub">9문제 · 약 3분 · 결과로 난이도(하/중/상)와 학습법을 맞춰드려요</div>
+            <div class="daily-modal-sub">약 3분 · 결과로 난이도(하/중/상)와 학습법을 맞춰드려요</div>
           </div>
         </div>
         <button class="btn-close-modal" id="btn-close-placement" type="button" aria-label="나중에 하기">✕</button>
@@ -734,11 +733,13 @@
   <script src="js/config.js"></script>
   <script src="js/mock/mock-data.js"></script>
   <script src="js/mock/mock-api.js"></script>
+  <script src="js/backend-api.js"></script>
   <script src="js/api-client.js"></script>
   <script src="js/ai-loading.js"></script>
   <script src="js/xp-ui.js"></script>
   <script src="js/app.js"></script>
   <script src="js/learn.js"></script>
+  <script src="js/backend-features.js"></script>
   <script src="js/coach.js"></script>
   <script src="js/interest.js"></script>
   <script src="js/onboarding.js"></script>

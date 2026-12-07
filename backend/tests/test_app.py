@@ -50,15 +50,28 @@ def test_home_serves_the_frontend_entry(client):
     assert response.status_code == 200
     assert response.headers["content-type"].startswith("text/html")
     assert response.content == (FRONTEND / "index.html").read_bytes()
-    assert re.search(r'href="/static/css/theme-xp\.css(?:\?[^"]+)?"', response.text)
+    assert re.search(r'href="css/theme-xp\.css(?:\?[^"]+)?"', response.text)
 
 
-def test_static_mount_serves_theme_css(client):
-    response = client.get("/static/css/theme-xp.css")
+@pytest.mark.parametrize(("path", "media_type"), [
+    ("/css/theme-xp.css", "text/css"),
+    ("/js/app.js", ("text/javascript", "application/javascript")),
+    ("/admin.html", "text/html"),
+    ("/static/licenses/exercism-mit.txt", "text/plain"),
+])
+def test_frontend_files_are_served_from_the_root(client, path, media_type):
+    response = client.get(path)
 
     assert response.status_code == 200
-    assert response.headers["content-type"].startswith("text/css")
-    assert response.content == (FRONTEND / "static" / "css" / "theme-xp.css").read_bytes()
+    assert response.headers["content-type"].startswith(media_type)
+    assert response.content == (FRONTEND / path.lstrip("/")).read_bytes()
+
+
+def test_api_routes_take_precedence_over_the_frontend_mount(client):
+    assert client.get("/api/health").json() == {"status": "ok"}
+    missing = client.get("/api/does-not-exist")
+    assert missing.status_code == 404
+    assert "no-store" in missing.headers["cache-control"]
 
 
 def test_studio_rejects_invalid_submissions_without_echoing_student_code(client):

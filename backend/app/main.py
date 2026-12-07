@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -73,9 +73,6 @@ async def database_unavailable(request: Request, exc: DatabaseUnavailable) -> JS
     return JSONResponse(status_code=503, content={"detail": "Database unavailable."})
 
 
-app.mount("/static", StaticFiles(directory=FRONTEND / "static", check_dir=False), name="static")
-
-
 class HealthStatus(BaseModel):
     status: Literal["ok"]
 
@@ -88,11 +85,6 @@ class ReadyStatus(BaseModel):
 class UnavailableStatus(BaseModel):
     status: Literal["unavailable"]
     database: Literal["unavailable"]
-
-
-@app.get("/", include_in_schema=False)
-def home() -> FileResponse:
-    return FileResponse(FRONTEND / "index.html", media_type="text/html")
 
 
 @app.get("/api/health")
@@ -111,3 +103,10 @@ def ready() -> ReadyStatus | JSONResponse:
 
     unavailable = UnavailableStatus(status="unavailable", database="unavailable")
     return JSONResponse(status_code=503, content=unavailable.model_dump())
+
+
+# Registered last so every API route above takes precedence. The frontend uses
+# relative asset paths (css/, js/, img/), so the whole folder is served from the
+# root; html=True serves index.html for "/". Content attribution notices stay at
+# /static/licenses/ inside the same folder.
+app.mount("/", StaticFiles(directory=FRONTEND, html=True, check_dir=False), name="frontend")

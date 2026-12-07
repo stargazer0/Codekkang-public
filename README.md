@@ -4,7 +4,7 @@
 
 | 경로 | 역할 |
 | --- | --- |
-| `frontend/` | HTML·CSS 기반 학습 웹 셸 |
+| `frontend/` | HTML·CSS·바닐라 JS 학습 화면(`index.html`)과 관리자 화면(`admin.html`). FastAPI가 루트(`/`)에서 그대로 제공하며, `js/config.js`의 `USE_MOCK`이 켜져 있으면 임시 응답으로 동작 |
 | `backend/` | FastAPI, MariaDB 연결 확인, 초기 DB 마이그레이션과 테스트 |
 | `ai/` | 학과 서버에서 운영할 모델과 백엔드의 연동 경계 |
 | `content/` | 검수한 프로젝트, 개념, 채점 기준의 작성 규칙 |

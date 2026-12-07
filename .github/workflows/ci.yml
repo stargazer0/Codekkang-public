@@ -119,7 +119,8 @@ jobs:
       - name: Check the web and API
         run: |
           curl --fail --silent --show-error http://127.0.0.1:8000/ -o /dev/null
-          curl --fail --silent --show-error http://127.0.0.1:8000/static/css/theme-xp.css -o /dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8000/css/theme-xp.css -o /dev/null
+          curl --fail --silent --show-error http://127.0.0.1:8000/static/licenses/exercism-mit.txt -o /dev/null
           curl --fail --silent --show-error http://127.0.0.1:8000/api/health \
             | python3 -c 'import json, sys; assert json.load(sys.stdin) == {"status": "ok"}'
           curl --fail --silent --show-error http://127.0.0.1:8000/api/ready \

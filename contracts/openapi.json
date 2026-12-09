@@ -2010,6 +2010,72 @@
         "title": "StudioProject",
         "type": "object"
       },
+      "StudioRound": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/StudioProject"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "remainingRerolls": {
+            "title": "Remainingrerolls",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "candidates",
+          "remainingRerolls"
+        ],
+        "title": "StudioRound",
+        "type": "object"
+      },
+      "StudioRoundLibrary": {
+        "properties": {
+          "interest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Interest"
+          },
+          "projects": {
+            "items": {
+              "$ref": "#/components/schemas/StudioProject"
+            },
+            "title": "Projects",
+            "type": "array"
+          },
+          "round": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StudioRound"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "interest",
+          "projects",
+          "round"
+        ],
+        "title": "StudioRoundLibrary",
+        "type": "object"
+      },
       "StudioStep": {
         "properties": {
           "code": {
@@ -3883,6 +3949,191 @@
           }
         ],
         "summary": "Generate"
+      }
+    },
+    "/api/studio/round": {
+      "get": {
+        "operationId": "studio_round_api_studio_round_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRoundLibrary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Database or AI project service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Studio Round"
+      },
+      "post": {
+        "operationId": "create_round_api_studio_round_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateStudioProjects"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRoundLibrary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Project or step not found"
+          },
+          "409": {
+            "description": "Project state changed or generation in progress"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database or AI project service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Create Round"
+      }
+    },
+    "/api/studio/{id}/reroll": {
+      "post": {
+        "operationId": "reroll_api_studio__id__reroll_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudioRoundLibrary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Project or step not found"
+          },
+          "409": {
+            "description": "Project state changed or generation in progress"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database or AI project service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Reroll"
       }
     },
     "/api/studio/{id}/save": {

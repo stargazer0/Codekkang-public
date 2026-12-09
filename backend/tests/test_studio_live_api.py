@@ -6,6 +6,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import pytest
 
+from backend.app import studio_candidate_pool
 from backend.app.api import studio
 from backend.app.main import app
 from backend.tests.coursework_database import Cursor, cursor
@@ -16,7 +17,7 @@ class StudioCursor(Cursor):
     def execute(self, sql, params=()):
         if sql == "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ":
             sql = "SELECT 1"
-        return super().execute(sql.replace("UTC_TIMESTAMP()", "CURRENT_TIMESTAMP"), params)
+        return super().execute(sql.replace("UTC_TIMESTAMP()", "CURRENT_TIMESTAMP").replace(" SKIP LOCKED", ""), params)
 
 
 @pytest.fixture
@@ -33,6 +34,11 @@ def studio_db(cursor, monkeypatch):
         CREATE TABLE studio_projects (id TEXT PRIMARY KEY,user_id,request_id,position_no,interest,
             status DEFAULT 'candidate',snapshot_json,progress_json,final_output_json,
             created_at STAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(user_id,request_id,position_no));
+        CREATE TABLE studio_candidate_pools (
+            user_id INTEGER PRIMARY KEY,pool_id,interest,learner_level,fallback_json,ai_json,
+            job_status TEXT DEFAULT 'queued',lease_token,lease_until,queued_at DEFAULT CURRENT_TIMESTAMP);
+        CREATE TABLE studio_candidate_rounds (user_id INTEGER PRIMARY KEY,round_id,interest,learner_level,
+            visible_json,reserves_json,discarded_json);
         CREATE TABLE studio_design_projects (studio_id TEXT PRIMARY KEY,project_id INTEGER UNIQUE);
         ALTER TABLE codegang.user_projects ADD user_project_id INTEGER NOT NULL DEFAULT 1;
         ALTER TABLE codegang.projects ADD ready_at STAMP;
@@ -46,6 +52,8 @@ def studio_db(cursor, monkeypatch):
     owner = studio.require_token("x" * 43)
     monkeypatch.setenv("CODEGANG_STUDIO_ENABLED", "1")
     monkeypatch.setattr(studio, "transaction", transaction)
+    monkeypatch.setattr(studio_candidate_pool, "transaction", transaction)
+    monkeypatch.setattr(studio_candidate_pool, "level_for_user", lambda *_: "INTERMEDIATE")
     monkeypatch.setattr(studio, "current_learner", lambda cursor, digest, **kwargs:
                         SimpleNamespace(id=31 if digest == owner else 32))
     monkeypatch.setattr(studio, "read_result", lambda *_: {"qualified": True})

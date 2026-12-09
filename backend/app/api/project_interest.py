@@ -3,6 +3,7 @@ from pydantic import BaseModel, ConfigDict
 
 from ..database import transaction
 from ..personal_projects import Interest, read_interest, save_interest
+from ..studio_candidate_pool import prepare_interest
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
 
 
@@ -31,4 +32,5 @@ def set_interest(body: InterestPreference, token: SessionToken) -> InterestPrefe
         cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
         user = current_learner(cursor, digest, lock=True)
         save_interest(cursor, user.id, body.interest)
+        prepare_interest(cursor, user.id, body.interest)
     return body

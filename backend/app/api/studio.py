@@ -10,8 +10,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
+from .. import studio_candidate_pool as pool
 from .. import studio_content, studio_store
-from ..database import transaction
+from ..database import DatabaseUnavailable, transaction
 from ..history import load_recent_misses
 from ..integrations.coursework_ai import CourseworkError
 from ..level_check import read_result
@@ -75,6 +76,16 @@ class StudioProject(BaseModel):
 class StudioLibrary(BaseModel):
     interest: str | None
     projects: list[StudioProject]
+
+
+class StudioRound(BaseModel):
+    id: UUID
+    candidates: list[StudioProject]
+    remainingRerolls: int
+
+
+class StudioRoundLibrary(StudioLibrary):
+    round: StudioRound | None
 
 
 def _json(value):
@@ -174,10 +185,18 @@ def _legacy_projects(cursor, user_id, batch):
     return cursor.fetchall()
 
 
-def _library(cursor, user_id, batch=None):
+def _is_round_candidate(project):
+    return project.status == "candidate" and "candidateRound" in project.snapshot
+
+
+def _library(cursor, user_id, batch=None, round_state=None):
     load = studio_store.list_projects if studio_store.enabled() else _legacy_projects
-    rows = load(cursor, user_id, batch)
-    return StudioLibrary(interest=read_interest(cursor, user_id), projects=[_stored(row).public() for row in rows])
+    projects = [_stored(row) for row in load(cursor, user_id, batch)]
+    if any(_is_round_candidate(project) for project in projects):
+        state = round_state or pool.read_round(cursor, user_id)
+        visible = set(state.visible) if state is not None else set()
+        projects = [project for project in projects if not _is_round_candidate(project) or project.id in visible]
+    return StudioLibrary(interest=read_interest(cursor, user_id), projects=[project.public() for project in projects])
 
 
 def _locked_learner(cursor, digest):
@@ -200,16 +219,32 @@ def studio_library(token: SessionToken) -> StudioLibrary:
         return _library(cursor, _reader(cursor, digest).id)
 
 
+def _publish_candidate(cursor, user_id, batch, position, interest, snapshot, level, *, round_candidate=False):
+    key = str(uuid4())
+    if round_candidate:
+        snapshot = {**snapshot, "candidateRound": batch}
+    cursor.execute("""
+        INSERT INTO studio_projects(id,user_id,request_id,position_no,interest,snapshot_json,progress_json)
+        VALUES (%s,%s,%s,%s,%s,%s,'[]')
+    """, (key, user_id, batch, position, interest, _json(snapshot)))
+    if studio_store.enabled():
+        studio_store.sync_project(cursor, user_id, key, level=level)
+    return key
+
+
+def _batch_interest(cursor, user_id, batch):
+    if studio_store.enabled():
+        return studio_store.batch_interest(cursor, user_id, batch)
+    cursor.execute("SELECT interest FROM studio_projects WHERE user_id=%s AND request_id=%s LIMIT 1",
+                   (user_id, batch))
+    row = cursor.fetchone()
+    return row[0] if row else None
+
+
 def _reserve_generation(digest, body, batch, lease):
     with transaction() as cursor:
         user = _locked_learner(cursor, digest)
-        if studio_store.enabled():
-            previous_interest = studio_store.batch_interest(cursor, user.id, batch)
-        else:
-            cursor.execute("SELECT interest FROM studio_projects WHERE user_id=%s AND request_id=%s LIMIT 1",
-                           (user.id, batch))
-            row = cursor.fetchone()
-            previous_interest = row[0] if row else None
+        previous_interest = _batch_interest(cursor, user.id, batch)
         if previous_interest is not None:
             if body.interest is not None and body.interest != previous_interest:
                 raise HTTPException(409, "This generation request was used for another interest.")
@@ -256,13 +291,7 @@ def _finish_generation(user_id, lease, batch, interest, snapshots, level=None):
         if cursor.rowcount != 1:
             raise HTTPException(409, "The generation request expired. Reload your projects.")
         for position, snapshot in enumerate(snapshots, 1):
-            key = str(uuid4())
-            cursor.execute("""
-                INSERT INTO studio_projects(id,user_id,request_id,position_no,interest,snapshot_json,progress_json)
-                VALUES (%s,%s,%s,%s,%s,%s,'[]')
-            """, (key, user_id, batch, position, interest, _json(snapshot)))
-            if studio_store.enabled():
-                studio_store.sync_project(cursor, user_id, key, level=level)
+            _publish_candidate(cursor, user_id, batch, position, interest, snapshot, level)
         return _library(cursor, user_id, batch)
 
 
@@ -285,10 +314,88 @@ async def generate(body: GenerateStudioProjects, token: SessionToken) -> StudioL
             await run_in_threadpool(_finish_generation, user_id, lease, batch, interest, None)
 
 
+def _round_library(cursor, user_id, state):
+    lib = _library(cursor, user_id, state.id if state else None, round_state=state)
+    if state is None:
+        return StudioRoundLibrary(interest=lib.interest, projects=lib.projects, round=None)
+    by_id = {str(project.id): project for project in lib.projects}
+    if any(key not in by_id for key in state.visible):
+        raise DatabaseUnavailable("The Studio round is missing a published project.")
+    return StudioRoundLibrary(
+        interest=lib.interest,
+        projects=[project for project in lib.projects if project.status != "candidate"],
+        round=StudioRound(id=state.id, candidates=[by_id[key] for key in state.visible],
+                          remainingRerolls=len(state.reserves)),
+    )
+
+
+@router.get("/round")
+def studio_round(token: SessionToken) -> StudioRoundLibrary:
+    digest = require_token(token)
+    with transaction() as cursor:
+        user = _reader(cursor, digest)
+        return _round_library(cursor, user.id, pool.read_round(cursor, user.id))
+
+
+@router.post("/round", dependencies=mutation, responses=MODIFY)
+def create_round(body: GenerateStudioProjects, token: SessionToken) -> StudioRoundLibrary:
+    digest, batch = require_token(token), str(body.requestId or uuid4())
+    with transaction() as cursor:
+        user = _locked_learner(cursor, digest)
+        previous = pool.read_round(cursor, user.id)
+        previous_interest = _batch_interest(cursor, user.id, batch)
+        if previous_interest is not None:
+            if body.interest is not None and body.interest != previous_interest:
+                raise HTTPException(409, "This generation request was used for another interest.")
+            return _round_library(cursor, user.id, previous)
+        preference = read_interest(cursor, user.id)
+        interest = body.interest or preference
+        if not interest:
+            raise HTTPException(422, "Enter a project interest.")
+        level = pool.level_for_user(cursor, user.id)
+        candidates = pool.take_candidates(cursor, user.id, interest, level, batch,
+                                          use_prepared=interest == preference)
+        if len(candidates) != pool.POOL_SIZE:
+            raise DatabaseUnavailable("The prepared Studio pool is incomplete.")
+        visible = [_publish_candidate(cursor, user.id, batch, position, interest, snapshot, level,
+                                      round_candidate=True)
+                   for position, snapshot in enumerate(candidates[:pool.VISIBLE_COUNT], 1)]
+        state = pool.CandidateRound(batch, interest, level, visible, candidates[pool.VISIBLE_COUNT:], [])
+        pool.write_round(cursor, user.id, state, existing=previous is not None)
+        return _round_library(cursor, user.id, state)
+
+
+@router.post("/{id}/reroll", dependencies=mutation, responses=MODIFY)
+def reroll(id: UUID, token: SessionToken) -> StudioRoundLibrary:
+    digest, key = require_token(token), str(id)
+    with transaction() as cursor:
+        user = _locked_learner(cursor, digest)
+        state = pool.read_round(cursor, user.id)
+        if state and key in state.discarded:
+            return _round_library(cursor, user.id, state)
+        if state is None or key not in state.visible:
+            raise HTTPException(404, "Candidate not found in this round.")
+        if _read(cursor, user.id, key).status != "candidate":
+            raise HTTPException(409, "A saved or started project cannot be rerolled.")
+        if not state.reserves:
+            raise HTTPException(409, "There are no rerolls left in this round.")
+        snapshot = state.reserves.pop(0)
+        state.discarded.append(key)
+        replacement = _publish_candidate(cursor, user.id, state.id, pool.VISIBLE_COUNT + len(state.discarded),
+                                         state.interest, snapshot, state.level, round_candidate=True)
+        state.visible[state.visible.index(key)] = replacement
+        pool.write_round(cursor, user.id, state, existing=True)
+        return _round_library(cursor, user.id, state)
+
+
 def _advance(digest, key, target):
     with transaction() as cursor:
         user = _locked_learner(cursor, digest)
         project = _read(cursor, user.id, key)
+        if _is_round_candidate(project):
+            state = pool.read_round(cursor, user.id)
+            if state is None or key not in state.visible:
+                raise HTTPException(409, "This candidate is no longer in the current round.")
         if project.status == "candidate" or (target == "active" and project.status == "saved"):
             cursor.execute("UPDATE studio_projects SET status=%s WHERE user_id=%s AND id=%s", (target, user.id, key))
             if studio_store.enabled():

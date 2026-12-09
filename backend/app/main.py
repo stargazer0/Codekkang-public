@@ -1,3 +1,5 @@
+import asyncio
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from typing import Literal
 
@@ -18,10 +20,22 @@ from .api.recommendations import router as recommendation_router
 from .api.studio import router as studio_router
 from .database import DatabaseUnavailable, database_is_ready
 from .learning import router as learning_router
+from .studio_candidate_pool import worker as studio_preparation_worker
 from .level_check import router as level_check_router
 
 
-app = FastAPI(title="Codekkang API", version="0.1.0")
+@asynccontextmanager
+async def lifespan(_app):
+    task = asyncio.create_task(studio_preparation_worker())
+    try:
+        yield
+    finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
+
+
+app = FastAPI(title="Codekkang API", version="0.1.0", lifespan=lifespan)
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 
 app.include_router(auth_router)

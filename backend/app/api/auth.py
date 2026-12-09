@@ -11,6 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ..database import transaction
 from ..passwords import hash_password, verify_password
 from ..personal_projects import Interest, save_interest
+from ..studio_candidate_pool import prepare_interest
 
 
 router = APIRouter(prefix="/api", responses={503: {"description": "Database unavailable"}})
@@ -140,6 +141,7 @@ def register(body: RegisterRequest, request: Request, response: Response) -> Acc
         user_id = cursor.lastrowid
         if body.interest is not None:
             save_interest(cursor, user_id, body.interest)
+            prepare_interest(cursor, user_id, body.interest)
         _start_session(cursor, user_id, request, response)
     return Account(username=body.username, projectSlug=None)
 

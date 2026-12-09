@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field, StrictInt
 from ..attribution import Attribution
 from ..database import transaction
 from ..personal_projects import Interest, preview_project, publish_project, save_interest
+from ..studio_candidate_pool import prepare_interest
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_learner, mutation, require_token
 
 
@@ -179,6 +180,7 @@ def submit_placement(body: PlacementSubmission, token: SessionToken) -> Placemen
             interest = body.interest
             if interest != row[3]:
                 save_interest(cursor, learner.id, interest)
+                prepare_interest(cursor, learner.id, interest)
         if interest:
             level = "INTERMEDIATE" if result.level == "intermediate" else "BEGINNER"
             plan = preview_project(cursor, learner.id, interest, level)

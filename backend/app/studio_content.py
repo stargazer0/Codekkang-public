@@ -22,6 +22,7 @@ from .integrations.coursework_ai import (
 # Two independent reviews per candidate share the generation budget. Keep
 # enough headroom under the public generation route's 400-second proxy timeout.
 GENERATION_TIMEOUT_SECONDS = 350
+POOL_GENERATION_TIMEOUT_SECONDS = 900
 MAX_CANDIDATE_ATTEMPTS = 5
 log = logging.getLogger("uvicorn.error")
 
@@ -289,12 +290,15 @@ def _similar_reference(first, other):
     return True
 
 
-def _build_candidate(result, concepts, interest, weak, meta, previous):
+def _build_candidate(result, concepts, interest, weak, meta, accepted):
     try:
         core = _analysis(result, concepts)
         reference = (runner.function(result["solution"]), core["cases"])
-        if previous and _similar_reference(previous, reference):
-            raise RejectedExercise("두 후보의 핵심 풀이가 비슷합니다.", "duplicate_project")
+        for title, prior in accepted:
+            if title == core["title"].casefold() or _similar_reference(prior, reference):
+                error = RejectedExercise("앞선 후보와 제목이나 핵심 풀이가 비슷합니다.", "duplicate_project")
+                error.duplicate_reference = prior
+                raise error
         project = _learning_project(core, interest, weak, meta)
         return project, reference
     except (runner.UnsupportedProgram, SyntaxError, ArithmeticError, RecursionError, IndexError, TypeError, NameError):
@@ -349,23 +353,25 @@ class _CandidateRepair:
         return "\n".join([*notes, *prior[:2]])[:700]
 
 
-async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
+async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, *, count=2):
     weak = list(weak_concepts or ())
     concepts = list(dict.fromkeys([*CONCEPTS, *weak]))
     client = configured_client()
     payload = {"concept_list": concepts, "level": "중급" if level == "INTERMEDIATE" else "입문",
                "interest": interest, "recent_wrong_concepts": weak, "recent_practiced_concepts": []}
-    previous = None
     batch_id = batch_id or str(uuid4())
+    accepted = []
     accepted_concepts = set()
     projects = []
+    timeout = POOL_GENERATION_TIMEOUT_SECONDS if count > 2 else GENERATION_TIMEOUT_SECONDS
     try:
-        async with asyncio.timeout(GENERATION_TIMEOUT_SECONDS):
-            for slot in (1, 2):
+        async with asyncio.timeout(timeout):
+            for slot in range(1, count + 1):
                 repair = _CandidateRepair()
                 tried = set()
+                previous = accepted[-1][1] if accepted else None
                 for attempt in range(1, MAX_CANDIDATE_ATTEMPTS + 1):
-                    eligible = [c for c in concepts if c not in accepted_concepts]
+                    eligible = [c for c in concepts if c not in accepted_concepts] or concepts
                     untried = [c for c in eligible if c not in tried] or eligible
                     selection = repair.concept
                     if selection is None:
@@ -379,14 +385,15 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                         result, meta = await client.request("generate", request, request_id=request_id)
                         tried.add(result["concept"])
                         project, reference = await asyncio.to_thread(
-                            _build_candidate, result, concepts, interest, weak, {**meta, "attempts": attempt}, previous)
+                            _build_candidate, result, concepts, interest, weak, {**meta, "attempts": attempt}, accepted)
                         project["generation"].update(await review_candidate(
                             client, interest, payload["level"], result, project, previous[0] if previous else None))
                     except CourseworkError as error:
                         reason = str(error)
                         detail = error.feedback if isinstance(error, RejectedExercise) else GENERATION_CORRECTIONS.get(reason)
-                        if reason == "generate: duplicate_project" and previous and not getattr(error, "review_id", None):
-                            detail = _different_operation_feedback(previous)
+                        duplicate = getattr(error, "duplicate_reference", None)
+                        if duplicate is not None:
+                            detail = _different_operation_feedback(duplicate)
                         transient = reason in TRANSIENT_GENERATION_ERRORS
                         retry = attempt < MAX_CANDIDATE_ATTEMPTS and (detail is not None or transient)
                         log.warning("Studio candidate rejected batch=%s slot=%s attempt=%s upstream=%s "
@@ -403,7 +410,7 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                         elif selection != "auto":
                             tried.add(selection)
                         continue
-                    previous = reference
+                    accepted.append((project["title"].casefold(), reference))
                     accepted_concepts.add(result["concept"])
                     projects.append(project)
                     log.info("Studio candidate accepted batch=%s slot=%s attempt=%s upstream=%s",
@@ -411,7 +418,7 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None):
                     break
     except TimeoutError:
         log.warning("Studio generation deadline batch=%s slot=%s attempt=%s upstream=%s budget_seconds=%s",
-                    batch_id, slot, attempt, request_id, GENERATION_TIMEOUT_SECONDS)
+                    batch_id, slot, attempt, request_id, timeout)
         raise CourseworkError("generate: timeout") from None
     return projects
 

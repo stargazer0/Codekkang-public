@@ -77,6 +77,9 @@ def test_register_saves_normalized_optional_interest_for_the_new_learner(client,
     assert response.status_code == 201
     interest_writes = [c.args[1] for c in cursor.execute.call_args_list if "INSERT INTO user_project_interests" in c.args[0]]
     assert interest_writes == [(UNASSIGNED[0], "야구, 음악")]
+    prepared = next(c.args[1] for c in cursor.execute.call_args_list if "INSERT INTO studio_candidate_pools" in c.args[0])
+    assert prepared[0] == UNASSIGNED[0] and prepared[2:4] == ("야구, 음악", "BEGINNER")
+    assert len(json.loads(prepared[4])) == 6
     session = next(c for c in cursor.execute.call_args_list if "INSERT INTO sessions" in c.args[0])
     assert session.args[1][1] == UNASSIGNED[0]
 
@@ -250,19 +253,23 @@ def test_profile_interest_requires_session_marker_and_account_ownership(client, 
     for body in ({}, {"userId": 99, "interest": "야구"}, {"interest": "가" * 201}, {"interest": "a\u0000b"}):
         assert client.put(path, headers=HEADERS, json=body).status_code == 422
     cursor.execute.assert_not_called()
-    cursor.fetchone.side_effect = [UNASSIGNED, None, UNASSIGNED, ("프로 야구",), UNASSIGNED, ("프로 야구",)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, None, None, UNASSIGNED, ("프로 야구",), UNASSIGNED, ("프로 야구",)]
     assert client.put(path, headers=HEADERS, json={"interest": "  프로  야구  "}).json() == {"interest": "프로 야구"}
-    assert "ON DUPLICATE" not in cursor.execute.call_args.args[0]
-    assert cursor.execute.call_args.args[1] == (UNASSIGNED[0], "프로 야구")
+    calls = cursor.execute.call_args_list
+    assert next(c.args[1] for c in calls if "INSERT INTO user_project_interests" in c.args[0]) == (UNASSIGNED[0], "프로 야구")
+    prepared = next(c.args[1] for c in calls if "INSERT INTO studio_candidate_pools" in c.args[0])
+    assert prepared[0] == UNASSIGNED[0] and prepared[2:4] == ("프로 야구", "BEGINNER")
+    assert len(json.loads(prepared[4])) == 6
     assert client.get(path).json() == {"interest": "프로 야구"}
     assert cursor.execute.call_args.args[1] == (UNASSIGNED[0],)
     assert client.put(path, headers=HEADERS, json={"interest": None}).json() == {"interest": None}
-    assert cursor.execute.call_args.args == (
-        "UPDATE user_project_interests SET interest = %s WHERE user_id = %s", (None, UNASSIGNED[0]),
-    )
-    cursor.fetchone.side_effect = [UNASSIGNED, (None,)]
+    assert any(c.args == ("UPDATE user_project_interests SET interest = %s WHERE user_id = %s",
+                          (None, UNASSIGNED[0])) for c in cursor.execute.call_args_list)
+    assert "DELETE FROM studio_candidate_pools" in cursor.execute.call_args.args[0]
+    cursor.fetchone.side_effect = [UNASSIGNED, (None,), None, None]
     assert client.put(path, headers=HEADERS, json={"interest": "음악"}).json() == {"interest": "음악"}
-    assert cursor.execute.call_args.args[1] == ("음악", UNASSIGNED[0])
+    assert any(c.args == ("UPDATE user_project_interests SET interest = %s WHERE user_id = %s",
+                          ("음악", UNASSIGNED[0])) for c in cursor.execute.call_args_list)
     assert not any("UPDATE assignments" in c.args[0] for c in cursor.execute.call_args_list)
 
 
@@ -270,7 +277,7 @@ def test_profile_interest_requires_session_marker_and_account_ownership(client, 
 def test_placement_pins_three_private_stages_and_replays_original_interest(signed_in, cursor, score, level):
     answers = {"a": int(score >= 1), "b": 2 if score == 2 else 0}
     body = {**BODY, "answers": answers, "interest": "  야구 "}
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 5, None, None), None, (0, 0)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 5, None, None), None, None, None, (0, 0)]
     response = signed_in.post("/api/placement/attempts", json=body, headers=HEADERS)
     result = response.json()
     slug = result["projectSlug"]

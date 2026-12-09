@@ -2392,7 +2392,6 @@ body {
 .game-item-chip strong { color: var(--text-main); }
 .game-item-booster { font-size: 0.8rem; padding: 0.3rem 0.7rem; }
 .booster-on { font-size: 0.8rem; font-weight: 800; color: #fcd34d; padding: 0.25rem 0.7rem; border-radius: var(--radius-full); background: rgba(245, 158, 11, 0.15); border: 1px solid rgba(245, 158, 11, 0.4); }
-#btn-go-item-shop { margin-left: auto; }
 .tracer-option-card.removed { opacity: 0.25; text-decoration: line-through; pointer-events: none; }
 #btn-use-time-plus { white-space: nowrap; }
 
@@ -2520,7 +2519,6 @@ body {
 .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 
 /* 아이템 상점 · 호칭 */
-.item-shop-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
 .item-card .item-desc { font-size: 0.72rem; color: var(--text-muted); line-height: 1.4; min-height: 2.8em; }
 .item-card .item-owned { color: #fcd34d; font-weight: 700; }
 button.badge-tile { cursor: pointer; font-family: inherit; color: inherit; }

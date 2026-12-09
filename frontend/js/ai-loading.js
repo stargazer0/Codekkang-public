@@ -3,7 +3,6 @@
 // app.js 의 api() 가 요청마다 AiLoading.begin(path, method) 을 부르고, 끝나면 돌려받은 함수를 부른다.
 // 아래 AI_TASKS 에 해당하는 요청일 때만 화면 위쪽에 "AI가 ~하고 있어요" 카드가 뜨고,
 // 방금 누른 버튼에는 빙글 도는 표시가 붙는다. 새 AI 기능이 생기면 AI_TASKS 에 한 줄 추가하면 된다.
-// (깡교수님 멘토 /api/mentor 는 대화창 안에 자체 "생각 중" 표시가 있어서 제외)
 
 (function () {
   const AI_TASKS = [

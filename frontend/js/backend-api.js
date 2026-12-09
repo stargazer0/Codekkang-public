@@ -92,7 +92,9 @@
     return {
       user: MockApi.patchUser({
         username: account.username,
-        is_admin: false,                    // 백엔드에 관리자 권한이 없다
+        // 백엔드에 관리자 권한이 아직 없어서, 화면 확인용으로 아이디가 admin 이면 관리자 화면을 보여준다
+        // (관리자 API 는 임시 데이터로 동작. 실제 권한은 백엔드와 협의: D:\API_명세서.md)
+        is_admin: account.username === "admin",
         placement_done: placed,             // 레벨 테스트를 보면 프로젝트가 배정된다
         skill_level: placed ? (local.skill_level || 1) : 0,
         has_interest: !!text,

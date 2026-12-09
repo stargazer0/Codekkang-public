@@ -35,7 +35,9 @@
     "/api/placement", "/api/coach/recommend", "/api/speech/topics", "/api/speech/evaluate",
     "/api/daily", "/api/daily/answer",
     "/api/admin/users", "/api/admin/users/{target_id}",
-    "/api/admin/users/{target_id}/admin", "/api/admin/users/{target_id}/reset-password"
+    "/api/admin/users/{target_id}/admin", "/api/admin/users/{target_id}/reset-password",
+    "/api/admin/users/{target_id}/suspend", "/api/admin/users/{target_id}/unsuspend",
+    "/api/admin/stats", "/api/admin/audit-logs"
   ];
 
   // 관심사가 없을 때 고를 추천/랜덤 주제 (DB seeds/001_interest_topics.sql 과 같은 목록)
@@ -99,12 +101,20 @@
     u.username = username || u.username || "demo";
     u.nickname = nickname || username || u.nickname;
     u.is_admin = u.username === ADMIN_USERNAME;   // mock: 아이디가 admin 일 때만 관리자
+    // 예시 사용자(demo)가 아니면 id 를 따로 준다 (관리자 목록에서 '나'를 구분)
+    if (f && u.username !== f.data.username) u.id = 1000 + [...u.username].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9000, 0);
     // 관심사 (중간보고서 3.3) — 새 필드라 예시 데이터에 없으면 기본값
     if (!("has_interest" in u)) { u.has_interest = false; u.interest_text = null; }
     return u;
   }
   function user() {
     if (!state.user) state.user = freshUser();
+    // 예전에 저장된 다른 아이디의 사용자가 demo 와 같은 id 를 쓰고 있으면 바로잡는다
+    const f = fixtures().find(x => x.path === "/api/user/me");
+    if (f && state.user.username !== f.data.username && state.user.id === f.data.id) {
+      state.user.id = freshUser(state.user.username).id;
+      saveState();
+    }
     return state.user;
   }
 
@@ -166,8 +176,186 @@
     if (added) data.vocab_added = [added];
   }
 
+  // ---- 관리자 (백엔드 협의 전 임시 데이터) ----
+  // 회원 목록 = 예시 회원 + 임시 회원 몇 명 + 지금 로그인한 사람. 삭제 · 권한 · 정지 · 작업 기록이 이 브라우저에 유지된다
+  const EXTRA_USERS = [
+    ["kim_coder", "코딩하는김", 420, 4, 12, -40, 0], ["park_py", "파이썬박", 260, 3, 5, -21, -1], ["lee_algo", "알고리즘이", 880, 6, 31, -75, 0],
+    ["choi_ds", "자료구조최", 150, 2, 0, -12, -3], ["jung_new", "새내기정", 30, 1, 1, -2, 0], ["han_rest", "쉬는중한", 95, 1, 0, -60, -25]
+  ];
+  const dayStr = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
+  // 아이디마다 늘 같은 숫자가 나오도록 (새로고침해도 통계가 바뀌지 않게)
+  const seeded = (key) => { let h = 2166136261; for (const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => { h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0; return (h % 10000) / 10000; }; };
+  function adminUsers() {
+    if (!state.adminUsers) state.adminUsers = clone(fixtureData("/api/admin/users")) || [];
+    // 임시 회원은 한 번만 넣는다 (예전에 저장된 목록에도 추가)
+    if (!state.adminSeeded) {
+      state.adminSeeded = true;
+      EXTRA_USERS.forEach(([username, nickname, exp, level, streak, joined, active], i) => {
+        if (state.adminUsers.some(u => u.username === username)) return;
+        state.adminUsers.push({ id: 101 + i, username, nickname, exp, level, streak, created_at: `${dayStr(joined)}T09:00:00`, last_active_date: dayStr(active),
+          is_admin: false, avatar_url: "", no_password: false, solved: Math.round(exp / 40), game_clears: Math.round(exp / 90) });
+      });
+      // han_rest 는 정지된 회원 예시
+      const rest = state.adminUsers.find(u => u.username === "han_rest");
+      if (rest && !rest.suspension) rest.suspension = { until: dayStr(6), reason: "다른 회원에게 욕설", by: "admin", at: `${dayStr(-1)}T18:20:00` };
+      saveState();
+    }
+    const me = user();
+    const today = dayStr(0);
+    const row = {
+      id: me.id, username: me.username, nickname: me.nickname, exp: me.exp || 0, level: me.level || 1, streak: me.streak || 0,
+      created_at: me.created_at || `${today}T00:00:00`, last_active_date: today, is_admin: !!me.is_admin,
+      avatar_url: me.avatar_url || "", no_password: false, solved: me.solved_count || 0, game_clears: 0
+    };
+    const i = state.adminUsers.findIndex(u => u.id === me.id || u.username === me.username);
+    if (i >= 0) state.adminUsers[i] = { ...state.adminUsers[i], ...row };
+    else state.adminUsers.unshift(row);
+    // 정지 기한이 지났으면 자동으로 풀린다
+    state.adminUsers.forEach(u => {
+      if (u.suspension && u.suspension.until && u.suspension.until < today) u.suspension = null;
+      u.status = u.suspension ? "suspended" : "active";
+      u.accuracy = userQuiz(u).accuracy;
+      u.suspended_until = u.suspension ? u.suspension.until : null;
+    });
+    return state.adminUsers;
+  }
+  const adminTarget = (path) => {
+    const id = Number(path.split("/")[4]);
+    return adminUsers().find(u => u.id === id) || null;
+  };
+  const adminOnly = () => (user().is_admin ? null : fail(403, "관리자만 할 수 있어요."));
+  // 관리자 작업 기록: 누가 · 언제 · 누구에게 · 무엇을
+  function adminLog(action, target, detail) {
+    if (!state.adminLog) state.adminLog = seedAdminLog();
+    state.adminLog.unshift({ id: Date.now(), at: new Date().toISOString().slice(0, 19), admin: user().username, action, target: target ? target.username : "-", detail: detail || "" });
+    state.adminLog = state.adminLog.slice(0, 200);
+  }
+  function seedAdminLog() {
+    return [
+      { id: 3, at: `${dayStr(-1)}T18:20:00`, admin: "admin", action: "suspend", target: "han_rest", detail: "7일 정지 · 사유: 다른 회원에게 욕설" },
+      { id: 2, at: `${dayStr(-3)}T10:05:00`, admin: "admin", action: "reset_password", target: "park_py", detail: "임시 비밀번호 발급" },
+      { id: 1, at: `${dayStr(-6)}T14:40:00`, admin: "admin", action: "grant_admin", target: "lee_algo", detail: "관리자 지정 후 같은 날 해제" }
+    ];
+  }
+  const WRONG_CONCEPTS = [
+    ["리스트 인덱스", "알고리즘"], ["range 끝값", "하루 3제"], ["딕셔너리 키 찾기", "자료구조"], ["재귀 종료 조건", "알고리즘"],
+    ["큐와 스택 차이", "자료구조"], ["문자열 슬라이싱", "가상 프로젝트"], ["이진 탐색 중간값", "알고리즘"], ["함수 return", "설계"]
+  ];
+  const WRONG_PROBLEMS = [
+    ["algo_binary:q1", "이진 탐색: 다음에 볼 범위는?", "알고리즘"], ["algo_bubble:q2", "버블 정렬: 한 바퀴 뒤 리스트는?", "알고리즘"],
+    ["ds_queue:q1", "큐: popleft 뒤 남은 값은?", "자료구조"], ["daily:range", "range(1, 5)가 만드는 수는?", "하루 3제"],
+    ["design_library", "도서관 대출: 알맞은 자료구조 고르기", "설계"], ["algo_recursion:q1", "재귀: 몇 번 호출될까?", "알고리즘"],
+    ["algo_selection:q1", "선택 정렬: 두 번째 바퀴 뒤 리스트는?", "알고리즘"], ["ds_dict:q2", "딕셔너리: 없는 키를 꺼내면?", "자료구조"],
+    ["ds_stack:q1", "스택: pop 두 번 뒤 남는 값은?", "자료구조"], ["daily:slice", "\"python\"[1:4]의 결과는?", "하루 3제"],
+    ["design_cafe", "카페 주문: 흐름도 순서 맞추기", "설계"], ["proj_grades:core", "성적 리포트: 평균 구하는 줄 고르기", "가상 프로젝트"],
+    ["algo_linear:q2", "선형 탐색: 몇 번 비교할까?", "알고리즘"], ["ds_set:q1", "집합: 중복을 넣으면 길이는?", "자료구조"]
+  ];
+  function adminStats() {
+    const users = adminUsers();
+    const today = dayStr(0);
+    const r = seeded(today.slice(0, 7));   // 한 달 동안은 같은 통계
+    const wrongConcepts = WRONG_CONCEPTS.map(([concept, menu]) => ({ concept, menu, wrong_count: 8 + Math.round(r() * 60), users: 1 + Math.round(r() * users.length) }))
+      .sort((a, b) => b.wrong_count - a.wrong_count);
+    const wrongProblems = WRONG_PROBLEMS.map(([problem_id, title, menu]) => {
+      const attempts = 20 + Math.round(r() * 120);
+      return { problem_id, title, menu, attempts, wrong_rate: Math.round(25 + r() * 50) };
+    }).sort((a, b) => b.wrong_rate - a.wrong_rate);
+    const menu = [["daily", "하루 3제"], ["algo", "알고리즘"], ["ds", "자료구조"], ["design", "설계"], ["project", "가상 프로젝트"], ["vocab", "개념 단어장"]]
+      .map(([key, label]) => ({ menu: key, label, attempts: 30 + Math.round(r() * 300) }));
+    const daily = Array.from({ length: 7 }, (_, i) => {
+      const date = dayStr(i - 6);
+      return { date, active: date === today ? users.filter(u => u.last_active_date === today).length : 1 + Math.round(r() * Math.max(1, users.length - 1)) };
+    });
+    return {
+      summary: {
+        total_users: users.length,
+        active_today: users.filter(u => u.last_active_date === today).length,
+        new_this_week: users.filter(u => (u.created_at || "").slice(0, 10) >= dayStr(-6)).length,
+        suspended: users.filter(u => u.status === "suspended").length,
+        avg_accuracy: users.length ? Math.round(users.reduce((n, u) => n + (u.accuracy || 0), 0) / users.length) : 0,
+        low_accuracy: users.filter(u => (u.accuracy || 0) < 60).length
+      },
+      daily_active: daily, menu_usage: menu, top_wrong_concepts: wrongConcepts.slice(0, 6), top_wrong_problems: wrongProblems.slice(0, 12)
+    };
+  }
+  const SKILL = ["테스트 전", "하", "중", "상"];
+  // 회원별 문제 풀이 수 · 정답 수 (아이디마다 늘 같은 값)
+  function userQuiz(u) {
+    const r = seeded(u.username);
+    const quiz = Math.round(u.exp / 6 + r() * 20);
+    const correct = Math.round(quiz * (0.45 + r() * 0.45));
+    return { r, quiz, correct, accuracy: quiz ? Math.round(correct / quiz * 100) : 0 };
+  }
+  function adminUserDetail(u) {
+    const { r, quiz, correct } = userQuiz(u);
+    const concepts = WRONG_CONCEPTS.map(([c]) => c).sort(() => r() - 0.5).slice(0, 3);
+    return {
+      ...u,
+      skill: SKILL[u.id === user().id ? (user().skill_level || 0) : 1 + Math.floor(r() * 3)],
+      total_attendance: Math.max(u.streak, Math.round(u.exp / 25)),
+      stats: { quiz_attempts: quiz, quiz_correct: correct, accuracy: quiz ? Math.round(correct / quiz * 100) : 0,
+        tasks_passed: u.solved, designs_passed: Math.round(r() * 4), vocab_mastered: Math.round(u.exp / 15), projects_completed: Math.round(r() * 2) },
+      weak_concepts: concepts,
+      recent_wrong: WRONG_PROBLEMS.slice().sort(() => r() - 0.5).slice(0, 3).map(([id, title, menu], i) => ({ problem_id: id, title, menu, at: `${dayStr(-i - 1)}T2${i}:10:00` })),
+      suspension: u.suspension || null,
+      admin_log: (state.adminLog || seedAdminLog()).filter(l => l.target === u.username).slice(0, 5)
+    };
+  }
+
   // 요청 값에 따라 응답을 바꾸는 주소들 (나머지는 예시 응답 그대로)
   const HANDLERS = {
+    "GET /api/admin/users": () => adminOnly() || ok(adminUsers()),
+    "GET /api/admin/users/{target_id}": (b, f, path) => {
+      const t = adminTarget(path);
+      return adminOnly() || (t ? ok(adminUserDetail(t)) : fail(404, "회원을 찾을 수 없어요."));
+    },
+    "GET /api/admin/stats": () => adminOnly() || ok(adminStats()),
+    "GET /api/admin/audit-logs": () => {
+      if (!state.adminLog) state.adminLog = seedAdminLog();
+      return adminOnly() || ok(state.adminLog);
+    },
+    "POST /api/admin/users/{target_id}/admin": (b, f, path) => {
+      const t = adminTarget(path);
+      if (!t) return fail(404, "회원을 찾을 수 없어요.");
+      if (t.id === user().id) return fail(400, "자기 자신의 권한은 바꿀 수 없어요.");
+      t.is_admin = !!b.is_admin;
+      adminLog(t.is_admin ? "grant_admin" : "revoke_admin", t, t.is_admin ? "관리자 지정" : "관리자 해제");
+      return ok({ success: true });
+    },
+    "POST /api/admin/users/{target_id}/reset-password": (b, f, path) => {
+      const t = adminTarget(path);
+      if (!t) return fail(404, "회원을 찾을 수 없어요.");
+      adminLog("reset_password", t, "임시 비밀번호 발급");
+      return ok({ temp_password: Math.random().toString(36).slice(2, 10) });
+    },
+    "POST /api/admin/users/{target_id}/suspend": (b, f, path) => {
+      const t = adminTarget(path);
+      if (!t) return fail(404, "회원을 찾을 수 없어요.");
+      if (t.id === user().id) return fail(400, "자기 자신은 정지할 수 없어요.");
+      const reason = String(b.reason || "").trim();
+      if (!reason) return fail(422, "정지 사유를 적어주세요.");
+      const days = b.days === null || b.days === undefined ? null : Number(b.days);
+      t.suspension = { until: days ? dayStr(days) : null, reason, by: user().username, at: new Date().toISOString().slice(0, 19) };
+      adminLog("suspend", t, `${days ? `${days}일` : "무기한"} 정지 · 사유: ${reason}`);
+      adminUsers();
+      return ok({ success: true, suspension: t.suspension });
+    },
+    "POST /api/admin/users/{target_id}/unsuspend": (b, f, path) => {
+      const t = adminTarget(path);
+      if (!t) return fail(404, "회원을 찾을 수 없어요.");
+      t.suspension = null;
+      adminLog("unsuspend", t, "정지 해제");
+      adminUsers();
+      return ok({ success: true });
+    },
+    "DELETE /api/admin/users/{target_id}": (b, f, path) => {
+      const t = adminTarget(path);
+      if (!t) return fail(404, "회원을 찾을 수 없어요.");
+      if (t.id === user().id) return fail(400, "자기 자신은 삭제할 수 없어요.");
+      state.adminUsers = state.adminUsers.filter(u => u.id !== t.id);
+      adminLog("delete", t, "계정 삭제");
+      return ok({ success: true });
+    },
     // 새 회원: 레벨 테스트 · 관심사 · 단어장이 모두 처음 상태
     "POST /api/auth/register": (b) => {
       state.user = freshUser(b.username, b.nickname || b.username);
@@ -238,7 +426,7 @@
       return ok(data);
     },
     "POST /api/quests/claim": () => ok({
-      success: true, message: "보상 상자를 열었어요! 코인 보너스 +30!",
+      success: true, message: "보상 상자를 열었어요!",
       rewards: { exp: 20, coins: 60, hint: 2 }, new_badges: [], user: user()
     }),
     // 퀴즈: 같은 문제(ref)의 예시면 그 정답으로 채점, 아니면 무조건 정답 처리
@@ -270,7 +458,7 @@
     const key = `${method} ${toRoute(pathname) || pathname}`;
     const fixture = findFixture(method, path);
     let res;
-    if (HANDLERS[key]) res = HANDLERS[key](body || {}, fixture);
+    if (HANDLERS[key]) res = HANDLERS[key](body || {}, fixture, pathname);
     else if (fixture) res = { status: fixture.status, data: clone(fixture.data) };
     else res = fail(404, `[mock] ${method} ${pathname} 에 대한 임시 응답이 없어요.`);
     if (res.status < 400) attachWrongConcepts(key, pathname, body || {}, res.data);

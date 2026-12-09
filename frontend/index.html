@@ -15,13 +15,13 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Press+Start+2P&family=Nanum+Gothic+Coding:wght@400;700&display=swap">
   <!-- 발표자료와 같은 픽셀 한글 글꼴 (제목용, SIL OFL) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=20261209q">
   <!-- XP 픽셀 테마: 이 줄을 지우면 예전 다크 화면으로 돌아가요 -->
-  <link rel="stylesheet" href="css/theme-xp.css">
+  <link rel="stylesheet" href="css/theme-xp.css?v=20261209q">
   <!-- 코드깡 추가 화면(깡교수님 코치 · 레벨 테스트 · 밤 테마) -->
-  <link rel="stylesheet" href="css/kkang.css">
+  <link rel="stylesheet" href="css/kkang.css?v=20261209q">
   <!-- 기획 발표자료 디자인 + 가독성 개선 (맨 마지막에 덮어쓰기) -->
-  <link rel="stylesheet" href="css/deck.css">
+  <link rel="stylesheet" href="css/deck.css?v=20261209q">
 </head>
 
 <body data-editor="light" data-theme="day">
@@ -76,14 +76,10 @@
       </div>
       <div class="profile-avatar-row">
         <div class="avatar avatar-lg" id="profile-avatar-preview"></div>
-        <div class="profile-avatar-actions">
-          <label class="btn btn-run" for="profile-avatar-file">사진 바꾸기</label>
-          <input type="file" id="profile-avatar-file" accept="image/png,image/jpeg,image/webp" hidden>
-          <small class="text-dim">PNG/JPG/WEBP · 자동으로 256px로 줄여서 올려요</small>
-        </div>
+        <div class="profile-tier" id="profile-tier"></div>
       </div>
       <div class="profile-section">
-        <label class="form-label">🐱 깡냥이 색 고르기 <small>(프로필 사진이 없을 때 보여요)</small></label>
+        <label class="form-label">🐱 깡냥이 색 고르기</label>
         <div class="buddy-picker" id="profile-buddy-picker"></div>
       </div>
       <div class="form-error" id="profile-error" role="alert"></div>
@@ -249,7 +245,6 @@
           </div>
           <div class="w-chips">
             <span class="w-chip streak">🔥 <span id="w-streak">0일 연속</span></span>
-            <span class="w-chip coin">🪙 <span id="w-coins">0</span></span>
             <span class="w-chip hint">💡 <span id="w-hints">0</span></span>
           </div>
           <div class="w-level" id="w-level">새싹 탐험가 Lv.1</div>
@@ -284,27 +279,6 @@
       </div>
       <button class="desk-coach-bot" id="desk-coach-bot" type="button" aria-label="AI 코치 말풍선 보이기/숨기기"><svg data-px="bot" aria-hidden="true"></svg></button>
     </div>
-  </div>
-
-  <!-- AI 깡교수님 학습 멘토: 공부 중 질문 · 오답/과제 실패 때 먼저 도와주기 (mentor.js) -->
-  <div class="mentor" id="mentor">
-    <div class="mentor-peek" id="mentor-peek" role="status" hidden></div>
-    <section class="mentor-panel" id="mentor-panel" aria-label="AI 깡교수님 멘토" hidden>
-      <header class="mentor-head">
-        <svg data-px="bot" width="22" height="22" aria-hidden="true"></svg>
-        <span class="mentor-title">AI 깡교수님 멘토</span>
-        <small class="mentor-pane" id="mentor-pane"></small>
-        <button type="button" class="mentor-auto" id="mentor-auto" aria-pressed="true" title="틀리거나 막혔을 때 깡교수님이 먼저 도와주기">자동 도움 ON</button>
-        <button type="button" class="mentor-x" id="mentor-close" aria-label="멘토 창 닫기">✕</button>
-      </header>
-      <div class="mentor-log" id="mentor-log" role="log" aria-live="polite"></div>
-      <div class="mentor-chips" id="mentor-chips"></div>
-      <form class="mentor-form" id="mentor-form">
-        <input class="form-input" id="mentor-input" maxlength="500" autocomplete="off" placeholder="모르는 개념·오류 메시지를 물어보세요 (예: 큐랑 스택 차이?)">
-        <button class="btn btn-submit" type="submit">보내기</button>
-      </form>
-    </section>
-    <!-- 멘토 버튼은 작업 표시줄(xp-tray)에 있다 -->
   </div>
 
   <!-- 마우스 포인터 훈수 말풍선 -->
@@ -357,7 +331,6 @@
       </div>
 
       <div class="currency-pills">
-        <span class="currency-pill coin" title="코인: 마이 룸 상점에서 힌트권·학습 아이템 구매">🪙 <span id="user-coins-display">0</span></span>
         <span class="currency-pill hint" title="힌트권: 코드 과제 힌트를 1개 열 때 1장 사용">💡 <span id="user-hint-display">0</span></span>
       </div>
 
@@ -503,12 +476,12 @@
       <div id="coach-view"><div class="room-note">불러오는 중...</div></div>
     </section>
 
-    <!-- 마이 룸 (출석 · 퀘스트 · 아바타 · 상점 · 리그) -->
+    <!-- 마이 룸 (출석 · 퀘스트 · 아바타 · 리그) -->
     <section class="tab-pane" id="pane-room" aria-labelledby="tab-nav-room">
       <div class="notes-header">
         <div>
           <h2 class="section-title">마이 룸</h2>
-          <p class="section-desc">출석·퀘스트·호칭으로 모은 코인으로 힌트권과 학습 아이템을 사서 공부에 써보세요!</p>
+          <p class="section-desc">출석·퀘스트·호칭으로 경험치와 힌트권을 모아 공부에 써보세요!</p>
         </div>
       </div>
 
@@ -527,12 +500,11 @@
                 </div>
               </div>
             </div>
-            <!-- 내 기록 한눈에: 출석일 · 급수 · 코인 -->
+            <!-- 내 기록 한눈에: 출석일 · 급수 -->
             <div class="room-stats" id="room-stats">
               <div class="room-stat"><span>총 출석</span><strong id="room-stat-attend">0일</strong></div>
               <div class="room-stat"><span>연속 출석</span><strong id="room-stat-streak">0일</strong></div>
               <div class="room-stat"><span>급수</span><strong id="room-stat-grade">-</strong></div>
-              <div class="room-stat"><span>코인</span><strong id="room-stat-coins">🪙 0</strong></div>
             </div>
             <div class="room-buddy">
               <div class="room-buddy-title">🐱 깡냥이 색</div>
@@ -551,7 +523,7 @@
               <button class="btn btn-run" id="btn-streak-restore" type="button">🔥 복구권으로 되살리기</button>
             </div>
             <div class="week-dots" id="room-week-dots"></div>
-            <p class="room-note">출석은 <strong>학습을 해야</strong> 인정돼요. 퀴즈 · 코드 문제 · 단어 외우기 · 하루 3제 중 하나만 해도 자동으로 출석! (+25 EXP, 🪙20, 💡힌트권 1 · 7일 연속마다 힌트권 3장 더)</p>
+            <p class="room-note">출석은 <strong>학습을 해야</strong> 인정돼요. 퀴즈 · 코드 문제 · 단어 외우기 · 하루 3제 중 하나만 해도 자동으로 출석! (+25 EXP, 💡힌트권 1 · 7일 연속마다 힌트권 3장 더)</p>
           </div>
 
           <div class="card room-card">
@@ -560,13 +532,8 @@
           </div>
         </div>
 
-        <!-- 오른쪽: 학습 아이템 상점 · 오늘의 퀘스트 -->
+        <!-- 오른쪽: 오늘의 퀘스트 -->
         <div class="room-col">
-          <div class="card room-card" id="room-item-shop">
-            <div class="room-card-title">🎒 아이템 상점 <small class="text-dim">힌트권과 학습 찬스 아이템</small></div>
-            <div class="shop-grid item-shop-grid" id="room-item-grid"></div>
-          </div>
-
           <div class="card room-card">
             <div class="room-card-title">📜 오늘의 퀘스트 <small class="text-dim">(매일 바뀌어요)</small></div>
             <div class="quest-list" id="room-quest-list"></div>
@@ -577,7 +544,7 @@
         <!-- 호칭: 화면 아래에 가로 한 줄로 (좌우로 넘겨 보기) -->
         <div class="card room-card room-badges">
           <div class="room-card-title">🏅 호칭 <small class="text-dim" id="room-badge-count"></small>
-            <small class="text-dim room-badges-help">얻을 때마다 🪙30 + 💡1 · 눌러서 닉네임 옆에 달기 · 옆으로 넘겨 보기 ▶</small></div>
+            <small class="text-dim room-badges-help">얻을 때마다 💡1 · 눌러서 닉네임 옆에 달기 · 옆으로 넘겨 보기 ▶</small></div>
           <div class="badge-grid badge-row" id="room-badge-grid"></div>
         </div>
       </div>
@@ -590,13 +557,8 @@
     <button class="xp-start" id="xp-start-btn" type="button" title="오늘의 학습 열기"><svg data-px="bot" width="20" height="20" aria-hidden="true"></svg>시작</button>
     <div class="xp-tasks" id="xp-task-list" aria-label="열린 창"></div>
     <div class="xp-tray" id="xp-tray">
-      <!-- AI 깡교수님 멘토: 질문하기 창 열기 (mentor.js) -->
-      <button type="button" class="mentor-btn" id="mentor-btn" aria-expanded="false" aria-controls="mentor-panel" title="깡교수님 멘토에게 질문하기">
-        <svg data-px="bot" width="22" height="22" aria-hidden="true"></svg><span>깡교수님 멘토</span><i class="mentor-dot" id="mentor-dot" hidden></i>
-      </button>
       <button class="xp-tray-btn" id="btn-tutorial" type="button" title="코드깡 사용법 다시 보기" aria-label="코드깡 사용법 다시 보기">❓</button>
-      <button class="xp-tray-btn" id="btn-ui-mode" type="button" aria-pressed="false" aria-label="앱 모드(탭)와 창 모드 바꾸기" title="지금: 창 모드 · 눌러서 앱 모드(탭)로">▣</button>
-      <button class="xp-tray-btn" id="btn-reset-icons" type="button" title="아이콘 · 오늘의 학습 · 오답 메모지 · 깡교수님 · 깡교수님 멘토를 원래 자리로" aria-label="아이콘, 오늘의 학습, 오답 메모지, 깡교수님, 깡교수님 멘토를 원래 자리로">⊞</button>
+      <button class="xp-tray-btn" id="btn-reset-icons" type="button" title="아이콘 · 오늘의 학습 · 오답 메모지 · 깡교수님을 원래 자리로" aria-label="아이콘, 오늘의 학습, 오답 메모지, 깡교수님을 원래 자리로">⊞</button>
       <button class="xp-tray-btn" id="btn-toggle-tips" type="button" aria-pressed="true" title="마우스 훈수 말풍선 켜기/끄기">💬</button>
       <div class="editor-theme-toggle compact" role="group" aria-label="화면 테마">
         <button type="button" data-site-mode="day" aria-pressed="true" title="낮 테마 (일반 모드)">☀</button>
@@ -722,6 +684,9 @@
 
       <!-- Modal Footer -->
       <div class="daily-modal-footer daily-modal-footer-end">
+        <button class="btn btn-shutdown" id="btn-shutdown" type="button" title="코드깡 끄기">
+          <span aria-hidden="true">⏻</span> 종료하기
+        </button>
         <button class="btn btn-submit" id="btn-close-daily-dashboard" type="button">
           <span>학습 시작하기 🚀</span>
         </button>
@@ -730,20 +695,20 @@
   </div>
 
   <!-- 설정 · API 요청 (USE_MOCK 이면 js/mock/ 의 임시 값 사용) -->
-  <script src="js/config.js"></script>
-  <script src="js/mock/mock-data.js"></script>
-  <script src="js/mock/mock-api.js"></script>
-  <script src="js/backend-api.js"></script>
-  <script src="js/api-client.js"></script>
-  <script src="js/ai-loading.js"></script>
-  <script src="js/xp-ui.js"></script>
-  <script src="js/app.js"></script>
-  <script src="js/learn.js"></script>
-  <script src="js/backend-features.js"></script>
-  <script src="js/coach.js"></script>
-  <script src="js/interest.js"></script>
-  <script src="js/onboarding.js"></script>
-  <script src="js/mentor.js"></script>
+  <script src="js/config.js?v=20261209q"></script>
+  <script src="js/mock/mock-data.js?v=20261209q"></script>
+  <script src="js/mock/mock-api.js?v=20261209q"></script>
+  <script src="js/backend-api.js?v=20261209q"></script>
+  <script src="js/api-client.js?v=20261209q"></script>
+  <script src="js/ai-loading.js?v=20261209q"></script>
+  <script src="js/xp-ui.js?v=20261209q"></script>
+  <script src="js/app.js?v=20261209q"></script>
+  <script src="js/learn.js?v=20261209q"></script>
+  <script src="js/backend-features.js?v=20261209q"></script>
+  <script src="js/coach.js?v=20261209q"></script>
+  <script src="js/interest.js?v=20261209q"></script>
+  <script src="js/onboarding.js?v=20261209q"></script>
+  <script src="js/kkang-face.js?v=20261209q"></script>
 </body>
 
 </html>

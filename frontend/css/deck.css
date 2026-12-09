@@ -354,174 +354,21 @@ body[data-theme="night"] .fx-tip { color: #ffc77a; }
 body[data-theme="night"] .fx-file { background: #2b3350; }
 .fx-pop { white-space: normal; text-align: left; } .fx-pop-title { font-family: var(--font-sans, inherit); }
 
-/* ========================================================
-   AI 깡교수님 학습 멘토 (오른쪽 아래 · 앱 창 위, 모달 아래)
-   ======================================================== */
-.mentor {
-  position: fixed; right: 14px; bottom: calc(52px + env(safe-area-inset-bottom, 0px)); z-index: 950;
-  display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none;
-}
-.mentor > * { pointer-events: auto; }
-/* 끌어서 옮기기: 손잡이는 멘토 버튼과 창 제목줄만 (대화 목록은 터치로 스크롤되게) */
-.mentor.desk-movable { touch-action: auto; }
-.mentor-btn, .mentor-head { touch-action: none; }
-.mentor-head { cursor: move; }
-.mentor-head button { cursor: pointer; }
-@media (max-width: 700px) { .mentor-btn, .mentor-head { touch-action: auto; cursor: auto; } }
-.mentor-btn {
-  display: flex; align-items: center; gap: 6px; padding: 6px 14px 6px 8px; cursor: pointer; position: relative;
-  background: linear-gradient(#5cba40, #3e9a2a); color: #fff; font: 800 14px var(--font-sans, inherit);
-  border: 2px solid #1d4a12; border-radius: 22px; box-shadow: 3px 3px 0 rgba(10, 40, 110, .45);
-}
-.mentor-btn svg { image-rendering: pixelated; }
-.mentor-btn:hover { filter: brightness(1.08); }
-.mentor.open .mentor-btn { background: linear-gradient(#4a8bff, #1d5ad8); border-color: #0b2f7a; }
-.mentor-dot { position: absolute; top: -3px; right: -3px; width: 12px; height: 12px; background: #ff4b3a; border: 2px solid #fff; border-radius: 50%; }
-.mentor-dot[hidden], .mentor-peek[hidden], .mentor-panel[hidden] { display: none; }
-.mentor-peek {
-  max-width: 260px; padding: 9px 12px; cursor: pointer; font-size: 14px; line-height: 1.5;
-  background: #fffef3; color: var(--ink); border: 2px solid var(--ink); box-shadow: 4px 4px 0 rgba(10, 40, 110, .45);
-  animation: mentorPop .2s steps(3);
-}
-.mentor-peek strong { color: var(--xp-blue, #1d5ad8); margin-right: 4px; }
-.mentor-peek-go { display: block; margin-top: 2px; font-size: 12.5px; color: var(--xp-blue, #1d5ad8); font-weight: 700; }
 @keyframes mentorPop { from { transform: translateY(6px); opacity: 0; } }
-.mentor-panel {
-  width: min(380px, calc(100vw - 28px)); height: min(520px, calc(100vh - 140px)); height: min(520px, calc(100dvh - 140px));
-  display: flex; flex-direction: column; overflow: hidden;
-  background: var(--xp-face, #ece9d8); border: 3px solid var(--xp-blue-deep, #0b3cbb); border-radius: 8px 8px 3px 3px;
-  box-shadow: 6px 6px 0 rgba(24, 52, 140, .5);
-}
-.mentor-head {
-  display: flex; align-items: center; gap: 6px; padding: 6px 8px; color: #fff;
-  background: linear-gradient(#3d8bff 0%, #1d5fe0 12%, #1a55d4 70%, #1446b8 100%);
-}
-.mentor-head svg { image-rendering: pixelated; }
-.mentor-title { font-weight: 800; font-size: 14.5px; }
-.mentor-pane { opacity: .9; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mentor-auto {
-  margin-left: auto; font: 700 11.5px var(--font-sans, inherit); padding: 2px 7px; cursor: pointer;
-  background: rgba(255, 255, 255, .18); color: #fff; border: 1px solid rgba(255, 255, 255, .6); border-radius: 3px;
-}
-.mentor-auto[aria-pressed="false"] { opacity: .65; }
-.mentor-x { width: 24px; height: 22px; background: linear-gradient(#e8705a, #c8432c); color: #fff; border: 1px solid #fff; border-radius: 3px; cursor: pointer; font-weight: 900; }
-.mentor-log { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
-.mentor-msg { max-width: 92%; padding: 8px 11px; font-size: 14px; line-height: 1.6; border: 2px solid var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
-.mentor-msg p { margin: 0; }
-.mentor-msg ul { margin: 6px 0 0; padding-left: 18px; font-size: 13.5px; white-space: normal; }
-.mentor-msg.bot { align-self: flex-start; background: #fff; box-shadow: 3px 3px 0 rgba(24, 52, 140, .25); }
-.mentor-msg.me { align-self: flex-end; background: #dbe7ff; }
-.mentor-ctx { font: 700 12px var(--font-sans, inherit); color: var(--xp-blue, #1d5ad8); margin-bottom: 3px; }
-.mentor-q { margin-top: 6px !important; color: #6a4b00; font-weight: 700; font-size: 13.5px; }
-.mentor-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.mentor-acts .btn { min-height: 30px; font-size: 13px; padding: 4px 10px; }
-.mentor-eng { display: block; margin-top: 4px; color: var(--text-muted, #666); font-size: 11.5px; }
-.mentor-msg.typing span { animation: mentorDot 1s steps(2) infinite; }
-.mentor-msg.typing span:nth-child(2) { animation-delay: .2s; } .mentor-msg.typing span:nth-child(3) { animation-delay: .4s; }
 @keyframes mentorDot { 50% { opacity: .1; } }
-.mentor-chips { display: flex; gap: 6px; padding: 0 10px 8px; overflow-x: auto; flex: none; }
-.mentor-chip {
-  flex: none; padding: 4px 10px; font: 600 12.5px var(--font-sans, inherit); cursor: pointer; white-space: nowrap;
-  background: #fff7c2; color: var(--ink); border: 2px solid var(--ink); border-radius: 14px;
-}
-.mentor-chip:hover { background: #ffef8a; }
-.mentor-form { display: flex; gap: 6px; padding: 8px 10px 10px; border-top: 2px solid var(--xp-line, #9fb3d9); flex: none; }
-.mentor-form input { flex: 1; min-width: 0; font-size: 14px; }
-@media (max-width: 700px) {
-  .mentor { right: 8px; left: 8px; align-items: stretch; }
-  .mentor-btn { align-self: flex-end; }
-  .mentor-panel { width: 100%; height: min(70vh, calc(100dvh - 130px)); }
-  .mentor-btn span { display: none; }
-  .mentor-btn { padding: 6px; border-radius: 50%; }
-}
-body[data-theme="night"] .mentor-msg.bot, body[data-theme="night"] .mentor-peek { background: var(--card-2, #262c42); color: var(--ink); }
-body[data-theme="night"] .mentor-msg.me { background: #26345e; }
-body[data-theme="night"] .mentor-chip { background: #4a3d12; color: #fff2c4; }
-body[data-theme="night"] .mentor-q { color: #ffd27a; }
-/* 알림은 깡교수님 멘토 버튼 위로 */
+
+/* 알림은 작업 표시줄 위로 */
 body .toast-stack { bottom: calc(104px + env(safe-area-inset-bottom, 0px)); }
 
 /* 모르는 단어 → [＋ 내 단어 추가] 초록 버튼 통일 */
 .btn.addword-btn { min-height: 32px; padding: 5px 12px; font-size: 13.5px; font-weight: 800; white-space: nowrap; }
 
-/* ========================================================
-   앱 모드 (미리보기): 창 하나 + 위쪽 탭  — 작업 표시줄 ▣ 로 창 모드와 전환
-   (정할 때 이 블록과 xp-ui.js 의 5-1 부분만 지우거나 남기면 된다)
-   ======================================================== */
-.app-shell, .app-shell-task { display: none !important; }
-body.app-mode.has-windows:not(.app-min) .app-shell { display: flex !important; }
-body.app-mode.has-windows .app-shell-task { display: flex !important; }
-body.app-mode .xp-task:not(.app-shell-task) { display: none !important; }
-body.app-mode:not(.app-min) .app-shell-task { background: linear-gradient(#1f62e0, #1a4fc0); box-shadow: inset 1px 1px 2px rgba(0,0,0,.4); }
-.app-shell {
-  position: absolute; inset: 0; z-index: 15; flex-direction: column; pointer-events: auto;
-  background: var(--xp-face, #ece9d8); border: 3px solid var(--xp-blue-deep, #0b3cbb); border-radius: 8px 8px 0 0;
-}
-.app-shell-bar { cursor: default; }
-.app-shell-mode { width: auto !important; padding: 0 8px; font: 700 12px var(--font-sans, inherit) !important; }
-.app-shell-head {
-  display: flex; align-items: center; gap: 12px; padding: 8px 12px; flex: none;
-  background: #f7f5ec; border-bottom: 2px solid var(--xp-line, #9fb3d9);
-}
-.app-shell-logo { font: 700 19px var(--font-pixel); color: var(--xp-blue-deep, #0b3cbb); letter-spacing: 1px; flex: none; }
-.app-shell-tabs { display: flex; gap: 5px; overflow-x: auto; flex: 1; min-width: 0; padding: 2px 2px 4px; scrollbar-width: thin; }
-.app-shell-tab {
-  flex: none; padding: 6px 14px; cursor: pointer; white-space: nowrap;
-  background: #fff; color: var(--ink); border: 2px solid var(--ink); font: 700 14px var(--font-sans, inherit);
-  box-shadow: 2px 2px 0 rgba(24, 52, 140, .3);
-}
-.app-shell-tab:hover { background: #eef3ff; }
-.app-shell-tab.active { background: #dfe8fb; border-color: var(--xp-blue-deep, #0b3cbb); box-shadow: inset 0 -3px 0 var(--xp-blue, #1d5ad8); }
-.app-shell-chips { display: flex; gap: 6px; flex: none; }
-.app-chip { padding: 4px 10px; border: 2px solid var(--ink); font: 700 13px var(--font-sans, inherit); white-space: nowrap; background: #fff; color: var(--ink); }
-.app-chip.streak { background: #e3f6dc; }
-.app-chip.coin { background: #fff3b0; }
-.app-chip.grade { background: #e8eefc; }
-body.app-mode .app-window.open {
-  top: var(--shell-h, 88px) !important; left: 3px !important; right: 3px !important; bottom: 3px !important;
-  width: auto !important; height: auto !important; border: 0; border-radius: 0; box-shadow: none; resize: none; min-width: 0;
-}
-body.app-mode .app-window .app-titlebar { display: none; }
-body.app-mode .app-window.open:not(.focused) { display: none; }
-body.app-mode.app-min .app-window { display: none !important; }
-@media (max-width: 700px) {
-  .app-shell { border-radius: 0; }
-  .app-shell-head { flex-wrap: wrap; gap: 6px; padding: 6px 8px; }
-  .app-shell-logo { display: none; }
-  .app-shell-tabs { flex-basis: 100%; order: 2; }
-  .app-shell-chips { order: 1; }
-  .app-shell-tab { padding: 5px 10px; font-size: 13px; }
-  .app-shell-mode { display: none; }
-}
-body[data-theme="night"] .app-shell-head { background: #20263a; }
-body[data-theme="night"] .app-shell-tab, body[data-theme="night"] .app-chip { background: var(--card, #262c42); color: var(--ink); }
-body[data-theme="night"] .app-shell-tab.active { background: #26345e; }
-
-/* ========================================================
-   깡교수님 멘토 표정 · 말투 (정답 = 기쁨, 오답 = 걱정 → 격려, 생각 중)
-   ======================================================== */
-.mentor-msg.bot { display: grid; grid-template-columns: 34px 1fr; column-gap: 8px; }
-.mentor-msg.bot > .mentor-face { grid-row: span 9; width: 34px; height: 34px; image-rendering: pixelated; }
-.mentor-msg.bot > :not(.mentor-face) { grid-column: 2; }
-.mentor-msg.bot.tone-wrong { border-color: #d0541f; background: #fff4ec; }
-.mentor-msg.bot.tone-again { border-color: #b07a00; background: #fff8dc; }
-.mentor-msg.bot.tone-good { border-color: #2e7d32; background: #eefae9; }
-body[data-theme="night"] .mentor-msg.bot.tone-wrong { background: #3d2418; }
-body[data-theme="night"] .mentor-msg.bot.tone-again { background: #3a3215; }
-body[data-theme="night"] .mentor-msg.bot.tone-good { background: #1d3a20; }
-.mentor-peek { display: flex; gap: 8px; align-items: flex-start; }
-.mentor-peek .mentor-face { flex: none; width: 34px; height: 34px; image-rendering: pixelated; }
-.mentor-peek.tone-wrong { border-color: #d0541f; }
-.mentor-peek.tone-good { border-color: #2e7d32; background: #eefae9; }
-.mentor.mood-good .mentor-btn svg, .desk-coach.mood-good .desk-coach-bot svg { animation: mentorJump .5s steps(3) 2; }
-.mentor.mood-wrong .mentor-btn svg, .desk-coach.mood-wrong .desk-coach-bot svg { animation: mentorShake .4s steps(4) 1; }
+/* 깡교수님 표정 반응 (kkang-face.js): 맞힘 = 점프, 틀림 = 흔들기 */
+.desk-coach.mood-good .desk-coach-bot svg, .kkang-react.mood-good .kkang-react-face { animation: mentorJump .5s steps(3) 2; }
+:is(.desk-coach, .kkang-react):is(.mood-wrong, .mood-close) :is(.desk-coach-bot svg, .kkang-react-face) { animation: mentorShake .4s steps(4) 1; }
 @keyframes mentorJump { 50% { transform: translateY(-7px); } }
 @keyframes mentorShake { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
-@media (prefers-reduced-motion: reduce) { .mentor .mentor-btn svg, .desk-coach .desk-coach-bot svg { animation: none !important; } }
-/* 멘토 창이 열려 있으면 알림은 그 왼쪽에 */
-@media (min-width: 701px) { body:has(.mentor.open) .toast-stack { right: 412px; } }
-.app-shell .xp-title-btns .app-shell-mode { width: auto !important; min-width: 70px; padding: 0 8px !important; white-space: nowrap; }
-@media (max-width: 700px) { .app-shell .xp-title-btns .app-shell-mode { display: none; } }
+@media (prefers-reduced-motion: reduce) { .desk-coach .desk-coach-bot svg, .kkang-react-face { animation: none !important; } }
 
 /* ===== AI 작업 로딩 (js/ai-loading.js) — 문제 생성 · 채점 · 분석 · 힌트 ===== */
 .ai-loading {
@@ -610,22 +457,6 @@ body[data-theme="night"] .interest-picked { background: #141b33; border-color: #
 body[data-theme="night"] .interest-preview { background: #22305a; color: #e8ecf8; }
 body[data-theme="night"] .interest-none, body[data-theme="night"] .interest-count { color: #b8c2dc; }
 @media (prefers-reduced-motion: reduce) { .interest-chip { transition: none; } }
-/* ===== 작업 표시줄의 깡교수님 멘토 버튼 (원래 화면 오른쪽 아래 떠 있던 버튼) ===== */
-.xp-tray .mentor-btn {
-  height: 30px; padding: 2px 12px 2px 6px; gap: 5px; margin-right: 4px; border-radius: 15px;
-  font-size: 13px; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 1px 1px 0 rgba(0, 0, 0, .35);
-  align-self: center; flex: none;
-}
-.xp-tray .mentor-btn[aria-expanded="true"] { background: linear-gradient(#4a8bff, #1d5ad8); border-color: #0b2f7a; }
-.xp-tray .mentor-btn:focus-visible { outline: 2px solid var(--xp-yellow, #ffd23f); outline-offset: 2px; }
-.xp-tray .mentor-dot { top: -4px; right: -2px; width: 10px; height: 10px; }
-/* 멘토 창 · 알림은 작업 표시줄 버튼 바로 위 오른쪽에 뜬다 */
-.mentor { bottom: calc(var(--taskbar-h, 44px) + 8px + env(safe-area-inset-bottom, 0px)); }
-@media (max-width: 700px) {
-  .xp-tray .mentor-btn { padding: 2px 6px; border-radius: 50%; width: 32px; justify-content: center; }
-  .xp-tray .mentor-btn span { display: none; }
-}
-
 /* 바탕화면 깡교수님 말풍선: 누를 때 / 접속 인사 때만 뜬다 */
 .desk-coach-bubble:not([hidden]) { animation: mentorPop .2s steps(3); cursor: pointer; }
 .desk-coach-bubble.leaving { opacity: 0; transform: translateY(6px); transition: opacity .25s, transform .25s steps(3); }
@@ -691,3 +522,154 @@ body[data-theme="night"] .topic-badge.is-random { background: #22305a; }
 .brief-reqs { margin: 10px 0; padding: 10px 12px; border: 2px dashed var(--ink, #1d2433); background: var(--xp-yellow-soft, #fff4c2); }
 .brief-reqs .brief-tasks-title { margin-bottom: 8px; font-weight: 700; }
 body[data-theme="night"] .brief-reqs { background: #3a3215; }
+
+/* 바탕화면 깡교수님: 상자가 화면 폭만큼 넓으면 오른쪽으로 끌었을 때 '화면 밖'으로 계산돼 정해진 자리로 튕긴다.
+   보이는 크기(깡교수님 + 말풍선)만큼만 차지하게 해서, 놓은 자리에 그대로 머물게 한다 */
+@media (min-width: 701px) {
+  .desk-coach { justify-self: start; width: max-content; max-width: calc(100vw - 140px); }
+}
+
+/* AI 맞춤 프로젝트 후보 3칸 + 오른쪽 아래 새로 뽑기(1회) */
+.bk-cand-wrap { position: relative; margin-top: 10px; padding-bottom: 46px; }
+.bk-cand-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@container (max-width: 760px) { .bk-cand-grid { grid-template-columns: 1fr; } }
+.bk-cand-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 160px;
+  border-style: dashed; color: var(--ink-soft, #5a6478); background: transparent; box-shadow: none; }
+.bk-cand-empty span { font-size: 28px; opacity: .55; }
+.bk-reroll { position: absolute; right: 0; bottom: 0; display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px; border: 2px solid var(--ink); background: #fff; color: var(--ink); cursor: pointer;
+  font: 700 18px var(--font-sans, inherit); box-shadow: 2px 2px 0 rgba(24, 52, 140, .3); }
+.bk-reroll small { font-size: 12.5px; }
+.bk-reroll:hover:not(:disabled) { background: #eef3ff; }
+.bk-reroll:disabled { opacity: .5; cursor: default; box-shadow: none; }
+.studio-shelf:empty { display: none; }
+.studio-shelf { margin-bottom: 14px; }
+body[data-theme="night"] .bk-reroll { background: var(--card, #262c42); }
+
+/* ========================================================
+   다크 모드 글씨 대비 보정
+   - 밤에는 --ink 가 밝은 색이 되는데, 흰 그라데이션 · 노란 바탕을 그대로 쓰는 칸은 글씨가 바탕에 묻힌다
+   ======================================================== */
+/* 흰 그라데이션(background-image)을 쓰던 버튼 · 탭 → 어두운 칸 */
+body[data-theme="night"] :is(.game-subtab-btn:not(.active), .btn-secondary, .nav-arrow-btn, .quick-arrow-btn, .auth-tab:not(.active), .ai-coach-card),
+body[data-theme="night"] :is(.game-subtab-btn:not(.active), .btn-secondary, .nav-arrow-btn, .quick-arrow-btn, .auth-tab:not(.active)):hover {
+  background: var(--card-2, #2a2f45); color: var(--ink); border-color: var(--xp-line);
+}
+body[data-theme="night"] :is(.game-subtab-btn:not(.active), .btn-secondary, .nav-arrow-btn, .quick-arrow-btn):hover { background: #333b58; }
+/* 노란 바탕 → 글씨는 어둡게 */
+body[data-theme="night"] :is(.code-mission-badge, .req-no, .btn-next-stage-action, .btn-modal-next, .note-badge, .grid-beeper,
+  .fx-pop-good, .w-tag, .btn-daily-dashboard, .hint-req-btn:hover, .tag-bug_hunt, .bp-locked-tag) { color: #1d2433; }
+body[data-theme="night"] :is(.btn-next-stage-action, .btn-modal-next):hover:not(:disabled) { color: #1d2433; }
+/* 초록 버튼 · 파란 선택 표시는 조금 더 진하게 (흰 글씨가 또렷하게) */
+body[data-theme="night"] .btn-run { background: linear-gradient(#3f9a2f, #24701a); color: #fff; }
+body[data-theme="night"] .btn-run:hover { background: linear-gradient(#4aa83a, #2b7d20); }
+body[data-theme="night"] :is(.stage-pill-btn.active, .prob-pill.active, .game-subtab-btn.active, .project-fit) { background: #2f5fd0; color: #fff; }
+body[data-theme="night"] :is(.stage-pill-btn.active, .prob-pill.active) .pill-lv { color: #fff; }
+/* 흐린 보조 글씨도 한 단계 밝게 */
+body[data-theme="night"] { --text-dim: #a1abc4; --text-muted: #bcc5da; }
+body[data-theme="night"] :is(.text-dim, .room-note, small.text-dim) { color: var(--text-dim); }
+
+/* 프로필 설정: 사진 바꾸기 자리에 등급 별칭 */
+.profile-tier { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; padding: 10px 14px;
+  border: 2px solid var(--ink); background: #e9f5e3; box-shadow: 3px 3px 0 rgba(24, 52, 140, .25); }
+.profile-tier-label { font-size: 12px; font-weight: 700; color: var(--text-muted, #4f5a70); }
+.profile-tier-name { font-size: 21px; line-height: 1.25; color: #23661a; }
+.profile-tier-lv { font-size: 13.5px; font-weight: 700; }
+.profile-tier-bar { height: 10px; margin: 4px 0 2px; background: #fff; border: 2px solid var(--ink); }
+.profile-tier-bar i { display: block; height: 100%; background: repeating-linear-gradient(90deg, #5cba40 0 8px, #3e9a2a 8px 10px); }
+body[data-theme="night"] .profile-tier { background: #1d3a20; }
+body[data-theme="night"] .profile-tier-name { color: #b7f0a6; }
+body[data-theme="night"] .profile-tier-bar { background: #141b33; }
+
+/* 깡교수님 표정 반응 (kkang-face.js): 창 위 오른쪽 아래에 잠깐 뜬다 */
+.kkang-react {
+  position: fixed; right: 16px; bottom: calc(var(--taskbar-h, 40px) + 14px + env(safe-area-inset-bottom, 0px)); z-index: 960;
+  display: flex; align-items: flex-end; gap: 8px; flex-direction: row-reverse; cursor: pointer;
+  animation: mentorPop .2s steps(3);
+}
+.kkang-react[hidden] { display: none; }
+.kkang-react-face { flex: none; width: 64px; height: 64px; image-rendering: pixelated; filter: drop-shadow(3px 3px 0 rgba(11, 47, 122, .45)); }
+.kkang-react-text {
+  position: relative; margin: 0 0 18px; max-width: 240px; padding: 8px 12px; font: 700 14px/1.5 var(--font-sans, inherit);
+  background: #fffef3; color: var(--ink); border: 2px solid var(--ink); box-shadow: 3px 3px 0 rgba(10, 40, 110, .4);
+}
+.kkang-react-text::after { content: ""; position: absolute; right: -10px; bottom: 10px; border: 5px solid transparent; border-left: 8px solid var(--ink); }
+.kkang-react.mood-good .kkang-react-text { border-color: #2e7d32; background: #eefae9; }
+.kkang-react.mood-close .kkang-react-text { border-color: #b07a00; background: #fff8dc; }
+.kkang-react.mood-wrong .kkang-react-text { border-color: #d0541f; background: #fff4ec; }
+body[data-theme="night"] .kkang-react-text { background: var(--card-2, #2a2f45); color: var(--ink); }
+body[data-theme="night"] .kkang-react.mood-good .kkang-react-text { background: #1d3a20; }
+body[data-theme="night"] .kkang-react.mood-close .kkang-react-text { background: #3a3215; }
+body[data-theme="night"] .kkang-react.mood-wrong .kkang-react-text { background: #3d2418; }
+@media (prefers-reduced-motion: reduce) { .kkang-react { animation: none; } }
+
+/* 모달(시작 · 프로필 설정 등)의 제목줄을 앱 창처럼 창 테두리에 딱 붙인다
+   (안쪽 여백만큼 음수 바깥 여백을 줘서 위 · 양옆 끝까지 채움) */
+.modal-content { --mpt: 2.2rem; --mpx: 2.2rem; padding: var(--mpt) var(--mpx); }
+.modal-content.daily-modal-content { --mpt: 1.8rem; --mpx: 1.8rem; }
+@media (max-width: 700px) { .modal-content, .modal-content.daily-modal-content { --mpt: 1.4rem; --mpx: 1.1rem; } }
+.modal-content > .daily-modal-header:first-child {
+  margin: calc(-1 * var(--mpt)) calc(-1 * var(--mpx)) 1rem; top: calc(-1 * var(--mpt));
+  border-radius: 4px 4px 0 0; border-bottom: 0;
+}
+
+/* 창 안 오른쪽 위의 [＋ 내 단어 추가] (개념 단어장의 버튼과 같은 모양) */
+.app-window .tab-pane { position: relative; }
+.app-window .tab-pane > .win-addword { position: absolute; top: 14px; right: 16px; z-index: 3; }
+@container (max-width: 640px) { .app-window .tab-pane > .win-addword { position: static; display: flex; margin: 0 0 8px auto; } }
+
+/* 다크 모드: 작업 표시줄의 '오늘의 학습'(시계) 버튼이 밝은 바탕에 밝은 아이콘이라 안 보이던 문제 */
+body[data-theme="night"] .xp-tray .btn-daily-dashboard { background: #2a3150; color: #ffd23f; border-color: #6b78a8; }
+body[data-theme="night"] .xp-tray .btn-daily-dashboard:hover { background: #343d63; color: #ffe27a; }
+
+/* 모달(시작 · 프로필 설정 등) 제목줄을 앱 창 제목줄과 같은 두께로 (약 31px) */
+.modal-content > .daily-modal-header:first-child {
+  min-height: 0; padding: 4px 5px 4px 10px; gap: 8px; align-items: center; flex-wrap: nowrap;
+}
+.modal-content > .daily-modal-header .daily-header-left { gap: 6px; min-width: 0; align-items: center; }
+.modal-content > .daily-modal-header .daily-header-left > div:not(.daily-avatar-badge) { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.modal-content > .daily-modal-header .daily-avatar-badge { width: 20px; height: 20px; min-width: 20px; padding: 0; border: 0; background: none; box-shadow: none; }
+.modal-content > .daily-modal-header .daily-avatar-badge svg { width: 18px; height: 18px; }
+.modal-content > .daily-modal-header .daily-modal-title { margin: 0; font-size: 14px; font-weight: 800; line-height: 1.5; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal-content > .daily-modal-header .daily-modal-sub { margin: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal-content > .daily-modal-header .btn-close-modal { width: 23px; height: 23px; min-width: 23px; padding: 0; font-size: 12px; line-height: 1; display: grid; place-items: center; margin-left: auto; }
+
+/* 깡교수님을 빙글빙글 돌리면 어지러워서 비틀거린다 (kkang-face.js) */
+.desk-coach.dizzy .desk-coach-bot svg, .kkang-react.mood-dizzy .kkang-react-face { animation: kkangDizzy .7s ease-in-out 4; }
+@keyframes kkangDizzy { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg) translateX(-3px); } 75% { transform: rotate(14deg) translateX(3px); } }
+.kkang-react.mood-dizzy .kkang-react-text { border-color: #7b4fc9; background: #f3ecff; }
+body[data-theme="night"] .kkang-react.mood-dizzy .kkang-react-text { background: #2e2450; }
+@media (prefers-reduced-motion: reduce) { .desk-coach.dizzy .desk-coach-bot svg, .kkang-react.mood-dizzy .kkang-react-face { animation: none; } }
+.win-header-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; flex: none; }
+.win-header-actions .win-addword { position: static; }
+
+/* 다크 모드: 시작(오늘의 학습) 창 안의 흐린 글씨 */
+body[data-theme="night"] .daily-welcome-msg p { color: var(--text-muted); }
+body[data-theme="night"] .recommend-card { background: var(--card-2, #2a2f45); background-image: none; color: var(--ink); }
+body[data-theme="night"] .recommend-card .rec-title { color: var(--ink); }
+body[data-theme="night"] .recommend-card .rec-desc { color: var(--text-muted); }
+
+/* 시작 창의 [⏻ 종료하기] · 코드깡 끄기 (윈도우 XP '컴퓨터 끄기' 느낌) */
+.daily-modal-footer-end:has(#btn-shutdown) { justify-content: space-between; }
+.btn.btn-shutdown { color: #fff; background: linear-gradient(#f08a5d, #c43a20); border-color: #8a2410; font-weight: 800; }
+.btn.btn-shutdown:hover { filter: brightness(1.08); }
+.kkang-shutdown { position: fixed; inset: 0; z-index: 3000; display: grid; place-items: center; background: rgba(40, 40, 40, .55); filter: none; }
+.kkang-shutdown[hidden] { display: none; }
+.kkang-off-dialog { width: min(360px, calc(100vw - 32px)); border: 2px solid #0b3cbb; box-shadow: 6px 6px 0 rgba(0, 0, 0, .45); background: #5a7edc; }
+.kkang-off-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 14px; color: #fff; font: 800 17px var(--font-sans, inherit);
+  background: linear-gradient(#0a2c9e, #1846c8); border-bottom: 2px solid #f0a35a; }
+.kkang-off-head svg { image-rendering: pixelated; }
+.kkang-off-body { display: flex; justify-content: center; gap: 30px; padding: 24px 16px; background: linear-gradient(#7a9be8, #5a7edc); }
+.kkang-off-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; background: none; border: 0; cursor: pointer; color: #fff; font: 700 14px var(--font-sans, inherit); }
+.kkang-off-btn span { display: grid; place-items: center; width: 44px; height: 44px; font-size: 22px; border: 2px solid #fff; border-radius: 6px; box-shadow: 2px 2px 0 rgba(0, 0, 0, .35); }
+.kkang-off-btn.restart span { background: linear-gradient(#7dd35f, #2f8a1f); }
+.kkang-off-btn.off span { background: linear-gradient(#f08a5d, #c43a20); }
+.kkang-off-btn:hover span, .kkang-off-btn:focus-visible span { filter: brightness(1.15); outline: 2px solid #ffd23f; outline-offset: 2px; }
+.kkang-off-foot { display: flex; justify-content: flex-end; padding: 8px 12px; background: linear-gradient(#0a2c9e, #1846c8); }
+.kkang-off-screen { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: linear-gradient(#5a7edc, #0a2c9e); color: #fff; font: 700 20px var(--font-sans, inherit); text-align: center; }
+.kkang-off-screen svg { image-rendering: pixelated; }
+.kkang-off-screen.dark { background: #000; }
+.kkang-off-screen small { font-size: 14px; color: #b8c2dc; font-weight: 500; }
+.kkang-power { padding: 8px 18px; cursor: pointer; color: #fff; font: 800 15px var(--font-sans, inherit); background: #1b1b1b; border: 2px solid #555; border-radius: 6px; }
+.kkang-power:hover, .kkang-power:focus-visible { border-color: #ffd23f; outline: none; }

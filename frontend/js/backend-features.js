@@ -51,11 +51,19 @@
     try {
       rec = await api("/api/recommendations/next");
     } catch (err) {
-      box.innerHTML = `<div class="room-card-title">🧭 깡교수님 추천</div>${err.status === 409
-        ? '<div class="room-note">레벨 테스트를 보면 다음에 할 일을 추천해드려요.</div>' : errorHtml(err)}`;
+      // 레벨 테스트 전(409)인 새 가입자에게는 카드를 띄우지 않는다
+      if (err.status === 409) { box.hidden = true; box.innerHTML = ""; return; }
+      box.innerHTML = `<div class="room-card-title">🧭 깡교수님 추천</div>${errorHtml(err)}`;
       return;
     }
     const ev = rec.evidence;
+    // 막 가입한 사람(푼 문제 · 완료 프로젝트 없음)에게 '배정된 프로젝트 이어서 하기'는 바로 위 카드와 같은 내용이라 숨긴다
+    if (rec.action === "continue" && !ev.recentQuestions && !ev.completedProjects) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    box.hidden = false;
     const facts = [
       `지금 수준 ${LEVEL_NAME[rec.currentLevel] || rec.currentLevel}`,
       `최근 문제 ${ev.recentQuestions}개 중 첫 시도 정답 ${ev.firstCorrect}개`,
@@ -135,18 +143,15 @@
   // 🤖 AI 맞춤 프로젝트 (studio)
   const STUDIO_STATUS = { candidate: "후보", saved: "보관함", active: "진행 중", completed: "완성" };
 
-  async function renderStudio(box) {
-    let lib;
-    try {
-      lib = await api("/api/studio");
-    } catch (err) {
-      box.innerHTML = `<div class="room-card-title">🤖 AI 맞춤 프로젝트</div>${errorHtml(err)}`;
-      return;
-    }
-    box.innerHTML = `
-      <div class="room-card-title">🤖 AI 맞춤 프로젝트 <small class="text-dim">관심사(${escapeHtml(lib.interest || "없음")})로 AI가 단계별 코딩 프로젝트를 만들어요</small></div>
-      <button class="btn btn-submit" type="button" data-act="gen">🎲 관심사로 새 프로젝트 만들기</button>
-      ${lib.projects.length ? `<div class="project-grid">${lib.projects.map(p => `
+  // 후보는 3칸으로 보여주고, 오른쪽 아래 🔄 으로 한 번만 새로 뽑을 수 있다 (새로 뽑은 후보 묶음을 이 기기에 기억)
+  const STUDIO_SLOTS = 3;
+  const REROLL_KEY = "kkang_studio_reroll_v1";
+  const idsKey = (list) => list.map(p => p.id).sort().join(",");
+  const rerollUsed = (cands) => { try { return !!cands.length && localStorage.getItem(REROLL_KEY) === idsKey(cands); } catch (e) { return false; } };
+  const markReroll = (cands) => { try { localStorage.setItem(REROLL_KEY, idsKey(cands)); } catch (e) { /* 무시 */ } };
+
+  function studioCardHtml(p) {
+    return `
         <div class="card project-card ${p.status === "completed" ? "completed" : ""}">
           <div class="project-card-top"><span class="project-emoji">🤖</span><span class="concept-pill">${STUDIO_STATUS[p.status] || p.status}</span></div>
           <div class="note-title">${escapeHtml(p.title)}</div>
@@ -155,42 +160,77 @@
           <div class="project-card-foot"><small>단계 ${p.completedSteps} / ${p.steps.length}</small>
             <span>${p.status === "candidate" ? `<button class="btn btn-secondary btn-sm" type="button" data-save="${escapeHtml(p.id)}">보관</button>` : ""}
             <button class="btn btn-run" type="button" data-start="${escapeHtml(p.id)}" data-status="${p.status}">${p.status === "active" || p.status === "completed" ? "열기" : "시작하기"} ▶</button></span></div>
-        </div>`).join("")}</div>` : '<div class="room-note">아직 만든 프로젝트가 없어요.</div>'}`;
-    const gen = box.querySelector('[data-act="gen"]');
-    gen.addEventListener("click", async () => {
-      gen.disabled = true;
+        </div>`;
+  }
+
+  async function renderStudio(box) {
+    let lib;
+    try {
+      lib = await api("/api/studio");
+    } catch (err) {
+      box.innerHTML = `<div class="room-card-title">🤖 AI 맞춤 프로젝트</div>${errorHtml(err)}`;
+      return;
+    }
+    const cands = lib.projects.filter(p => p.status === "candidate").slice(0, STUDIO_SLOTS);
+    const kept = lib.projects.filter(p => p.status !== "candidate");
+    const used = rerollUsed(cands);
+    box.innerHTML = `
+      <div class="room-card-title">🤖 AI 맞춤 프로젝트 <small class="text-dim">관심사(${escapeHtml(lib.interest || "없음")})로 AI가 단계별 코딩 프로젝트를 만들어요 · 마음에 드는 후보는 [보관]하면 프로젝트 보관함에 들어가요</small></div>
+      <button class="btn btn-submit" type="button" data-act="gen">🎲 관심사로 새 프로젝트 만들기</button>
+      ${cands.length ? `<div class="bk-cand-wrap">
+        <div class="project-grid bk-cand-grid">${cands.map(studioCardHtml).join("")}${
+          Array.from({ length: STUDIO_SLOTS - cands.length }, () => '<div class="card project-card bk-cand-empty"><span>🤖</span><small>AI가 다른 후보를 고민 중이에요</small></div>').join("")}</div>
+        <button class="bk-reroll" type="button" data-act="reroll" ${used ? "disabled" : ""}
+          title="${used ? "후보는 한 번만 새로 뽑을 수 있어요" : "후보 새로 뽑기 (한 번)"}" aria-label="후보 새로 뽑기">🔄<small>${used ? "새로고침 완료" : "새로 뽑기 1회"}</small></button>
+      </div>` : `<div class="room-note">${kept.length ? "새 후보가 없어요. 위 버튼으로 만들어 보세요." : "아직 만든 프로젝트가 없어요."}</div>`}`;
+
+    // 보관 · 진행 중 · 완성한 AI 프로젝트는 아래 '📁 프로젝트 보관함'에 함께 보여준다
+    const shelf = document.querySelector('#project-view [data-role="studio-shelf"]');
+    if (shelf) shelf.innerHTML = kept.map(studioCardHtml).join("");
+    const wire = (root) => {
+      root.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", async () => {
+        b.disabled = true;
+        try {
+          await api(`/api/studio/${encodeURIComponent(b.dataset.save)}/save`, { method: "POST" });
+          showToast("📁 프로젝트 보관함에 넣었어요!", "success", 2200);
+          renderStudio(box);
+        } catch (err) {
+          b.disabled = false;
+          showToast(escapeHtml(err.message), "error");
+        }
+      }));
+      root.querySelectorAll("[data-start]").forEach(b => b.addEventListener("click", async () => {
+        const id = b.dataset.start;
+        if (b.dataset.status === "active" || b.dataset.status === "completed") {
+          openStudio(lib.projects.find(p => p.id === id));
+          return;
+        }
+        b.disabled = true;
+        try {
+          openStudio(await api(`/api/studio/${encodeURIComponent(id)}/start`, { method: "POST" }));
+        } catch (err) {
+          b.disabled = false;
+          showToast(escapeHtml(err.message), "error");
+        }
+      }));
+    };
+    wire(box);
+    if (shelf) wire(shelf);
+
+    const generate = async (btn, isReroll) => {
+      btn.disabled = true;
       try {
-        await api("/api/studio/generate", { method: "POST", body: { requestId: newKey() } });
+        const next = await api("/api/studio/generate", { method: "POST", body: { requestId: newKey() } });
+        if (isReroll) markReroll(next.projects.filter(p => p.status === "candidate").slice(0, STUDIO_SLOTS));
         renderStudio(box);
       } catch (err) {
-        gen.disabled = false;
+        btn.disabled = false;
         showToast(escapeHtml(err.message), "error");
       }
-    });
-    box.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", async () => {
-      b.disabled = true;
-      try {
-        await api(`/api/studio/${encodeURIComponent(b.dataset.save)}/save`, { method: "POST" });
-        renderStudio(box);
-      } catch (err) {
-        b.disabled = false;
-        showToast(escapeHtml(err.message), "error");
-      }
-    }));
-    box.querySelectorAll("[data-start]").forEach(b => b.addEventListener("click", async () => {
-      const id = b.dataset.start;
-      if (b.dataset.status === "active" || b.dataset.status === "completed") {
-        openStudio(lib.projects.find(p => p.id === id));
-        return;
-      }
-      b.disabled = true;
-      try {
-        openStudio(await api(`/api/studio/${encodeURIComponent(id)}/start`, { method: "POST" }));
-      } catch (err) {
-        b.disabled = false;
-        showToast(escapeHtml(err.message), "error");
-      }
-    }));
+    };
+    box.querySelector('[data-act="gen"]').addEventListener("click", (e) => generate(e.currentTarget, false));
+    const reroll = box.querySelector('[data-act="reroll"]');
+    if (reroll) reroll.addEventListener("click", () => { if (!rerollUsed(cands)) generate(reroll, true); });
   }
 
   function openStudio(project) {

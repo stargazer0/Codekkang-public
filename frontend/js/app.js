@@ -126,7 +126,7 @@ async function api(path, { method = "GET", body } = {}) {
     err.status = res.status;
     throw err;
   }
-  // 학습 결과(오답 · 과제 실패 · 출석 인정 등)를 깡교수님 멘토(mentor.js)가 듣고 도와준다
+  // 학습 결과(정답 · 오답 · 과제 실패 등)를 깡교수님 표정(kkang-face.js) 등이 듣는다
   try { window.dispatchEvent(new CustomEvent("kkang:api", { detail: { path, method, body, data } })); } catch (e) { /* 무시 */ }
   return data;
 }
@@ -338,7 +338,6 @@ function renderUserWidget(user) {
       ? `EXP ${user.exp} / ${user.next_level_exp} (다음 레벨까지 ${user.next_level_exp - user.exp})`
       : `EXP ${user.exp} (최고 레벨 달성!)`;
   }
-  document.getElementById("user-coins-display").textContent = user.coins ?? 0;
   const bag = user.consumables || {};
   document.getElementById("user-hint-display").textContent = bag.hint ?? 0;
   // 여러 창에 흩어진 아이템 개수 표시 (data-bag="hint" / "fifty" / "booster")
@@ -423,7 +422,6 @@ function formatRewards(rewards) {
   if (!rewards) return "";
   const parts = [];
   if (rewards.exp) parts.push(`+${rewards.exp} EXP`);
-  if (rewards.coins) parts.push(`🪙 +${rewards.coins}`);
   if (rewards.hint) parts.push(`💡 힌트권 +${rewards.hint}`);
   return parts.join(" · ");
 }
@@ -841,24 +839,6 @@ function setupProfileUI() {
     }
   });
 
-  document.getElementById("profile-avatar-file").addEventListener("change", async (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
-    showError("");
-    try {
-      const dataUrl = await resizeImageToDataUrl(file, 256);
-      const user = await api("/api/user/avatar", { method: "POST", body: { image_data: dataUrl } });
-      STATE.user = user;
-      renderUserWidget(user);
-      refreshProfilePreview();
-      showToast("📸 프로필 사진을 바꿨어요!", "success");
-    } catch (err) {
-      showError(err.message);
-    }
-  });
-
-
   const logout = async () => {
     try { await api("/api/auth/logout", { method: "POST" }); } catch (err) { /* 이미 만료된 토큰이어도 로그아웃 진행 */ }
     setToken(null);
@@ -909,7 +889,28 @@ function openProfileModal() {
   if (!user) return;
   document.getElementById("profile-error").textContent = "";
   refreshProfilePreview();
+  renderProfileTier();
   document.getElementById("profile-modal").classList.add("open");
+}
+
+// 프로필 설정: 사진 바꾸기 자리에 등급 별칭(새싹 탐험가 등) · 레벨 · 다음 레벨까지 EXP · 호칭
+function renderProfileTier() {
+  const box = document.getElementById("profile-tier");
+  const user = STATE.user;
+  if (!box || !user) return;
+  const raw = user.tier_name || "새싹 탐험가 (Lv.1)";
+  const name = raw.replace(/\s*\(Lv\.\d+\)\s*$/, "");
+  const lv = user.level || Number((raw.match(/Lv\.(\d+)/) || [])[1]) || 1;
+  const cur = user.curr_level_exp || 0;
+  const next = user.next_level_exp;
+  const exp = user.exp || 0;
+  const pct = next ? Math.max(0, Math.min(100, Math.round(((exp - cur) / Math.max(1, next - cur)) * 100))) : 100;
+  box.innerHTML = `
+    <small class="profile-tier-label">내 등급</small>
+    <strong class="profile-tier-name">${escapeHtml(name)}</strong>
+    <span class="profile-tier-lv">Lv.${lv}${user.title ? ` · ${escapeHtml(user.title.emoji || "")} ${escapeHtml(user.title.name)}` : ""}</span>
+    <div class="profile-tier-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+    <small class="text-dim">${next ? `다음 레벨까지 ${Math.max(0, next - exp)} EXP` : "최고 레벨이에요!"}</small>`;
 }
 
 function openAccountModal() {
@@ -925,40 +926,9 @@ function openAccountModal() {
   document.getElementById("account-modal").classList.add("open");
 }
 
-// 업로드 전에 브라우저에서 가운데를 정사각형으로 잘라 size×size로 축소
-function resizeImageToDataUrl(file, size) {
-  return new Promise((resolve, reject) => {
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
-      reject(new Error("PNG, JPG, WEBP 이미지만 올릴 수 있어요."));
-      return;
-    }
-    if (file.size > 15 * 1024 * 1024) {
-      reject(new Error("15MB 이하의 이미지를 골라주세요."));
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const side = Math.min(img.width, img.height);
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
-      URL.revokeObjectURL(url);
-      let data = canvas.toDataURL("image/webp", 0.85);
-      if (!data.startsWith("data:image/webp")) data = canvas.toDataURL("image/jpeg", 0.85);
-      resolve(data);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("이미지를 읽을 수 없어요."));
-    };
-    img.src = url;
-  });
-}
 
 /* ========================================================
-   11. MY ROOM (출석 · 퀘스트 · 아바타 · 텃밭 · 상점 · 리그)
+   11. MY ROOM (출석 · 퀘스트 · 아바타 · 텃밭 · 리그)
    ======================================================== */
 function setupRoomUI() {
   document.getElementById("btn-claim-chest").addEventListener("click", () => claimQuestChest());
@@ -995,7 +965,6 @@ function renderRoom() {
   document.getElementById("room-stat-attend").textContent = `${user.total_attendance || 0}일`;
   document.getElementById("room-stat-streak").textContent = `${user.streak || 0}일`;
   document.getElementById("room-stat-grade").textContent = GRADE_LABELS[user.skill_level || 0] || "-";
-  document.getElementById("room-stat-coins").textContent = `🪙 ${user.coins || 0}`;
 
   // 연속 출석이 끊겼으면 복구권 안내
   const restoreBox = document.getElementById("room-streak-restore");
@@ -1003,10 +972,10 @@ function renderRoom() {
   restoreBox.hidden = !(user.streak_lost > 0);
   if (user.streak_lost > 0) {
     document.getElementById("room-streak-restore-msg").textContent =
-      `${user.streak_lost}일 연속 기록이 끊겼어요. 복구권(🪙${restorePrice})을 쓰면 ${user.streak_lost + (user.streak || 0)}일 연속으로 되살아나요.`;
+      `${user.streak_lost}일 연속 기록이 끊겼어요. 복구권을 쓰면 ${user.streak_lost + (user.streak || 0)}일 연속으로 되살아나요.`;
     const btn = document.getElementById("btn-streak-restore");
     btn.disabled = user.coins < restorePrice;
-    btn.textContent = user.coins < restorePrice ? `코인 부족 (🪙${restorePrice} 필요)` : `🔥 복구권으로 되살리기 (🪙${restorePrice})`;
+    btn.textContent = user.coins < restorePrice ? "아직 복구권을 쓸 수 없어요" : "🔥 복구권으로 되살리기";
   }
 
   renderBuddyPicker(document.getElementById("room-buddy-picker"));
@@ -1029,7 +998,6 @@ function renderRoom() {
   chestBtn.textContent = quests.claimed ? "✅ 오늘 상자를 열었어요" : (quests.all_done ? "🎁 보상 상자 열기!" : "🎁 퀘스트를 모두 완료하면 열 수 있어요");
 
   renderBadges();
-  renderItemShop();
 }
 
 function renderQuestList(el, quests) {
@@ -1054,7 +1022,7 @@ function renderQuestList(el, quests) {
   footer.className = "quest-footer";
   footer.textContent = quests.claimed
     ? "오늘의 보상 상자를 이미 열었어요."
-    : `모두 완료하면 보상 상자: +${r.exp} EXP · 🪙${r.coins + 30} · 💡힌트권 ${r.hint}`;
+    : `모두 완료하면 보상 상자: +${r.exp} EXP · 💡힌트권 ${r.hint}`;
   el.appendChild(footer);
 }
 
@@ -1122,61 +1090,6 @@ async function setTitle(titleId) {
     showToast(escapeHtml(err.message), "error");
   }
 }
-
-// 아이템 상점: 힌트권 · 학습 찬스 아이템 · 묶음 · 스트릭 보호권
-function renderItemShop() {
-  const { user, catalog } = STATE.room;
-  const grid = document.getElementById("room-item-grid");
-  grid.innerHTML = "";
-  const bag = user.consumables || {};
-
-  const addCard = ({ id, emoji, name, desc, price, owned, disabledReason }) => {
-    const card = document.createElement("div");
-    card.className = "shop-card item-card";
-    const poor = user.coins < price;
-    card.innerHTML = `
-      <span class="shop-emoji">${emoji}</span>
-      <span class="shop-name">${escapeHtml(name)}</span>
-      <small class="item-desc">${escapeHtml(desc)}</small>
-      <small class="item-owned">${escapeHtml(owned)}</small>
-      <button class="btn btn-run" type="button" ${disabledReason || poor ? "disabled" : ""}>${disabledReason || `🪙 ${price} 구매`}</button>
-    `;
-    card.querySelector("button").addEventListener("click", () => buyItem(id));
-    grid.appendChild(card);
-  };
-
-  Object.entries(catalog.consumables).forEach(([id, it]) => {
-    addCard({ id, emoji: it.emoji, name: it.name, desc: it.desc, price: it.price, owned: `보유 ${bag[id] || 0}개` });
-  });
-  Object.entries(catalog.bundles).forEach(([id, it]) => {
-    addCard({ id, emoji: `${it.emoji}×3`, name: it.name, desc: it.desc, price: it.price, owned: `보유 힌트권 ${bag.hint || 0}장` });
-  });
-  const sf = catalog.streak_freeze;
-  addCard({
-    id: "streak_freeze", emoji: "🧊", name: "스트릭 보호권", price: sf.price,
-    desc: "출석을 하루 놓쳐도 연속 기록을 지켜줘요",
-    owned: `보유 ${user.streak_freezes}/${sf.max}`,
-    disabledReason: user.streak_freezes >= sf.max ? "최대 보유" : ""
-  });
-  const sr = catalog.streak_restore;
-  if (sr) addCard({
-    id: "streak_restore", emoji: "🔥", name: "스트릭 복구권", price: sr.price,
-    desc: "이미 끊긴 연속 출석을 끊기기 전 기록으로 되살려요",
-    owned: user.streak_lost > 0 ? `되살릴 기록: ${user.streak_lost}일` : "끊긴 기록 없음",
-    disabledReason: user.streak_lost > 0 ? "" : "끊긴 기록 없음"
-  });
-}
-
-async function buyItem(itemId) {
-  try {
-    const res = await api("/api/shop/buy", { method: "POST", body: { item_id: itemId } });
-    showToast(escapeHtml(res.message), "success");
-    applyRewardResponse(res);
-  } catch (err) {
-    showToast(escapeHtml(err.message), "error");
-  }
-}
-
 
 async function loadLeague() {
   const list = document.getElementById("room-league-list");

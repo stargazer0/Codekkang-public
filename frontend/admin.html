@@ -4,74 +4,153 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>CcleCcle 관리자</title>
-  <link rel="stylesheet" href="css/style.css">
+  <title>코드깡 관리자</title>
+  <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="css/style.css?v=20261209q">
+  <link rel="stylesheet" href="css/theme-xp.css?v=20261209q">
+  <link rel="stylesheet" href="css/admin.css?v=20261209q">
 </head>
 
-<body>
-  <header class="navbar">
-    <a class="nav-brand admin-brand" href="./" title="학습 화면으로 돌아가기">
-      <span class="admin-brand-icon">🛠️</span>
-      <div>
-        <div class="brand-title">CcleCcle 관리자</div>
+<body class="admin-xp">
+  <main class="admin-desk">
+    <!-- 관리자가 아닐 때 -->
+    <div class="admin-window admin-blocked" id="admin-blocked" style="display:none;" role="alertdialog" aria-labelledby="admin-blocked-title">
+      <div class="xp-titlebar">
+        <span class="admin-title-icon" aria-hidden="true">🛠️</span>
+        <span class="xp-title-text" id="admin-blocked-title">코드깡 관리자</span>
       </div>
-    </a>
-    <div class="user-widget">
-      <span class="admin-me" id="admin-me"></span>
-      <a class="btn btn-secondary" href="./">← 학습 화면으로</a>
-    </div>
-  </header>
-
-  <main class="main-content admin-main">
-    <div class="admin-blocked card" id="admin-blocked" style="display:none;">
-      <h2>관리자만 볼 수 있는 페이지예요</h2>
-      <p id="admin-blocked-msg"></p>
-      <a class="btn btn-submit" href="./">학습 화면으로 이동</a>
-    </div>
-
-    <section id="admin-panel" style="display:none;">
-      <div class="notes-header">
+      <div class="admin-blocked-body">
+        <div class="admin-blocked-icon" aria-hidden="true">⚠️</div>
         <div>
-          <h2 class="section-title">사용자 관리</h2>
-          <p class="section-desc">회원 목록을 확인하고, 계정을 삭제하거나 비밀번호를 초기화할 수 있어요.</p>
+          <h2>관리자만 볼 수 있는 페이지예요</h2>
+          <p id="admin-blocked-msg"></p>
+          <a class="btn btn-submit" href="./">학습 화면으로 이동</a>
         </div>
-        <div class="admin-toolbar">
-          <input class="form-input" id="admin-search" placeholder="아이디·닉네임 검색" aria-label="사용자 검색">
-          <button class="btn btn-secondary" id="admin-refresh" type="button">새로고침</button>
+      </div>
+    </div>
+
+    <!-- 사용자 관리 창 -->
+    <section class="admin-window" id="admin-panel" style="display:none;" aria-labelledby="admin-title">
+      <div class="xp-titlebar">
+        <span class="admin-title-icon" aria-hidden="true">🛠️</span>
+        <span class="xp-title-text" id="admin-title">코드깡 관리자</span>
+        <span class="xp-title-btns"><a class="xp-close admin-close" href="./" aria-label="관리자 페이지 닫고 학습 화면으로" title="학습 화면으로">×</a></span>
+      </div>
+
+      <div class="admin-toolbar">
+        <a class="btn btn-secondary" href="./">← 학습 화면으로</a>
+        <span class="admin-toolbar-sep" aria-hidden="true"></span>
+        <label class="admin-search"><span>검색</span>
+          <input class="form-input" id="admin-search" placeholder="아이디·닉네임" aria-label="사용자 검색"></label>
+        <button class="btn btn-secondary" id="admin-refresh" type="button">🔄 새로고침</button>
+        <span class="admin-me" id="admin-me"></span>
+      </div>
+
+      <nav class="admin-tabs" role="tablist" aria-label="관리 메뉴">
+        <button type="button" role="tab" class="admin-tab active" data-tab="dash" aria-selected="true">📊 학습 통계</button>
+        <button type="button" role="tab" class="admin-tab" data-tab="users" aria-selected="false">👥 회원 관리</button>
+        <button type="button" role="tab" class="admin-tab" data-tab="log" aria-selected="false">📜 작업 기록</button>
+      </nav>
+
+      <div class="admin-body">
+        <!-- 학습 통계 -->
+        <div class="admin-page" data-page="dash">
+          <div class="admin-summary" id="admin-summary"></div>
+          <div class="admin-dash-grid">
+            <fieldset class="admin-group">
+              <legend>많이 틀리는 개념</legend>
+              <ol class="admin-bars" id="admin-wrong-concepts"></ol>
+            </fieldset>
+            <fieldset class="admin-group">
+              <legend>최근 7일 활동 회원</legend>
+              <div class="admin-cols" id="admin-daily"></div>
+            </fieldset>
+            <fieldset class="admin-group">
+              <legend>많이 틀리는 문제 (오답률 순)</legend>
+              <div class="admin-table-wrap">
+                <table class="admin-table">
+                  <thead><tr><th>#</th><th>문제</th><th>메뉴</th><th>푼 횟수</th><th>오답률</th></tr></thead>
+                  <tbody id="admin-wrong-problems"></tbody>
+                </table>
+              </div>
+              <div class="admin-pager" id="admin-wrong-pager">
+                <button type="button" class="btn btn-secondary" data-page="-1" aria-label="이전 문제들">◀</button>
+                <span class="admin-pager-info" aria-live="polite"></span>
+                <button type="button" class="btn btn-secondary" data-page="1" aria-label="다음 문제들">▶</button>
+              </div>
+            </fieldset>
+            <fieldset class="admin-group">
+              <legend>메뉴별 학습량 (이번 달 풀이 수)</legend>
+              <ol class="admin-bars blue" id="admin-menu-usage"></ol>
+            </fieldset>
+          </div>
+        </div>
+
+        <!-- 회원 관리 -->
+        <div class="admin-page" data-page="users" hidden>
+          <div class="admin-filter-bar" id="admin-filter-bar" hidden><span></span>
+            <button type="button" class="btn btn-secondary">✕ 전체 보기</button></div>
+          <fieldset class="admin-group">
+            <legend>회원 목록</legend>
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>아이디</th>
+                    <th>닉네임</th>
+                    <th>상태</th>
+                    <th>레벨 / EXP</th>
+                    <th>정답률</th>
+                    <th>통과 과제</th>
+                    <th>가입일</th>
+                    <th>최근 활동</th>
+                    <th>관리</th>
+                  </tr>
+                </thead>
+                <tbody id="admin-user-rows"></tbody>
+              </table>
+            </div>
+          </fieldset>
+        </div>
+
+        <!-- 작업 기록 -->
+        <div class="admin-page" data-page="log" hidden>
+          <fieldset class="admin-group">
+            <legend>관리자 작업 기록 (최근 200건)</legend>
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead><tr><th>시간</th><th>관리자</th><th>작업</th><th>대상</th><th>내용</th></tr></thead>
+                <tbody id="admin-log-rows"></tbody>
+              </table>
+            </div>
+          </fieldset>
         </div>
       </div>
 
-      <div class="admin-summary" id="admin-summary"></div>
-
-      <div class="card admin-table-card">
-        <table class="admin-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>아이디</th>
-              <th>닉네임</th>
-              <th>레벨 / EXP</th>
-              <th>코인</th>
-              <th>통과 과제</th>
-              <th>기타 학습 기록</th>
-              <th>가입일</th>
-              <th>최근 활동</th>
-              <th>관리</th>
-            </tr>
-          </thead>
-          <tbody id="admin-user-rows"></tbody>
-        </table>
+      <div class="admin-statusbar">
+        <span id="admin-status">불러오는 중...</span>
+        <span>임시 데이터로 동작해요 · 실제 회원 관리는 백엔드 연결 후</span>
       </div>
     </section>
   </main>
 
+  <footer class="admin-taskbar">
+    <a class="admin-start" href="./"><img src="img/favicon.svg" alt="" width="18" height="18"> 시작</a>
+    <span class="admin-task">🛠️ 코드깡 관리자</span>
+    <span class="admin-clock" id="admin-clock"></span>
+  </footer>
+
+  <!-- XP 대화상자 (회원 상세 · 정지 · 확인) -->
+  <div class="admin-dialog-layer" id="admin-dialog-layer" hidden></div>
+
   <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
-  <script src="js/config.js"></script>
-  <script src="js/mock/mock-data.js"></script>
-  <script src="js/mock/mock-api.js"></script>
-  <script src="js/backend-api.js"></script>
-  <script src="js/api-client.js"></script>
-  <script src="js/admin.js"></script>
+  <script src="js/config.js?v=20261209q"></script>
+  <script src="js/mock/mock-data.js?v=20261209q"></script>
+  <script src="js/mock/mock-api.js?v=20261209q"></script>
+  <script src="js/backend-api.js?v=20261209q"></script>
+  <script src="js/api-client.js?v=20261209q"></script>
+  <script src="js/admin.js?v=20261209q"></script>
 </body>
 
 </html>

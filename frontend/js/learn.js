@@ -381,7 +381,7 @@ function draftKey(taskId) {
 function mountTaskEditor(box, task, { onPassed } = {}) {
   const rewardTag = () => task.cleared
     ? '<span class="cleared-tag">✓ 통과함</span>'
-    : `<span class="reward-tag">첫 통과 +${task.exp} EXP · 🪙10</span>`;
+    : `<span class="reward-tag">첫 통과 +${task.exp} EXP</span>`;
   box.innerHTML = `
     <div class="code-mission task-box">
       <div class="code-mission-head">
@@ -567,7 +567,7 @@ function renderDailyProgress() {
       `<span class="daily3-step ${it.result ? (it.result.correct ? "ok" : "miss") : ""}" title="${escapeHtml(DAILY_LABELS[i] || "")}">${it.result ? (it.result.correct ? "✓" : "✗") : i + 1}</span>`).join("")}</div>
     <div class="daily3-status">${d.completed
       ? "🎉 오늘의 3제 완주! 틀린 문제는 오답 노트에 모아뒀어요. 내일 또 만나요."
-      : `${answered} / ${d.items.length} 풀었어요 · 완주하면 +${r.exp} EXP · 🪙${r.coins} · 💡${r.hint}`}</div>
+      : `${answered} / ${d.items.length} 풀었어요 · 완주하면 +${r.exp} EXP · 💡${r.hint}`}</div>
   `;
 }
 
@@ -1202,7 +1202,7 @@ function renderDesign() {
       <div class="game-hud">
         <div>
           <span class="hud-stage-title">${S.emoji} ${escapeHtml(S.title)}</span>
-          ${S.passed ? '<span class="cleared-tag">✓ 합격한 설계</span>' : '<span class="reward-tag">첫 합격 +30 EXP · 🪙15</span>'}
+          ${S.passed ? '<span class="cleared-tag">✓ 합격한 설계</span>' : '<span class="reward-tag">첫 합격 +30 EXP</span>'}
           <div class="hud-stage-desc">${levelBadge(S.level)} · 80점 이상이면 합격</div>
         </div>
       </div>
@@ -1506,6 +1506,7 @@ function renderProjectHome() {
       <div data-role="brief"></div>
     </div>
     <div class="room-card-title project-shelf-title">📁 프로젝트 보관함 ${myLv ? `<small class="text-dim">내 수준(${LEVEL_NAME[myLv]})에 맞는 프로젝트부터 보여줘요</small>` : ""}</div>
+    ${courses && window.BackendFeatures ? '<div class="project-grid studio-shelf" data-role="studio-shelf"></div>' : ""}
     <div class="project-grid">${ordered.map(p => {
       const fit = myLv && p.level === myLv && !p.completed;
       return `
@@ -1640,7 +1641,7 @@ function renderProject() {
       <div>
         <span class="hud-stage-title">${P.emoji} ${escapeHtml(P.title)}</span>
         <span class="concept-pill">${escapeHtml(themes[P.theme] || P.theme)}</span>
-        ${P.completed ? '<span class="cleared-tag">✅ 과제 완료</span>' : '<span class="reward-tag">완성 보상 +50 EXP · 🪙30 · 💡1</span>'}
+        ${P.completed ? '<span class="cleared-tag">✅ 과제 완료</span>' : '<span class="reward-tag">완성 보상 +50 EXP · 💡1</span>'}
         <div class="hud-stage-desc">${escapeHtml(P.goal)}</div>
       </div>
       ${levelBadge(P.level)}

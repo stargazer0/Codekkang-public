@@ -46,6 +46,7 @@ services:
       COURSEWORK_AI_ENDPOINT: ${COURSEWORK_AI_ENDPOINT:-}
       COURSEWORK_AI_API_KEY: ${COURSEWORK_AI_API_KEY:-}
       COURSEWORK_AI_UDS: ${COURSEWORK_AI_UDS:-}
+      COURSEWORK_AI_ALLOW_CAMPUS_HTTP: ${COURSEWORK_AI_ALLOW_CAMPUS_HTTP:-false}
     volumes:
       - "${COURSEWORK_TUNNEL_SOURCE:-coursework-tunnel}:/run/ccleccle-coursework:ro"
     ports:

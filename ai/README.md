@@ -80,6 +80,21 @@ python -m backend.app.integrations.coursework_ai --endpoint http://127.0.0.1:280
 
 도구는 응답의 요청 ID와 단계가 맞는지, 기준표 배점 합계가 100인지, 채점 항목이 기준표와 일치하고 합계가 총점과 같은지 확인합니다. 정상 응답의 모델 ID와 서버 지연을 출력하고, 연결·인증·응답 오류는 단계와 오류 유형만 기록합니다. 과제 발행이나 학습 기록 저장은 기존 앱에서 계속 담당합니다.
 
+### demo-server 직접 연결
+
+학과에서 유효한 인증서를 사용하는 HTTPS 진입점을 제공하면 `COURSEWORK_AI_ENDPOINT`에 해당 `https://…/ai` 주소를 지정하고 `COURSEWORK_AI_UDS`와 `COURSEWORK_TUNNEL_SOURCE`를 비웁니다. 학과 쪽 HTTPS 프록시는 인증서가 가리키는 호스트 이름과 외부에서 접근할 수 있는 TLS 리스너가 필요합니다. 같은 장비 또는 승인된 사설망 경로에서 기존 HTTP 18080로 요청을 전달할 수 있어 AI 서버 애플리케이션 코드 수정은 필요하지 않습니다.
+
+HTTPS 진입점이 준비되기 전, 명시적으로 승인된 평문 연결에는 아래 배포 환경을 사용합니다. 이 경우 공인망에서 `X-API-Key`와 제출 코드가 암호화 없이 전송됩니다. 허용 설정은 아래의 학과 API 주소에만 적용됩니다.
+
+```dotenv
+COURSEWORK_AI_ENDPOINT=http://campus.example.invalid:18080/ai
+COURSEWORK_AI_ALLOW_CAMPUS_HTTP=true
+COURSEWORK_AI_UDS=
+COURSEWORK_TUNNEL_SOURCE=
+```
+
+기존 `COURSEWORK_AI_API_KEY`는 소유자만 읽는 배포 환경 파일에서 관리합니다. 설정을 적용하려면 웹 컨테이너를 다시 생성합니다. HTTPS 또는 SSH로 복귀할 때 `COURSEWORK_AI_ALLOW_CAMPUS_HTTP=false`로 설정합니다.
+
 ### demo-server 임시 SSH 경로
 
 demo-server에서 `127.0.0.1:28080`를 열어 `campus.example.invalid`의 SSH 세션을 통해 학과 서버 안의 `127.0.0.1:18080`로 전달합니다. 제어 소켓과 검증용 호스트 키는 `~/.local/state/ccleccle/department-tunnel/`에 둡니다. SSH 세션이 끊긴 뒤 다시 연결하려면 학과 계정 인증이 필요합니다.
@@ -109,7 +124,7 @@ COURSEWORK_TUNNEL_SOURCE=/home/deploy/.local/state/ccleccle/department-tunnel/we
 
 학과의 정식 과제 서버는 `POST /ai`를 처리합니다. 같은 포트를 모델 벤치마크가 사용하는 동안에는 SSH와 모델 상태 검사가 성공해도 이 경로에서 HTTP 404가 발생할 수 있습니다. `GET /health`에서 과제 서버의 `fake` 값을 확인하고, 실제 연동 검증에는 생성·채점 응답과 DB에 저장된 요청 ID를 대조합니다.
 
-demo-server의 배포 체크아웃에서 `python3.12 infra/deploy/verify-coursework.py --wait`를 실행하면 정식 서비스가 준비된 뒤 시험 계정 하나로 자동 선택과 직접 선택을 각각 검증하고 종료합니다. 각 과제에 간단한 함수를 제출하고, 같은 답안의 재제출과 재로그인 후 점수를 DB의 채점 기록 한 건 및 학과 서버의 요청 ID와 대조합니다.
+demo-server의 배포 체크아웃에서 `python3.12 infra/deploy/verify-coursework.py --wait`를 실행하면 웹 컨테이너에 설정된 연결을 통해 학과 API의 상태를 확인합니다. 서비스가 준비되면 시험 계정 하나로 자동 선택과 직접 선택을 각각 검증하고 종료합니다. 각 과제에 간단한 함수를 제출하고, 같은 답안의 재제출과 재로그인 후 점수를 DB의 채점 기록 한 건 및 학과 서버의 요청 ID와 대조합니다.
 
 
 ### 공개 사본의 SSH 설정

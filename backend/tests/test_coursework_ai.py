@@ -130,6 +130,29 @@ def test_public_plain_http_requires_an_explicit_transport_choice():
     CourseworkClient("http://127.0.0.1:18080/ai", KEY)
 
 
+@pytest.mark.parametrize("endpoint, enabled, accepted", [
+    ("http://campus.example.invalid:18080/ai", "true", True),
+    ("http://campus.example.invalid:18080/ai", "false", False),
+    ("http://campus.example.invalid:18081/ai", "true", False),
+    ("http://department.test:18080/ai", "true", False),
+    ("https://department.test/ai", "false", True),
+])
+def test_campus_http_opt_in_only_applies_to_the_approved_endpoint(monkeypatch, endpoint, enabled, accepted):
+    from backend.app.integrations.coursework_ai import CourseworkError, configured_client
+
+    monkeypatch.setenv("COURSEWORK_AI_ENDPOINT", endpoint)
+    monkeypatch.setenv("COURSEWORK_AI_API_KEY", KEY)
+    monkeypatch.setenv("COURSEWORK_AI_ALLOW_CAMPUS_HTTP", enabled)
+    monkeypatch.delenv("COURSEWORK_AI_PRIVATE_HTTP", raising=False)
+    monkeypatch.delenv("COURSEWORK_AI_UDS", raising=False)
+    if accepted:
+        client = configured_client()
+        assert client.endpoint == endpoint and client.uds is None
+    else:
+        with pytest.raises(CourseworkError, match="unconfigured"):
+            configured_client()
+
+
 def test_real_coursework_validates_generation_and_grades_learner_evidence(monkeypatch):
     from backend.app.integrations import coursework_ai as ai
 

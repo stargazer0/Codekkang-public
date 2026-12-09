@@ -2,26 +2,37 @@
 
 import argparse
 import json
-import os
 from pathlib import Path
 import secrets
 import subprocess
-import sys
 from time import sleep
-from urllib.error import URLError
-from urllib.request import ProxyHandler, build_opener
 from uuid import UUID, uuid4
 
 
-def department_ready():
+def department_model(department):
+    import httpx
+
+    health = department.endpoint.removesuffix("/ai") + "/health"
+    transport = httpx.HTTPTransport(uds=department.uds) if department.uds else None
     try:
-        client = build_opener(ProxyHandler({}))
-        with client.open("http://127.0.0.1:28080/health", timeout=5) as response:
-            state = json.loads(response.read(4096))
-        return (isinstance(state, dict) and state.get("ok") is True
-                and state.get("fake") is False and bool(state.get("model")))
-    except (OSError, URLError, ValueError):
-        return False
+        with httpx.Client(transport=transport, trust_env=False, timeout=8) as client:
+            with client.stream("GET", health, headers={"Accept-Encoding": "identity"}) as response:
+                response.raise_for_status()
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    return None
+                data = bytearray()
+                for chunk in response.iter_raw():
+                    if len(data) + len(chunk) > 4096:
+                        return None
+                    data.extend(chunk)
+        state = json.loads(data)
+    except (httpx.HTTPError, ValueError):
+        return None
+    if isinstance(state, dict) and state.get("ok") is True and state.get("fake") is False:
+        model = state.get("model")
+        if isinstance(model, str) and model:
+            return model
+    return None
 
 
 def verify_assignment(web, account, selected, titles, model):
@@ -64,39 +75,42 @@ def verify_assignment(web, account, selected, titles, model):
                       "stored_rows": len(rows), "relogin_verified": True}, ensure_ascii=False))
 
 
-def verify_learner():
+def verify_learner(wait):
     import httpx
 
-    uds = "/run/ccleccle-coursework/ai.sock"
-    if (os.environ.get("COURSEWORK_AI_UDS") != uds
-            or os.environ.get("COURSEWORK_AI_ENDPOINT") != "http://127.0.0.1/ai"):
-        raise RuntimeError("The deployed web service must use the department SSH socket.")
-    with httpx.Client(transport=httpx.HTTPTransport(uds=uds), trust_env=False, timeout=8) as tunnel:
-        state = tunnel.get("http://127.0.0.1/health").raise_for_status().json()
-    assert state.get("ok") is True and state.get("fake") is False and state.get("model")
+    from backend.app.integrations.coursework_ai import CourseworkError, configured_client
+
+    try:
+        department = configured_client()
+    except CourseworkError:
+        raise SystemExit("The web container's coursework connection is not configured.") from None
+    model = department_model(department)
+    if model is None:
+        if not wait:
+            raise SystemExit("The configured department endpoint is not ready in real-model mode.")
+        print("Waiting for the configured department coursework API.", flush=True)
+        while model is None:
+            sleep(60)
+            model = department_model(department)
     account = {"username": "cw_probe_" + uuid4().hex[:12], "password": secrets.token_urlsafe(24)}
     headers = {"X-Codekkang-Request": "1"}
     with httpx.Client(base_url="http://127.0.0.1:8000", trust_env=False, timeout=405, headers=headers) as web:
         web.post("/api/auth/register", json=account).raise_for_status()
         titles = web.get("/api/coursework/concepts").raise_for_status().json()["concepts"]
         for selection in ("auto", titles[0]):
-            verify_assignment(web, account, selection, titles, state["model"])
+            verify_assignment(web, account, selection, titles, model)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--wait", action="store_true", help="wait for the real SSH-forwarded coursework service")
+    parser.add_argument("--wait", action="store_true", help="wait for the configured real coursework service")
     parser.add_argument("--in-container", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.in_container:
-        verify_learner()
+        verify_learner(args.wait)
     else:
-        if not department_ready():
-            if not args.wait:
-                sys.exit("The department coursework service is not ready in real-model mode.")
-            print("Waiting for the real department coursework API.", flush=True)
-            while not department_ready():
-                sleep(60)
-        subprocess.run(["sudo", "-n", "/usr/bin/docker", "exec", "-i", "codekkang-web-1",
-                        "python", "-u", "-", "--in-container"],
-                       input=Path(__file__).read_bytes(), check=True)
+        command = ["sudo", "-n", "/usr/bin/docker", "exec", "-i", "codekkang-web-1",
+                   "python", "-u", "-", "--in-container"]
+        if args.wait:
+            command.append("--wait")
+        subprocess.run(command, input=Path(__file__).read_bytes(), check=True)

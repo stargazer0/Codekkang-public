@@ -22,6 +22,7 @@ from . import coursework_runner as runner
 
 
 UPSTREAM_ERRORS = {"bad_request", "unauthorized", "gpu_busy", "model_load_failed", "invalid_json", "timeout"}
+CAMPUS_HTTP_ENDPOINT = "http://campus.example.invalid:18080/ai"
 CONCEPTS = ["변수", "연산", "함수", "리스트", "반복문"]
 PROBLEM = {
     "story": "학습 기록 목록의 합계를 계산합니다.",
@@ -169,9 +170,11 @@ def _loopback(host):
 def configured_client():
     endpoint = os.getenv("COURSEWORK_AI_ENDPOINT", "")
     key = os.getenv("COURSEWORK_AI_API_KEY", "")
+    allow_private = os.getenv("COURSEWORK_AI_PRIVATE_HTTP", "").lower() == "true"
+    allow_campus = (endpoint == CAMPUS_HTTP_ENDPOINT
+                    and os.getenv("COURSEWORK_AI_ALLOW_CAMPUS_HTTP", "").lower() == "true")
     try:
-        return CourseworkClient(endpoint, key,
-                                allow_private_http=os.getenv("COURSEWORK_AI_PRIVATE_HTTP", "").lower() == "true",
+        return CourseworkClient(endpoint, key, allow_private_http=allow_private or allow_campus,
                                 uds=os.getenv("COURSEWORK_AI_UDS") or None)
     except ValueError:
         raise CourseworkError("coursework: unconfigured") from None

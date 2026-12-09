@@ -1,3 +1,4 @@
 backend/migrations/*.sh text eol=lf
 infra/deploy/*.sh text eol=lf
 ai/department/*.patch text eol=lf whitespace=-blank-at-eol
+ai/serving/*.sh text eol=lf

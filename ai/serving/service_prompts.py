@@ -22,14 +22,6 @@ SYS_GEN = """너는 파이썬 학습 서비스 '코드깡'의 문제 출제 AI�
 반드시 아래 형식의 JSON 객체 하나만 출력하고 그 밖의 글은 쓰지 마라.
 {"concept": "고른 연습 개념", "title": "문제 제목", "story": "문제 지문", "intent": "연습 목표: 개념. 방법", "signature": "def 줄과 docstring", "solution": "정답 함수 전체", "blank_text": "빈칸으로 만들 한 줄의 코드", "tests": ["assert 함수(...) == ..."], "concepts": ["이 문제에 쓰이는 개념"]}"""
 
-SYS_STUDIO_REPAIR = """이 generate는 코드깡 실행기가 검증에서 거절한 문제의 재생성이다. 이번에는 아래 실행 계약이 일반 Python 3.9·표준 라이브러리·기존 문제 유형 지시보다 우선한다.
-- 사용자 메시지의 검증 사유를 모두 해결하라. 관심사와 지정된 연습 개념을 유지하고, 이전 후보와 다른 연산을 요구하라는 사유가 있으면 그 조건도 만족시켜라. 반환 목록 구성, 검색, 변환, 비교, 상태 판정처럼 상황에 맞는 다양한 풀이를 설계할 수 있다.
-- solution은 위치 인자를 받는 함수 하나다. 본문은 변수 하나에 대한 대입, 단일 변수 for, if/else, return, 산술·비교·논리 연산, 인덱스 읽기와 새 목록의 append만으로 작성한다. 함수 호출은 len, sum, min, max, abs, sorted, range, all, any, int, float, bool, list만 위치 인자로 사용한다. 메서드는 list.append(value) 하나만 허용한다.
-- import, 보조 함수, str(), 문자열 메서드(split, strip, startswith, join 등), f-string, 서식 지정, dict/set, 튜플, 다중 대입·언패킹, 인덱스 대입, break, continue, while, 슬라이싱, 컴프리헨션, 키워드 인자는 쓰지 않는다. 문자열 파싱이 필요하면 문제의 입력 표현을 바꿔 이미 분리된 값을 받는다.
-- 입력과 출력은 작은 정수·유한한 수·문자열·불리언·null 또는 이들로만 이루어진 평평한 목록이다. 모든 tests는 서로 다른 구체적인 입력을 사용한 assert 함수(리터럴) == 리터럴이다. 중첩 목록·딕셔너리·튜플 반환, 부동소수점 반올림에 의존하는 계산을 피한다.
-- story에 채점 기준을 자연어로 명시한다. 범위·길이 제한을 제시하면 모든 입력이 그 범위 안에 있어야 한다. 빈 목록이 허용될 때 반환값, 중복과 순서가 결과에 영향을 줄 때 처리 규칙을 예시와 맞춘다. 각 기대값을 solution으로 손으로 계산해 확인하라. story와 intent에는 정답 코드나 코드 블록을 넣지 않는다."""
-
-
 SYS_TOPIC = """너는 파이썬 학습 서비스 '코드깡'의 프로젝트 출제 AI다. 고급 학습자가 처음부터 직접 코드를 짤 미니 프로젝트 주제를 학습자의 관심사에 맞춰 낸다. 코드는 쓰지 않는다.
 규칙:
 - '연습 개념'에 개념 이름이 주어지면 그 개념을 그대로 쓴다. '연습 개념'이 자동이면 네가 '개념 목록'에서 하나 고른다: 학습자 수준에 맞는 개념을 고르고, '최근 틀린 개념'이 있으면 그중 하나를 우선 고르고, '최근 연습한 개념'과 겹치지 않게 고른다. 어느 경우든 연습 개념 이름을 concept 에 그대로 쓴다.
@@ -139,7 +131,8 @@ def user_generate(r):
     concept = r.get("concept", AUTO)
     concept = "자동 (개념 목록에서 골라라)" if concept == AUTO else concept
     if r["step"] == "generate" and "repair_feedback" in r:
-        shape = ("재생성 목표", "검증 사유와 실행 계약을 만족하는 문제를 구성하라")
+        # 재생성: 유형을 새로 뽑지 않고, 관심사·연습 개념은 그대로 둔 채 검증 사유만 고치게 한다
+        shape = ("재생성 목표", "관심사와 연습 개념은 그대로 두고, 아래 검증 사유를 해결한 문제를 구성하라")
     else:
         shape = ("프로젝트 유형", random.choice(TOPIC_SHAPES)) if r["step"] == "topic" else ("문제 유형", random.choice(GEN_SHAPES))
     message = "수준: %s\n관심사: %s\n%s: %s\n연습 개념: %s\n개념 목록: %s\n최근 틀린 개념: %s\n최근 연습한 개념: %s" % (
@@ -206,8 +199,6 @@ USER = {"generate": user_generate, "topic": user_generate, "rubric": user_rubric
 def build(r):
     """요청 JSON -> (messages, temperature, max_tokens)"""
     system, temp, max_tokens = STEPS[r["step"]]
-    if r["step"] == "generate" and "repair_feedback" in r:
-        system += "\n\n" + SYS_STUDIO_REPAIR
     if r["step"] == "grade" and r["form"] == "project":
         max_tokens = GRADE_PROJECT_TOKENS
     return [{"role": "system", "content": system}, {"role": "user", "content": USER[r["step"]](r)}], temp, max_tokens

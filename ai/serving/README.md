@@ -19,7 +19,8 @@
 - llama-server는 TCP 포트를 열지 않고 유닉스 소켓(`run/llama.sock`, 권한 700)으로만 받습니다. 외부에 열린 포트는 18080 하나입니다.
 - 동시 슬롯 4개(컨텍스트 32768, 슬롯당 8192 토큰), 요청 하나의 처리 제한은 110초입니다.
 - 시스템 프롬프트는 학과 서버가 보관하고, 백엔드는 단계별 값만 보냅니다. `generate`·`topic`에는 서버가 문제 유형(10종)·프로젝트 유형(8종)을 무작위로 넣어 출제가 한쪽으로 쏠리지 않게 합니다.
-- 재생성 요청에 `repair_feedback`이 있으면 문제 유형 대신 검증 사유를 넣고 실행기 계약(`SYS_STUDIO_REPAIR`)을 시스템 프롬프트에 덧붙입니다. [학과 서버 패치](../department/studio-repair-feedback.patch)의 내용이며 이 코드에 반영되어 있습니다.
+- 재생성 요청에 `repair_feedback`(1~700자)이 있으면 문제 유형을 새로 뽑지 않고, 관심사·연습 개념은 그대로 둔 채 검증 사유를 해결하게 합니다. 서버 기록에는 사유 본문 대신 `repair_feedback_supplied: true`만 남깁니다.
+- 문제는 제약 없는 Python 3.9 로 출제합니다. 정답 검증과 학습자 코드 실행은 AWS 의 격리 runner 가 진짜 파이썬으로 합니다(코드깡_AWS_코드실행기_도입_작업정리 문서). 간이 실행기용 계약(`SYS_STUDIO_REPAIR`, [학과 서버 패치](../department/studio-repair-feedback.patch))은 runner 전환과 함께 뺐습니다.
 
 | 단계 | 하는 일 | temperature | max_tokens |
 | --- | --- | --- | --- |

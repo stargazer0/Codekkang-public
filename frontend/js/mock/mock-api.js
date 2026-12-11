@@ -37,7 +37,8 @@
     "/api/admin/users", "/api/admin/users/{target_id}",
     "/api/admin/users/{target_id}/admin", "/api/admin/users/{target_id}/reset-password",
     "/api/admin/users/{target_id}/suspend", "/api/admin/users/{target_id}/unsuspend",
-    "/api/admin/stats", "/api/admin/audit-logs"
+    "/api/admin/stats", "/api/admin/audit-logs",
+    "/api/admin/studio-projects", "/api/admin/studio-projects/{project_id}", "/api/admin/studio-projects/{project_id}/hide"
   ];
 
   // 관심사가 없을 때 고를 추천/랜덤 주제 (DB seeds/001_interest_topics.sql 과 같은 목록)
@@ -278,6 +279,50 @@
       daily_active: daily, menu_usage: menu, top_wrong_concepts: wrongConcepts.slice(0, 6), top_wrong_problems: wrongProblems.slice(0, 12)
     };
   }
+  // ---- 관리자: AI가 만든 프로젝트 (회원들의 AI 맞춤 프로젝트 모음) ----
+  const STUDIO_SAMPLES = [
+    ["게임", "던전 횃불 원정표", "방마다 필요한 횃불 수로 끝까지 갈 수 있는 방 수와 남은 횃불을 계산", "누적 계산"],
+    ["게임", "보스전 명장면 편집기", "연속 타격 기록에서 하이라이트 구간 수와 최고 기록 구간을 찾기", "조건 분기"],
+    ["음악 플레이리스트", "플레이리스트 재생 시간표", "곡 길이를 더해 전체 재생 시간과 30분 안에 들을 곡 수 구하기", "반복과 누적"],
+    ["가계부", "한 달 가계부 정리기", "지출을 분류별로 더하고 예산을 넘은 분류 알려주기", "딕셔너리"],
+    ["지하철 길찾기", "환승 횟수 계산기", "노선 목록에서 환승이 가장 적은 경로 고르기", "리스트"],
+    ["운동 기록", "주간 운동 목표 체크", "요일별 운동 시간으로 목표를 채운 날 수 세기", "조건 분기"],
+    ["식당 웨이팅 줄", "웨이팅 순번 안내기", "도착 순서대로 입장시키고 예상 대기 시간 알려주기", "큐"],
+    ["학점 계산기", "이번 학기 평점 계산", "과목별 학점과 성적으로 평점 평균 구하기", "반복과 누적"],
+    ["영화 추천", "취향 영화 골라주기", "장르 점수로 상위 3편을 골라 추천하기", "정렬"],
+    ["택배 배송 추적", "배송 단계 알림", "배송 기록에서 현재 단계와 걸린 날짜 계산", "문자열 나누기"],
+    ["게임", "인벤토리 정리 도우미", "아이템 무게 합이 가방 한도를 넘지 않게 고르기", "리스트"],
+    ["주식 차트", "가장 많이 오른 날 찾기", "하루 종가 목록에서 전날보다 가장 많이 오른 날 찾기", "최댓값 찾기"]
+  ];
+  const STUDIO_STATES = ["candidate", "saved", "active", "completed", "active", "saved"];
+  function adminStudio() {
+    if (!state.adminStudio) {
+      const users = adminUsers().filter(u => u.username !== user().username);
+      state.adminStudio = STUDIO_SAMPLES.map(([interest, title, summary, concept], i) => {
+        const owner = users[i % users.length] || { username: "demo", nickname: "데모학생" };
+        const status = STUDIO_STATES[i % STUDIO_STATES.length];
+        const total = 3;
+        const done = status === "completed" ? 3 : status === "active" ? 1 + (i % 2) : 0;
+        return {
+          id: `st-${1000 + i}`, title, summary, interest, concept, status,
+          owner: owner.username, owner_nickname: owner.nickname,
+          completed_steps: done, total_steps: total,
+          source: i % 4 === 3 ? "fallback" : "ai",
+          created_at: `${dayStr(-(i * 2 + 1))}T1${i % 10}:20:00`,
+          hidden: null,
+          steps: [
+            { number: 1, title: "입력을 읽고 자료구조에 담기", passed: done >= 1 },
+            { number: 2, title: `${concept}로 핵심 계산 만들기`, passed: done >= 2 },
+            { number: 3, title: "결과를 형식에 맞게 출력하기", passed: done >= 3 }
+          ]
+        };
+      });
+      saveState();
+    }
+    return state.adminStudio;
+  }
+  const studioTarget = (path) => adminStudio().find(p => p.id === decodeURIComponent(path.split("/")[4])) || null;
+
   const SKILL = ["테스트 전", "하", "중", "상"];
   // 회원별 문제 풀이 수 · 정답 수 (아이디마다 늘 같은 값)
   function userQuiz(u) {
@@ -310,6 +355,25 @@
       return adminOnly() || (t ? ok(adminUserDetail(t)) : fail(404, "회원을 찾을 수 없어요."));
     },
     "GET /api/admin/stats": () => adminOnly() || ok(adminStats()),
+    "GET /api/admin/studio-projects": () => adminOnly() || ok(adminStudio().map(({ steps, ...rest }) => rest)),
+    "GET /api/admin/studio-projects/{project_id}": (b, f, path) => {
+      const p = studioTarget(path);
+      return adminOnly() || (p ? ok(p) : fail(404, "프로젝트를 찾을 수 없어요."));
+    },
+    "POST /api/admin/studio-projects/{project_id}/hide": (b, f, path) => {
+      const p = studioTarget(path);
+      if (!p) return fail(404, "프로젝트를 찾을 수 없어요.");
+      if (b.hidden === false) {
+        p.hidden = null;
+        adminLog("unhide_project", { username: p.owner }, `AI 프로젝트 다시 보이기 · ${p.title}`);
+        return ok({ success: true, hidden: null });
+      }
+      const reason = String(b.reason || "").trim();
+      if (!reason) return fail(422, "숨기는 이유를 적어주세요.");
+      p.hidden = { reason, by: user().username, at: new Date().toISOString().slice(0, 19) };
+      adminLog("hide_project", { username: p.owner }, `AI 프로젝트 숨김 · ${p.title} · 사유: ${reason}`);
+      return ok({ success: true, hidden: p.hidden });
+    },
     "GET /api/admin/audit-logs": () => {
       if (!state.adminLog) state.adminLog = seedAdminLog();
       return adminOnly() || ok(state.adminLog);

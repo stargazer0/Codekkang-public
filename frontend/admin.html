@@ -6,9 +6,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>코드깡 관리자</title>
   <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="css/style.css?v=20261211e">
-  <link rel="stylesheet" href="css/theme-xp.css?v=20261211e">
-  <link rel="stylesheet" href="css/admin.css?v=20261211e">
+  <link rel="stylesheet" href="css/style.css?v=20261211f">
+  <link rel="stylesheet" href="css/theme-xp.css?v=20261211f">
+  <link rel="stylesheet" href="css/admin.css?v=20261211f">
 </head>
 
 <body class="admin-xp">
@@ -49,6 +49,7 @@
       <nav class="admin-tabs" role="tablist" aria-label="관리 메뉴">
         <button type="button" role="tab" class="admin-tab active" data-tab="dash" aria-selected="true">📊 학습 통계</button>
         <button type="button" role="tab" class="admin-tab" data-tab="users" aria-selected="false">👥 회원 관리</button>
+        <button type="button" role="tab" class="admin-tab" data-tab="studio" aria-selected="false">🤖 AI 프로젝트</button>
         <button type="button" role="tab" class="admin-tab" data-tab="log" aria-selected="false">📜 작업 기록</button>
       </nav>
 
@@ -114,6 +115,24 @@
           </fieldset>
         </div>
 
+        <!-- AI가 만든 프로젝트 -->
+        <div class="admin-page" data-page="studio" hidden>
+          <div class="admin-studio-bar">
+            <div class="admin-chip-row" id="admin-studio-filter" role="radiogroup" aria-label="상태로 거르기"></div>
+          </div>
+          <fieldset class="admin-group">
+            <legend>AI가 만든 프로젝트</legend>
+            <div class="admin-table-wrap">
+              <table class="admin-table">
+                <thead>
+                  <tr><th>제목</th><th>회원</th><th>관심사</th><th>연습 개념</th><th>상태</th><th>진행</th><th>만든 방식</th><th>만든 날</th><th>관리</th></tr>
+                </thead>
+                <tbody id="admin-studio-rows"></tbody>
+              </table>
+            </div>
+          </fieldset>
+        </div>
+
         <!-- 작업 기록 -->
         <div class="admin-page" data-page="log" hidden>
           <fieldset class="admin-group">
@@ -145,12 +164,12 @@
   <div class="admin-dialog-layer" id="admin-dialog-layer" hidden></div>
 
   <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
-  <script src="js/config.js?v=20261211e"></script>
-  <script src="js/mock/mock-data.js?v=20261211e"></script>
-  <script src="js/mock/mock-api.js?v=20261211e"></script>
-  <script src="js/backend-api.js?v=20261211e"></script>
-  <script src="js/api-client.js?v=20261211e"></script>
-  <script src="js/admin.js?v=20261211e"></script>
+  <script src="js/config.js?v=20261211f"></script>
+  <script src="js/mock/mock-data.js?v=20261211f"></script>
+  <script src="js/mock/mock-api.js?v=20261211f"></script>
+  <script src="js/backend-api.js?v=20261211f"></script>
+  <script src="js/api-client.js?v=20261211f"></script>
+  <script src="js/admin.js?v=20261211f"></script>
 </body>
 
 </html>

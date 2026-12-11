@@ -46,7 +46,8 @@ const fmtDate = (s) => escapeHtml((s || "").slice(0, 10)) || "-";
 const fmtTime = (s) => escapeHtml((s || "").replace("T", " ").slice(0, 16)) || "-";
 const ACTION_LABEL = {
   suspend: "이용 정지", unsuspend: "정지 해제", grant_admin: "관리자 지정", revoke_admin: "관리자 해제",
-  reset_password: "비밀번호 초기화", delete: "계정 삭제"
+  reset_password: "비밀번호 초기화", delete: "계정 삭제",
+  hide_project: "AI 프로젝트 숨김", unhide_project: "AI 프로젝트 다시 보이기"
 };
 
 /* ---------------- XP 대화상자 (브라우저 기본 confirm · prompt 대신) ---------------- */
@@ -126,7 +127,13 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.getElementById("admin-me").textContent = `관리자: ${ME.nickname} (${ME.username})`;
   document.getElementById("admin-panel").style.display = "flex";
   document.getElementById("admin-refresh").addEventListener("click", () => loadTab(TAB));
-  document.getElementById("admin-search").addEventListener("input", () => { if (TAB !== "users") switchTab("users"); renderUsers(); });
+  // 검색: AI 프로젝트 · 작업 기록 탭에서는 그 탭 안에서, 나머지는 회원 관리에서 찾는다
+  document.getElementById("admin-search").addEventListener("input", () => {
+    if (TAB === "studio") return renderStudio();
+    if (TAB === "log") return loadLog();
+    if (TAB !== "users") switchTab("users");
+    renderUsers();
+  });
   document.querySelectorAll(".admin-tab").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
   document.querySelector("#admin-filter-bar button").addEventListener("click", () => { FILTER = null; renderUsers(); });
   switchTab("dash");
@@ -146,6 +153,7 @@ function switchTab(tab) {
 function loadTab(tab) {
   if (tab === "dash") loadStats();
   else if (tab === "users") loadUsers();
+  else if (tab === "studio") loadStudio();
   else loadLog();
 }
 
@@ -409,6 +417,113 @@ async function resetPassword(u) {
     const res = await api(`/api/admin/users/${u.id}/reset-password`, { method: "POST" });
     showToast(`임시 비밀번호: <strong class="mono">${escapeHtml(res.temp_password)}</strong><br>사용자에게 전달한 뒤 프로필에서 바꾸도록 안내해주세요.`, "info", 15000);
     loadUsers();
+  } catch (err) {
+    showToast(escapeHtml(err.message), "error");
+  }
+}
+
+/* ---------------- AI가 만든 프로젝트 ---------------- */
+const STUDIO_LABEL = { candidate: "후보", saved: "보관", active: "진행 중", completed: "완성" };
+const STUDIO_FILTERS = [["all", "전체"], ["candidate", "후보"], ["saved", "보관"], ["active", "진행 중"], ["completed", "완성"], ["hidden", "숨김"]];
+let STUDIO = [];
+let STUDIO_FILTER = "all";
+
+async function loadStudio() {
+  try {
+    STUDIO = await api("/api/admin/studio-projects");
+    renderStudio();
+  } catch (err) {
+    showToast(escapeHtml(err.message), "error");
+  }
+}
+
+function renderStudio() {
+  const q = document.getElementById("admin-search").value.trim().toLowerCase();
+  const count = (key) => STUDIO.filter(p => key === "all" ? true : key === "hidden" ? !!p.hidden : p.status === key && !p.hidden).length;
+  const bar = document.getElementById("admin-studio-filter");
+  bar.innerHTML = STUDIO_FILTERS.map(([k, label]) =>
+    `<button type="button" role="radio" class="admin-chip ${STUDIO_FILTER === k ? "on" : ""}" aria-checked="${STUDIO_FILTER === k}" data-sf="${k}">${label} <b>${count(k)}</b></button>`).join("");
+  bar.querySelectorAll("[data-sf]").forEach(b => b.addEventListener("click", () => { STUDIO_FILTER = b.dataset.sf; renderStudio(); }));
+
+  const list = STUDIO.filter(p => (STUDIO_FILTER === "all" || (STUDIO_FILTER === "hidden" ? p.hidden : p.status === STUDIO_FILTER && !p.hidden))
+    && (!q || [p.title, p.owner, p.owner_nickname, p.interest, p.concept].some(v => String(v || "").toLowerCase().includes(q))));
+  const rows = document.getElementById("admin-studio-rows");
+  rows.innerHTML = list.length ? "" : `<tr><td colspan="9" class="admin-empty">${q || STUDIO_FILTER !== "all" ? "조건에 맞는 프로젝트가 없어요." : "아직 AI가 만든 프로젝트가 없어요."}</td></tr>`;
+  list.forEach(p => {
+    const tr = document.createElement("tr");
+    if (p.hidden) tr.classList.add("is-stopped");
+    tr.innerHTML = `
+      <td class="admin-cell-title" title="${escapeHtml(p.title)}">${escapeHtml(p.title)}</td>
+      <td>${escapeHtml(p.owner_nickname)} <small class="text-dim">${escapeHtml(p.owner)}</small></td>
+      <td>${escapeHtml(p.interest)}</td>
+      <td>${escapeHtml(p.concept)}</td>
+      <td>${p.hidden ? '<span class="admin-state stop">숨김</span>' : `<span class="admin-state ok">${STUDIO_LABEL[p.status] || escapeHtml(p.status)}</span>`}</td>
+      <td>${p.completed_steps} / ${p.total_steps}</td>
+      <td>${p.source === "fallback" ? "기본 문제" : "AI 생성"}</td>
+      <td>${fmtDate(p.created_at)}</td>
+      <td class="admin-actions">
+        <button class="btn btn-submit" type="button" data-act="view">상세</button>
+        <button class="btn ${p.hidden ? "btn-secondary" : "btn-danger"}" type="button" data-act="hide">${p.hidden ? "다시 보이기" : "숨기기"}</button>
+      </td>`;
+    tr.querySelector('[data-act="view"]').addEventListener("click", () => openStudioDetail(p));
+    tr.querySelector('[data-act="hide"]').addEventListener("click", () => toggleStudioHidden(p));
+    rows.appendChild(tr);
+  });
+  setStatus(`AI 프로젝트 ${STUDIO.length}개 · 숨김 ${STUDIO.filter(p => p.hidden).length}개${q || STUDIO_FILTER !== "all" ? ` · ${list.length}개 표시` : ""}`);
+}
+
+async function openStudioDetail(p) {
+  let d;
+  try {
+    d = await api(`/api/admin/studio-projects/${encodeURIComponent(p.id)}`);
+  } catch (err) {
+    showToast(escapeHtml(err.message), "error");
+    return;
+  }
+  const res = await xpDialog({
+    title: `AI 프로젝트 - ${d.title}`, wide: true, ok: "닫기", cancel: "",
+    extra: { label: d.hidden ? "다시 보이기" : "숨기기", danger: !d.hidden },
+    html: `
+      <div class="admin-detail">
+        <dl class="admin-kv">
+          <dt>제목</dt><dd>${escapeHtml(d.title)}</dd>
+          <dt>회원</dt><dd>${escapeHtml(d.owner_nickname)} (${escapeHtml(d.owner)})</dd>
+          <dt>관심사</dt><dd>${escapeHtml(d.interest)}</dd>
+          <dt>연습 개념</dt><dd>${escapeHtml(d.concept)}</dd>
+          <dt>상태</dt><dd>${d.hidden ? '<span class="admin-state stop">숨김</span>' : escapeHtml(STUDIO_LABEL[d.status] || d.status)}</dd>
+          <dt>만든 방식</dt><dd>${d.source === "fallback" ? "기본 문제 (AI 서버 없을 때)" : "AI 생성"}</dd>
+          <dt>만든 날</dt><dd>${fmtTime(d.created_at)}</dd>
+          <dt>진행</dt><dd>${d.completed_steps} / ${d.total_steps} 단계</dd>
+        </dl>
+        ${d.hidden ? `<div class="admin-stop-box">🙈 <b>숨긴 프로젝트</b> · 사유: ${escapeHtml(d.hidden.reason)}<br><small>${escapeHtml(d.hidden.by)} · ${fmtTime(d.hidden.at)}</small></div>` : ""}
+        <fieldset class="admin-group"><legend>소개</legend><p class="admin-dialog-text">${escapeHtml(d.summary)}</p></fieldset>
+        <fieldset class="admin-group"><legend>단계</legend>
+          <ul class="admin-list">${d.steps.map(st => `<li>${st.passed ? "✅" : "⬜"} ${st.number}단계 · ${escapeHtml(st.title)}</li>`).join("")}</ul></fieldset>
+      </div>`
+  });
+  if (res && res.extra) toggleStudioHidden(d);
+}
+
+async function toggleStudioHidden(p) {
+  let body = { hidden: false };
+  if (!p.hidden) {
+    const values = await xpDialog({
+      title: "AI 프로젝트 숨기기", ok: "숨기기", danger: true,
+      html: `<p class="admin-dialog-text"><b>${escapeHtml(p.title)}</b> (${escapeHtml(p.owner_nickname)})을(를) 회원 화면에서 숨겨요.<br>부적절하거나 잘못 만들어진 프로젝트일 때 써요.</p>
+        <label class="form-label" for="admin-hide-reason">숨기는 이유</label>
+        <textarea class="form-input" id="admin-hide-reason" name="reason" rows="3" maxlength="200" placeholder="예: 문제 설명과 예시가 맞지 않음"></textarea>`,
+      onOpen: (form) => { form._validate = (v) => (v.reason && v.reason.trim() ? "" : "숨기는 이유를 적어주세요."); }
+    });
+    if (!values) return;
+    body = { hidden: true, reason: values.reason.trim() };
+  } else {
+    const ok = await xpDialog({ title: "다시 보이기", ok: "다시 보이기", html: `<p class="admin-dialog-text"><b>${escapeHtml(p.title)}</b>을(를) 회원 화면에 다시 보여줄까요?</p>` });
+    if (!ok) return;
+  }
+  try {
+    await api(`/api/admin/studio-projects/${encodeURIComponent(p.id)}/hide`, { method: "POST", body });
+    showToast(body.hidden ? `'${escapeHtml(p.title)}'을(를) 숨겼어요.` : `'${escapeHtml(p.title)}'을(를) 다시 보이게 했어요.`, "success");
+    loadStudio();
   } catch (err) {
     showToast(escapeHtml(err.message), "error");
   }

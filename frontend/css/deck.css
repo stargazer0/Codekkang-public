@@ -702,3 +702,8 @@ body[data-theme="night"] .recommend-card .rec-desc { color: var(--text-muted); }
 body[data-theme="night"] .tut-tag { color: #1d2433; }
 /* 대화상자가 열려 있는 동안에는 깡교수님 말풍선이 창 내용(닫기 버튼 등)을 가리지 않게 숨긴다 (얼굴은 계속 보임) */
 body:has(.modal-overlay.open) .desk-coach-bubble { display: none; }
+
+/* 낮 · 밤 테마 버튼: 글자(☀ ☾)는 글꼴마다 크기가 달라 같은 크기의 그림 아이콘으로 */
+.editor-theme-toggle button { display: inline-grid; place-items: center; }
+.editor-theme-toggle .theme-ic { width: 14px; height: 14px; display: block; }
+.editor-theme-toggle.compact button { box-sizing: border-box; width: 32px; height: 18px; padding: 0; }

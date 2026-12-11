@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>코드깡 · 모노레포 아키텍처 검토안</title>
+  <style>
+    :root {
+      --ink: #15283b;
+      --muted: #465b6c;
+      --accent: #145d59;
+      --accent-bg: #e9f4f0;
+      --line: #cddbdc;
+      --paper: #fff;
+      --wash: #f4f7f7;
+      --navy: #122d40;
+      --warm: #fff5df;
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background: var(--wash);
+      font: 16px/1.7 "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+    }
+    a { color: var(--accent); text-underline-offset: .19em; }
+    a:focus-visible { outline: 2px solid #b66322; outline-offset: 4px; }
+    h1, h2, h3, p, figure { margin: 0; }
+    h1, h2, h3 { line-height: 1.28; letter-spacing: -.04em; }
+    h2 { font-size: clamp(1.6rem, 3vw, 2.05rem); }
+    h3 { font-size: 1.13rem; }
+    p + p { margin-top: .65rem; }
+    strong { font-weight: 750; }
+    code, pre { font-family: Consolas, "SFMono-Regular", monospace; }
+    code { font-size: .94em; }
+    ul, ol { padding-left: 1.35rem; margin: .65rem 0 0; }
+    li + li { margin-top: .28rem; }
+    .frame { width: min(1100px, calc(100% - 3rem)); margin-inline: auto; }
+    .top { background: var(--paper); border-bottom: 1px solid var(--line); }
+    .top .frame { display: flex; align-items: center; justify-content: space-between; gap: 1rem; min-height: 4rem; }
+    .brand { display: inline-flex; align-items: center; gap: .65rem; color: var(--ink); font-weight: 800; text-decoration: none; white-space: nowrap; }
+    .brand::before { content: ""; width: .84rem; height: .84rem; background: var(--accent); box-shadow: 4px 4px 0 #afcfc6; }
+    nav { display: flex; flex-wrap: wrap; column-gap: 1.15rem; row-gap: .25rem; font-size: .88rem; }
+    nav a { color: var(--muted); text-decoration: none; }
+    nav a:hover { text-decoration: underline; }
+    .hero { color: #fff; background: var(--navy); }
+    .hero .frame { padding-block: 2rem 2.3rem; display: grid; grid-template-columns: minmax(0, 1fr) 15rem; align-items: end; gap: 2rem; }
+    .hero h1 { font-size: clamp(2.35rem, 5.7vw, 4.2rem); line-height: 1.12; }
+    .hero p { color: #d7e8eb; margin-top: .85rem; max-width: 67ch; }
+    .hero .meta { font-size: .875rem; color: #e2efef; border-left: 1px solid #73909b; padding-left: 1.05rem; }
+    .meta strong, .meta code { display: block; }
+    .meta strong { color: #b4e7db; }
+    main { padding-block: 1.4rem 2.8rem; }
+    section { margin-block: 0 1.35rem; background: var(--paper); border: 1px solid var(--line); border-radius: 15px; padding: clamp(1.05rem, 3vw, 2rem); }
+    .intro { margin: .55rem 0 1.15rem; color: var(--muted); }
+    .subtle { color: var(--muted); }
+    .small, .source, figcaption { font-size: .875rem; }
+    .source, figcaption { margin-top: .8rem; color: var(--muted); }
+    .split { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+    .card { background: var(--wash); border: 1px solid var(--line); border-radius: 10px; padding: .95rem 1rem; }
+    .card p, .card h3 + ul { margin-top: .4rem; }
+    .callout { border-left: 4px solid #bb7825; background: var(--warm); padding: .7rem 1rem; margin-top: .85rem; border-radius: 0 8px 8px 0; }
+    .diagram { padding: .9rem; border-radius: 12px; border: 1px solid var(--line); background: var(--wash); }
+    .diagram-flow { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, .53fr) minmax(0, 1fr); align-items: center; gap: .6rem .7rem; }
+    .actor, .public-edge { grid-column: 1 / -1; justify-self: center; }
+    .actor { border: 1px solid #a5b9c0; border-radius: 7px; background: var(--paper); padding: .35rem 1.1rem; }
+    .edge { color: var(--accent); font-size: .84rem; font-weight: 700; line-height: 1.45; text-align: center; }
+    .public-edge::before { content: "↓"; display: inline-block; margin-right: .45rem; }
+    .boundary { align-self: stretch; border: 1px solid #8db3a9; border-radius: 10px; background: var(--accent-bg); padding: .8rem; }
+    .boundary.llm { background: #edf2f6; border-color: #a8bdcc; align-self: center; }
+    .host-name { display: block; color: var(--accent); margin-bottom: .5rem; }
+    .llm .host-name { color: #284d68; }
+    .node { padding: .55rem .7rem; background: var(--paper); border: 1px solid #c3d3d7; border-radius: 7px; }
+    .node strong, .node span { display: block; }
+    .node span { color: var(--muted); font-size: .82rem; }
+    .node code { white-space: nowrap; }
+    .entry { margin-bottom: .5rem; }
+    .webapp { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .45rem; align-items: start; }
+    .db-stack { display: grid; gap: .3rem; }
+    .ai-link::before { content: "⇄"; display: block; font: 1.8rem/1.15 system-ui, sans-serif; }
+    .diagram figcaption { margin-top: .65rem; }
+    .summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .7rem; margin-top: .85rem; }
+    .summary-grid div { border-top: 2px solid #afd0c8; padding-top: .45rem; }
+    .summary-grid strong, .summary-grid span { display: block; }
+    .summary-grid span { color: var(--muted); font-size: .9rem; }
+    .tree-grid { display: grid; grid-template-columns: minmax(0, 1.07fr) minmax(0, 1fr); gap: .9rem; }
+    pre { margin: 0; padding: 1rem; border-radius: 10px; background: var(--navy); color: #edf6f5; overflow-x: auto; font-size: .82rem; line-height: 1.65; word-break: normal; overflow-wrap: normal; }
+    .tree-root { color: #a8e2cc; font-weight: bold; }
+    .responsibilities { margin: 0; padding: 0; }
+    .responsibilities div { padding: .48rem .1rem; border-bottom: 1px solid var(--line); }
+    .responsibilities div:first-child { padding-top: .08rem; }
+    .responsibilities div:last-child { border-bottom: 0; }
+    dt { font-weight: 750; }
+    dd { margin: .15rem 0 0; color: var(--muted); font-size: .9rem; }
+    .flows { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .6rem; padding: 0; list-style: none; counter-reset: step; }
+    .flows li { counter-increment: step; margin: 0; }
+    .flows li::before { content: counter(step); display: block; color: var(--accent); font: 700 1.12rem/1.3 Consolas, monospace; margin-bottom: .33rem; }
+    .flows li strong { display: block; }
+    .flows li span { display: block; margin-top: .23rem; font-size: .88rem; color: var(--muted); }
+    .block { margin-top: 1rem; }
+    .table-wrap { margin-top: .55rem; }
+    table { width: 100%; border-collapse: collapse; font-size: .91rem; }
+    th, td { text-align: left; vertical-align: top; padding: .6rem .65rem; border-bottom: 1px solid var(--line); }
+    th { background: var(--accent-bg); font-weight: 750; }
+    td:first-child { width: 27%; }
+    .milestones td:first-child { width: 21%; font-weight: 700; }
+    .milestones .demo td:first-child { color: var(--accent); }
+    .checklist { list-style: none; padding: 0; display: grid; gap: .55rem; }
+    .checklist li { margin: 0; padding: .6rem .6rem .6rem 2.1rem; position: relative; border-bottom: 1px solid var(--line); }
+    .checklist li::before { content: ""; position: absolute; left: .55rem; top: .92rem; width: .78rem; height: .78rem; border: 1.5px solid var(--accent); border-radius: 2px; }
+    footer { color: var(--muted); font-size: .87rem; padding-bottom: 1.6rem; }
+    @media (max-width: 760px) {
+      .frame { width: calc(100% - 1.5rem); }
+      .top .frame { align-items: flex-start; flex-direction: column; padding-block: .7rem; gap: .35rem; }
+      nav { column-gap: .85rem; }
+      .hero .frame { grid-template-columns: 1fr; gap: .9rem; padding-block: 1.45rem 1.5rem; }
+      .tree-grid { grid-template-columns: 1fr; }
+      .diagram-flow { grid-template-columns: 1fr; }
+      .boundary { width: 100%; }
+      .ai-link::before { content: "↕"; display: inline-block; margin-right: .4rem; vertical-align: middle; }
+      .flows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 460px) {
+      body { font-size: 15px; }
+      .split, .summary-grid { grid-template-columns: 1fr; }
+      th, td { padding: .45rem .36rem; }
+      .diagram { padding: .65rem; }
+      .node { padding: .48rem .53rem; }
+      pre { font-size: .74rem; padding: .75rem; }
+    }
+    @page { size: A4; margin: 14mm; }
+    @media print {
+      body { background: #fff; font-size: 10pt; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+      .frame { width: 100%; }
+      .top, footer { display: none; }
+      .hero .frame { grid-template-columns: minmax(0, 1fr) 13rem; padding: 1rem 1.1rem; }
+      .hero h1 { font-size: 2.35rem; }
+      main { padding-block: .7rem 0; }
+      section { margin-bottom: .65rem; padding: .8rem 1rem; }
+      h2 { font-size: 1.45rem; }
+      h2, h3, caption { break-after: avoid; }
+      figure, pre, .card, .callout, .checklist li, tr { break-inside: avoid; }
+      .tree-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .diagram-flow { grid-template-columns: minmax(0, 1.6fr) minmax(0, .53fr) minmax(0, 1fr); }
+      .ai-link::before { content: "⇄"; display: block; margin: 0; }
+      .flows { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      thead { display: table-header-group; }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <div class="frame">
+      <a class="brand" href="#top">코드깡</a>
+      <nav aria-label="검토 자료 목차">
+        <a href="#architecture">시스템</a>
+        <a href="#sources">문서·저장소</a>
+        <a href="#monorepo">폴더 구조</a>
+        <a href="#learning">학습·데이터</a>
+        <a href="#delivery">개발 순서</a>
+        <a href="#decisions">승인 항목</a>
+      </nav>
+    </div>
+  </header>
+  <header class="hero" id="top">
+    <div class="frame">
+      <div>
+        <h1>코드깡 모노레포<br>아키텍처 검토안</h1>
+        <p>완성된 파이썬 프로젝트에서 출발해 핵심 코드를 읽고, 필요한 알고리즘과 자료구조를 배웁니다.</p>
+      </div>
+      <div class="meta"><strong>구현 전 검토</strong><code>stargazer0/CcleCcle</code><time datetime="2026-11-28">2026.11.28</time></div>
+    </div>
+  </header>
+
+  <main class="frame">
+    <section id="architecture" aria-labelledby="architecture-title">
+      <h2 id="architecture-title">시스템 아키텍처</h2>
+      <p class="intro"><strong>추천안</strong> · GitHub 저장소 하나에 웹, FastAPI, AI 코드를 두고, 마이크로 서버에서 웹·API를 함께 운영합니다. 학과 서버는 모델 추론을 담당합니다.</p>
+
+      <figure class="diagram" aria-label="브라우저에서 마이크로 서버로 HTTPS 요청, FastAPI에서 MariaDB와 학과 서버 AI에 접근하는 토폴로지">
+        <div class="diagram-flow">
+          <div class="actor"><strong>학습자 브라우저</strong></div>
+          <div class="edge public-edge">HTTPS · 웹과 API에 같은 도메인으로 접속</div>
+          <div class="boundary">
+            <strong class="host-name">마이크로 서버</strong>
+            <div class="node entry"><strong>HTTPS 진입점 → FastAPI 웹 프로세스</strong><span>URL에 따라 정적 파일 제공 또는 API 처리</span></div>
+            <div class="webapp">
+              <div class="node"><strong>XP 픽셀 웹</strong><span>HTML · CSS · JS<br><code>/</code>, <code>/static/*</code></span></div>
+              <div class="db-stack">
+                <div class="node"><strong>FastAPI 학습 API</strong><span><code>/api/*</code> · 회원, 퀴즈, 기록</span></div>
+                <div class="edge">↕ SQL · 내부 연결</div>
+                <div class="node"><strong>MariaDB</strong><span>같은 호스트에 초기 배치 제안</span></div>
+              </div>
+            </div>
+          </div>
+          <div class="edge ai-link">FastAPI ↔ AI<br>인증된 내부 HTTPS</div>
+          <div class="boundary llm">
+            <strong class="host-name">학과 서버</strong>
+            <div class="node"><strong>Qwen Coder 후보</strong><span>실시간 힌트·서술형 채점<br>프로젝트 초안 생성</span></div>
+          </div>
+        </div>
+        <figcaption>제안서 §3과 발표자료 7쪽의 구성에 동일 도메인, 내부 AI 연결, MariaDB 초기 배치를 설계안으로 추가했습니다. 최종 모델은 벤치마크 후 선정합니다.</figcaption>
+      </figure>
+
+      <div class="summary-grid">
+        <div><strong>웹</strong><span>화면과 입력을 담당하고 상대 경로로 API를 호출합니다.</span></div>
+        <div><strong>FastAPI</strong><span>권한, 정답 판정, 저장, 추천과 AI 호출을 책임집니다.</span></div>
+        <div><strong>AI</strong><span>프롬프트, 추론, 채점 근거를 제공합니다. 점수와 학습 기록의 확정은 API가 담당합니다.</span></div>
+      </div>
+
+      <div class="block split">
+        <article class="card"><h3>추천 · 웹과 API를 함께 배포</h3><p>기존 상대 경로 <code>/api/*</code>와 정적 파일 경로를 활용할 수 있습니다. 프론트 수정도 웹 프로세스 배포에 포함됩니다.</p></article>
+        <article class="card"><h3>대안 · 같은 도메인에서 웹과 API를 별도 배포</h3><p>진입점에서 정적 파일과 <code>/api/*</code>를 나누면 프론트만 배포할 수 있습니다. 라우팅 설정과 별도 배포 절차가 필요하므로 배포 주기가 달라질 때 검토할 만합니다.</p></article>
+      </div>
+    </section>
+
+    <section id="sources" aria-labelledby="sources-title">
+      <h2 id="sources-title">첨부 문서와 GitHub 확인</h2>
+      <div class="block split">
+        <article class="card">
+          <h3>첨부 문서 확인</h3>
+          <p>두 자료는 난이도별 프로젝트, 수준 테스트와 개인화, AI 힌트·서술형 채점, 단어장, 퀴즈와 오답 복습을 제시합니다. 학습의 출발점은 완성된 프로젝트와 단계별 핵심 코드입니다.</p>
+          <p>발표자료 5쪽에는 지하철 길찾기 앱의 역 데이터 → 노선 그래프 → 큐·BFS → 결과 출력 흐름이 보입니다. 이 시안은 콘텐츠 템플릿의 근거가 됩니다. 시안의 마이 룸·코인·XP는 별도 범위 결정으로 두었습니다.</p>
+          <p class="source">프로젝트 제안서 §1–§3 · 기획 발표자료 3–7쪽</p>
+        </article>
+        <article class="card">
+          <h3>GitHub 저장소 확인</h3>
+          <p>비공개 저장소의 기본 브랜치는 <code>main</code>입니다. 로컬 <code>main</code>의 추적 파일은 README이며, GitHub의 <code>frontend</code>에는 기존 전체 앱 <code>PJT/</code>가 있습니다.</p>
+          <p>확인한 코드는 SQLite를 사용하고 AI 코치는 규칙 기반입니다. 기존 구현은 재사용 후보이며, MariaDB와 학과 서버 모델 연동은 별도 작업입니다.</p>
+          <p class="source"><a href="https://github.com/stargazer0/CcleCcle/blob/main/README.md">기본 브랜치 README</a> · <a href="https://github.com/stargazer0/CcleCcle/tree/frontend/PJT">기존 PJT 코드</a></p>
+        </article>
+      </div>
+      <p class="callout"><strong>일정 차이와 조정 제안</strong> · 제안서 §4는 오답 기록 저장을 12/08–11에, 발표자료 8쪽은 오답 노트 작업을 12/12–14에 배치합니다. 먼저 채점과 저장을 연결하고, 다음 구간에 복습 화면과 추천을 연결하는 일정을 제안합니다.</p>
+    </section>
+
+    <section id="monorepo" aria-labelledby="monorepo-title">
+      <h2 id="monorepo-title">GitHub 모노레포 구성</h2>
+      <p class="intro">앞으로 만들 폴더입니다. 실행 코드 세 영역과 콘텐츠, API 계약, 배포 설정을 분리합니다.</p>
+      <div class="tree-grid">
+        <pre aria-label="제안 폴더 트리"><span class="tree-root">CcleCcle/</span>
+├── frontend/
+│   ├── index.html
+│   └── static/{css,js,assets}/
+├── backend/
+│   ├── app/{api,domain,db,integrations}/
+│   ├── migrations/
+│   ├── tests/
+│   └── requirements.txt
+├── ai/
+│   ├── serving/
+│   ├── prompts/
+│   ├── generation/
+│   └── benchmarks/
+├── content/{projects,concepts,rubrics}/
+├── contracts/openapi.json
+├── infra/{local,deploy}/
+├── docs/{architecture,runbooks}/
+├── .github/workflows/ci.yml
+├── .env.example
+└── README.md</pre>
+        <dl class="responsibilities">
+          <div><dt>frontend/</dt><dd>프로젝트 지도, 단계별 코드, 퀴즈, 단어장과 피드백 화면. 웹 동작은 상대 경로 <code>/api/*</code>를 사용합니다.</dd></div>
+          <div><dt>backend/</dt><dd>도메인 규칙, MariaDB 마이그레이션과 인증. <code>integrations/</code>는 AI 입력·출력과 오류를 공통 형식으로 바꿉니다.</dd></div>
+          <div><dt>ai/</dt><dd>학과 서버 서빙 설정, 프롬프트, 콘텐츠 초안 생성, 기본·튜닝 모델 평가. 모델 가중치는 학과 서버에 둡니다.</dd></div>
+          <div><dt>content/ · contracts/</dt><dd>검수된 프로젝트·문항·채점 기준의 버전은 Git에 저장합니다. FastAPI에서 생성한 OpenAPI 사본으로 웹·API 변경을 함께 검토합니다.</dd></div>
+          <div><dt>infra/ · docs/</dt><dd>로컬 실행, 서버별 배포, DB 백업·복원 문서. 실제 환경값은 실행 환경에서 주입합니다.</dd></div>
+        </dl>
+      </div>
+      <p class="source">API 계약 생성 근거 · <a href="https://fastapi.tiangolo.com/how-to/extending-openapi/">FastAPI OpenAPI 공식 문서</a></p>
+
+      <h3 class="block">기존 <code>PJT/</code> 이관</h3>
+      <ol>
+        <li><code>frontend</code> 브랜치의 <code>PJT/</code>를 기준으로 유지할 화면과 API를 확인합니다. 승인 뒤 원격 최신 커밋을 확인해 이관 기준을 고정하고, 기존 동작은 <code>test_api.py</code>를 활용해 확인합니다.</li>
+        <li><code>PJT/static/</code>의 HTML·CSS·JS를 <code>frontend/</code>로, <code>PJT/app/</code>의 재사용 가능한 기능과 테스트를 <code>backend/</code>로 옮깁니다. <code>app.main:app</code> 실행 기준, 정적 파일 해석, 쓰기 경로를 함께 점검합니다.</li>
+        <li>SQLite 대신 MariaDB 마이그레이션과 검수된 시드로 새 환경을 구성합니다. 실제 이관 대상 데이터가 있다면 팀 승인 후 필드 매핑, 가명 처리, 건수·샘플 대조를 별도로 진행합니다.</li>
+      </ol>
+      <p class="callout"><strong>이관 범위</strong> · SQLite 파일, 바이트코드, 백업 UI와 업로드는 이관 목록에서 제외합니다. 최종 시연까지 예제 코드는 읽기 전용으로 제안합니다. 기존 C 실행·관리자 기능과 학습자 코드 실행·업로드는 별도 범위로 둡니다.</p>
+    </section>
+
+    <section id="learning" aria-labelledby="learning-title">
+      <h2 id="learning-title">학습 흐름과 데이터</h2>
+      <p class="intro">가입부터 복습까지 사용자 흐름과 각 단계의 책임을 연결했습니다.</p>
+      <ol class="flows">
+        <li class="card"><strong>수준 테스트</strong><span>가입 후 간단한 테스트를 치릅니다. API가 점수 구간에 따라 입문·기초·중급 프로젝트를 배정합니다.</span></li>
+        <li class="card"><strong>프로젝트 분석</strong><span>전체 구조 → 단계별 핵심 코드 → 관련 개념. 막히면 단계 힌트를 요청하거나 카드를 저장합니다.</span></li>
+        <li class="card"><strong>이해도 확인</strong><span>1–3분 퀴즈는 서버가 자동 채점합니다. 자기 말로 쓴 답안은 AI가 기준별 근거와 후속 피드백을 제공합니다.</span></li>
+        <li class="card"><strong>복습·난이도 조정</strong><span>최근 오답 개념을 먼저 복습합니다. API는 학습 결과와 AI 평가 신호로 다음 프로젝트의 난이도를 추천합니다. AI 신호가 없으면 학습 결과만 사용합니다.</span></li>
+      </ol>
+
+      <div class="block split">
+        <article class="card">
+          <h3>프로젝트는 미리 준비</h3>
+          <p>AI 초안 생성 → 팀원 검수 → 버전 관리 → 시드 반영. 콘텐츠에는 단계별 핵심 코드, 개념, 기본 힌트, 퀴즈(빈칸·코드 블록 순서·객관식)가 포함됩니다. 학과 서버가 지연돼도 준비된 프로젝트와 퀴즈를 이용할 수 있습니다.</p>
+        </article>
+        <article class="card">
+          <h3>실시간 AI 호출과 재시도</h3>
+          <p>API는 필요한 콘텐츠·기준표·답안을 전달합니다. 힌트가 지연되면 기본 힌트를 표시합니다. 서술형은 제출을 먼저 저장하고 시간 제한을 둔 요청에서 채점합니다. API가 기준별 점수 범위를 검증해 총점을 확정하며, 실패하거나 형식이 맞지 않으면 재시도 상태로 돌립니다.</p>
+        </article>
+      </div>
+
+      <h3 class="block">MariaDB 논리 모델</h3>
+      <div class="table-wrap">
+        <table aria-label="MariaDB 논리 모델">
+          <thead><tr><th scope="col">데이터 그룹</th><th scope="col">주요 엔터티와 관계</th></tr></thead>
+          <tbody>
+            <tr><td>회원·배정</td><td><code>users</code> 1:N <code>placement_attempts</code>. <code>project_assignments</code>는 회원과 프로젝트 버전을 연결하며 배정 수준·근거를 기록합니다. 진행 중에는 배정받은 버전으로 이어갑니다.</td></tr>
+            <tr><td>콘텐츠</td><td><code>projects</code> 1:N <code>project_versions</code> 1:N <code>steps</code>. 각 단계는 개념과 문항에 연결되며 서술 문항은 버전이 고정된 <code>rubrics</code>를 참조합니다.</td></tr>
+            <tr><td>진도·채점</td><td><code>step_progress</code>, <code>quiz_attempts</code>, <code>explanation_attempts</code>는 회원과 해당 단계·문항을 참조합니다. 서술형은 채점 상태, 모델·프롬프트·기준표 버전, 검증된 기준별 결과를 저장합니다.</td></tr>
+            <tr><td>단어장·복습</td><td><code>saved_concepts</code>에서 회원·개념 조합은 유일합니다. 복습 목록은 최근 오답과 개념 연결에서 생성합니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 class="block">웹·API 계약 초안</h3>
+      <div class="table-wrap">
+        <table aria-label="웹과 FastAPI API 계약 초안">
+          <thead><tr><th scope="col">기능</th><th scope="col">대표 경로와 동작</th></tr></thead>
+          <tbody>
+            <tr><td>회원·수준 테스트</td><td><code>POST /api/auth/register</code>, <code>POST /api/auth/login</code> · 가입·세션. <code>POST /api/placement/attempts</code> · 제출 후 수준과 추천 프로젝트를 반환합니다.</td></tr>
+            <tr><td>프로젝트·퀴즈</td><td><code>GET /api/projects/{slug}</code> · 배정된 버전의 단계와 표시용 코드. <code>POST /api/quiz-attempts</code> · 문항과 프로젝트 버전을 확인하고 정답·오답과 진도를 저장합니다.</td></tr>
+            <tr><td>힌트·서술형</td><td><code>POST /api/hints</code> · 단계별 힌트. <code>POST /api/explanation-attempts</code> · 제출 ID로 결과 또는 채점 상태 확인. <code>GET /api/explanation-attempts/{id}</code>와 <code>POST /api/explanation-attempts/{id}/retry</code>를 사용합니다.</td></tr>
+            <tr><td>단어장·복습</td><td><code>PUT /api/vocabulary/{conceptId}</code> · 개념 저장. <code>GET /api/vocabulary</code> · 저장 카드 목록. <code>GET /api/review</code> · 오답과 추천 개념.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="block small"><strong>서술형 제출 상태</strong> · 같은 사용자와 제출 키의 재요청은 기존 제출 ID를 돌려줍니다. 채점 중에는 한 요청만 결과를 확정할 수 있고, 처리 시간 만료 뒤에는 같은 ID로 재시도할 수 있습니다. 이미 확정한 점수는 나중에 도착한 응답으로 덮어쓰지 않습니다.</p>
+      <p class="source">API 경로와 DB 구조는 제안입니다. 텍스트 제출 방식은 기획 발표자료 5쪽 시안에 근거합니다.</p>
+    </section>
+
+    <section id="delivery" aria-labelledby="delivery-title">
+      <h2 id="delivery-title">개발 순서와 운영 확인</h2>
+      <p class="intro">12/07 중간 시연은 프로젝트 한 개와 퀴즈 완주, 12/18 최종 시연은 서술형 채점과 벤치마크 발표에 맞춥니다.</p>
+      <div class="table-wrap">
+        <table class="milestones" aria-label="발표 일정에 맞춘 개발 순서">
+          <thead><tr><th scope="col">기획 일정</th><th scope="col">구현·검증 제안</th></tr></thead>
+          <tbody>
+            <tr><td>11/28–12/01</td><td>승인 뒤 이관 기준 브랜치, 초기 스키마와 API 계약 합의. 마이크로 서버에서 학과 서버로의 접근과 Qwen 구동 확인.</td></tr>
+            <tr><td>12/02–06</td><td>미리 만든 시연 계정에 로그인해 입문 프로젝트 1개, 단계 화면, 퀴즈 채점과 저장까지 검증. 기본 힌트와 AI 연결을 각각 확인.</td></tr>
+            <tr class="demo"><td>12/07 · 중간</td><td>프로젝트 열기 → 코드·개념 확인 → 퀴즈 제출 → 점수 확인. 사전 로딩한 시드로 시연을 재현합니다.</td></tr>
+            <tr><td>12/08–11</td><td>가입·수준 배정, 단어장 저장, 서술형 기준표 채점과 학습·오답 기록 저장. AI 담당은 12/11까지 독립 튜닝 자료와 비교용 모델 준비 여부를 확인.</td></tr>
+            <tr><td>12/12–14</td><td>오답 노트와 추천 화면 연결. 평가 답안 30–50개를 사람 채점 결과와 비교해 기본·튜닝 모델을 평가.</td></tr>
+            <tr><td>12/15–17</td><td>마이크로 서버 배포, 별도 환경에서 마이그레이션·복원 확인, 사용자 흐름과 AI 지연 시 복구 점검.</td></tr>
+            <tr class="demo"><td>12/18 · 최종</td><td>서술형 제출·피드백·재시도 시연. 모델별 채점 오차와 기준별 일치도를 발표합니다.</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="source">프로젝트 제안서 §4 · 기획 발표자료 8–9쪽</p>
+
+      <div class="block split">
+        <article class="card"><h3>팀 협업</h3><p>기여자 4·기여자 2은 API와 AI 연동, 기여자 3·기여자 1은 DB 설계와 웹을 맡습니다. 문서 정리는 기여자 3, 디자인은 기여자 1, 기획은 전원 담당입니다. 승인 뒤 기능 브랜치에서 PR을 열고 API 계약·DB 마이그레이션 변경을 담당자끼리 함께 검토합니다.</p></article>
+        <article class="card"><h3>PR 검사와 배포</h3><p>PR에서는 프론트 주요 흐름, API 테스트, MariaDB 스키마와 시드, OpenAPI 변경을 확인합니다. 일반 CI는 AI 대역을 사용하고, 학과 서버에 접근할 수 있는 환경에서 실제 추론을 점검합니다. DB 마이그레이션은 배포 시 한 번 실행합니다.</p></article>
+        <article class="card"><h3>접근과 실패 처리</h3><p>사용자 기록은 소유자 기준으로 조회하고, 로그인 세션에는 보안 쿠키와 상태 변경 요청 검증을 적용합니다. DB와 AI는 서버 간 연결을 사용합니다. 추론 호출에 시간 제한을 두고 요청 ID·상태·지연을 남깁니다.</p></article>
+        <article class="card"><h3>AI 벤치마크</h3><p>튜닝에 쓰지 않은 동일 답안과 기준표로 기본·튜닝 모델을 비교합니다. 팀 채점 합의 대비 총점 평균 절대 오차, 기준별 일치율과 응답 시간을 기록하고, 채점 일치도와 학과 서버에서의 응답 시간을 기준으로 모델을 고릅니다. 비교 모델을 제때 확보하지 못하면 기본 모델 결과와 미완료 사유를 발표하는 대안을 승인받습니다.</p></article>
+      </div>
+    </section>
+
+    <section id="decisions" aria-labelledby="decisions-title">
+      <h2 id="decisions-title">승인할 결정 사항</h2>
+      <ul class="checklist">
+        <li><strong>이관 범위</strong> · <code>frontend</code> 브랜치의 <code>PJT/</code>에서 재사용 가능한 화면·API를 가져오고, 검토된 PR로 <code>main</code>에 통합합니다. 기존 사용자 데이터의 이관 여부는 별도 결정합니다.</li>
+        <li><strong>서버 배치와 연결</strong> · 웹·API 동일 도메인, 초기 MariaDB 호스트, 마이크로 서버에서 학과 서버로의 사설 연결·인증, 실제 AI 서빙 방식과 담당자를 확정합니다.</li>
+        <li><strong>시연·콘텐츠 범위</strong> · 12/07에 사용할 입문 프로젝트 1개와 필수 퀴즈를 고릅니다. 지하철 BFS는 화면 시안의 예제이며 입문 난이도 적합성은 콘텐츠 검수 때 확인합니다. 마이 룸·코인·XP 포함 여부도 정합니다.</li>
+        <li><strong>평가·개인화 기준</strong> · 텍스트 답안, 기준표와 배점, 세 단계 난이도 조정 조건, 평가 답안의 출처와 보관 방식을 확정합니다. 학과 서버의 응답 시간 기준과 튜닝 모델 준비가 늦어질 경우의 발표 범위도 결정합니다.</li>
+        <li><strong>GitHub 접근</strong> · 현재 비공개 저장소에서 교수님 초대 계정과 권한을 확인합니다. 초대 시 기존 브랜치에 포함된 파일의 열람 범위도 검토합니다.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="references-title">
+      <h2 id="references-title">검토 근거</h2>
+      <ul class="small">
+        <li><strong>6조_Mini-Batch_1주차_프로젝트 제안서.docx</strong> · §1 프로젝트 개요 · §2 주요 개발 기능 · §3 개발 환경 및 방법 · §4 개발 일정 및 업무 분장</li>
+        <li><strong>6조_Mini-Batch_1주차_기획 발표자료.pdf</strong> · 3–6쪽 학습 흐름과 화면 · 7쪽 기술 · 8–9쪽 일정과 역할</li>
+        <li><strong>GitHub와 로컬 Git 기록</strong> · GitHub에서 기본·개발 브랜치와 샘플 소스 확인. 로컬 추적본 <code>main@34ff764</code>, <code>origin/frontend@e08b920</code>로 파일 구조와 실행 경로 확인. <a href="https://github.com/stargazer0/CcleCcle">CcleCcle 저장소</a></li>
+      </ul>
+    </section>
+  </main>
+  <footer class="frame">코드깡 · 구현 전 검토용 · HTML 파일은 오프라인 열람과 브라우저 인쇄를 지원합니다.</footer>
+</body>
+</html>

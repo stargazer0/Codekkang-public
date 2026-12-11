@@ -32,14 +32,19 @@
 
   /* ---------------- 프로젝트 목록 ---------------- */
 
-  function mountHome(root) {
-    root.innerHTML = `
-      <div class="card room-card bk-feature" data-role="rec"><div class="room-note">깡교수님 추천을 불러오는 중...</div></div>
-      <div class="card room-card bk-feature" data-role="studio"><div class="room-note">AI 맞춤 프로젝트를 불러오는 중...</div></div>
-      <div class="card room-card bk-feature" data-role="coursework"><div class="room-note">개념 연습 과제를 불러오는 중...</div></div>`;
-    renderRecommendation(root.querySelector('[data-role="rec"]'));
-    renderStudio(root.querySelector('[data-role="studio"]'));
-    renderCoursework(root.querySelector('[data-role="coursework"]'));
+  // 가상 프로젝트 창의 탭마다 따로 붙인다: { rec, studio, coursework } (없는 칸은 건너뜀)
+  function mountHome(slots) {
+    const put = (el, role, text) => {
+      if (!el) return null;
+      el.innerHTML = `<div class="card room-card bk-feature" data-role="${role}"><div class="room-note">${text}</div></div>`;
+      return el.firstElementChild;
+    };
+    const rec = put(slots.rec, "rec", "깡교수님 추천을 불러오는 중...");
+    const studio = put(slots.studio, "studio", "AI 맞춤 프로젝트를 불러오는 중...");
+    const cw = put(slots.coursework, "coursework", "개념 연습 과제를 불러오는 중...");
+    if (rec) renderRecommendation(rec);
+    if (studio) renderStudio(studio);
+    if (cw) renderCoursework(cw);
   }
 
   // 🧭 깡교수님 추천 + 🧪 실력 확인 문제
@@ -72,13 +77,13 @@
     if (ev.weakConceptTerm) facts.push(`약한 개념: ${ev.weakConceptTerm}`);
     if (rec.assessment) facts.push(`실력 확인 ${rec.assessment.passed}/${rec.assessment.total} ${rec.assessment.qualified ? "통과 ✅" : "미통과"}`);
     box.innerHTML = `
-      <div class="room-card-title">🧭 깡교수님 추천 <small class="text-dim">학습 기록으로 서버가 골라요</small></div>
+      <div class="room-card-title">🧭 깡교수님 추천</div>
       <div class="note-title">${escapeHtml(rec.projectTitle)}${rec.stepTitle ? ` · ${escapeHtml(rec.stepTitle)}` : ""}</div>
       <p>${escapeHtml(rec.reason)}</p>
       <div class="room-note">${facts.map(escapeHtml).join(" · ")}</div>
       <div class="modal-action-row"><button class="btn btn-submit" type="button" data-act="go">${ACTION_LABEL[rec.action] || "열기 ▶"}</button></div>
       <details class="bk-level-check" ${rec.action === "assess" ? "open" : ""}>
-        <summary>🧪 실력 확인 문제 <small class="text-dim">함수를 직접 만들어 통과하면 다음 수준 프로젝트를 추천받아요</small></summary>
+        <summary>🧪 실력 확인 문제</summary>
         <div data-role="check"><div class="room-note">불러오는 중...</div></div>
       </details>`;
     const go = box.querySelector('[data-act="go"]');
@@ -175,7 +180,7 @@
     const kept = lib.projects.filter(p => p.status !== "candidate");
     const used = rerollUsed(cands);
     box.innerHTML = `
-      <div class="room-card-title">🤖 AI 맞춤 프로젝트 <small class="text-dim">관심사(${escapeHtml(lib.interest || "없음")})로 AI가 단계별 코딩 프로젝트를 만들어요 · 마음에 드는 후보는 [보관]하면 프로젝트 보관함에 들어가요</small></div>
+      <div class="room-card-title">🤖 AI 맞춤 프로젝트 <small class="text-dim">관심사: ${escapeHtml(lib.interest || "없음")}</small></div>
       <button class="btn btn-submit" type="button" data-act="gen">🎲 관심사로 새 프로젝트 만들기</button>
       ${cands.length ? `<div class="bk-cand-wrap">
         <div class="project-grid bk-cand-grid">${cands.map(studioCardHtml).join("")}${
@@ -292,7 +297,7 @@
       return;
     }
     const a = current.assignment;
-    const title = `<div class="room-card-title">✍️ 개념 연습 과제 <small class="text-dim">공부한 개념으로 AI가 짧은 코딩 과제를 내고 채점해요</small></div>`;
+    const title = `<div class="room-card-title">✍️ 개념 연습 과제</div>`;
     if (!a) {
       box.innerHTML = `${title}
         ${concepts.concepts.length ? `<div class="gen-row"><span class="selector-label">개념</span>

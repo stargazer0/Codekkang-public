@@ -476,8 +476,17 @@
 
   // 보이는 창이 하나라도 있으면 뒤 바탕화면을 흐리게 (theme-xp.css 의 .window-layer::before)
   function syncBlur() {
-    document.body.classList.toggle("has-visible-windows", !!document.querySelector(".app-window.open:not(.minimized)"));
+    const has = !!document.querySelector(".app-window.open:not(.minimized)");
+    document.body.classList.toggle("has-visible-windows", has);
+    if (!has) document.body.classList.remove("blur-off");
   }
+  // 마우스가 창 밖(바탕화면 · 작업 표시줄)으로 나가면 블러를 풀어 다른 기능을 고를 수 있게, 창 위로 오면 다시 흐리게
+  document.addEventListener("pointermove", (e) => {
+    if (!document.body.classList.contains("has-visible-windows")) return;
+    const t = e.target instanceof Element ? e.target : null;
+    const off = !(t && t.closest(".app-window, .modal-overlay.open, .kkang-shutdown"));
+    if (off !== document.body.classList.contains("blur-off")) document.body.classList.toggle("blur-off", off);
+  }, { passive: true });
 
   function focusWin(paneId) {
     Object.entries(wins).forEach(([id, r]) => {
@@ -1023,8 +1032,14 @@
     setupIconDrag();
     const noteEl = document.getElementById("w-notes");
     makeMovable(noteEl, [noteEl], "notes", { remember: false });   // 접속하면 오늘의 학습 바로 아래로
+    // 깡교수님은 바탕화면(블러 처리되는 층) 밖, 창들보다 위에 둬서 창을 띄워도 표정이 선명하게 보이게 한다
+    const coachEl = document.getElementById("desk-coach");
+    if (coachEl && !isPhone()) {
+      document.body.appendChild(coachEl);
+      coachEl.classList.add("desk-coach-float");
+    }
     makeMovable(document.getElementById("desk-coach"),
-      [document.getElementById("desk-coach-bot"), document.getElementById("desk-coach-bubble")], "coach");
+      [document.getElementById("desk-coach-bot"), document.getElementById("desk-coach-bubble")], "coach_float");   // 창 위로 꺼낸 뒤의 자리 (예전 'coach' 기록은 기준 위치가 달라 쓰지 않음)
     document.querySelectorAll(".desk-icon").forEach(icon => {
       // PC: 한 번 누르면 선택, 두 번 누르면 열기 / 터치 화면: 한 번 누르면 열기 (끌어서 옮긴 직후엔 열지 않음)
       icon.addEventListener("click", () => {

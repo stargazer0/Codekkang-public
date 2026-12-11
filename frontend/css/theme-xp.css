@@ -201,14 +201,14 @@ body {
 }
 /* 창이 하나라도 보이면 뒤 바탕화면(아이콘 · 위젯 · 구름 · 언덕)을 흐리게 — 클릭은 그대로 통과
    backdrop-filter 는 하드웨어 가속이 꺼진 브라우저에서 안 보일 수 있어 요소에 직접 filter 를 건다 */
-body.has-visible-windows .desktop,
-body.has-visible-windows::before { filter: blur(7px) saturate(.85); }
+body.has-visible-windows:not(.blur-off) .desktop,
+body.has-visible-windows:not(.blur-off)::before { filter: blur(7px) saturate(.85); }
 .main-content.window-layer::before {
   content: ""; position: absolute; inset: 0; pointer-events: none;
   background: rgba(12, 36, 96, 0.18);
   opacity: 0; visibility: hidden; transition: opacity .18s, visibility .18s;
 }
-body.has-visible-windows .main-content.window-layer::before { opacity: 1; visibility: visible; }
+body.has-visible-windows:not(.blur-off) .main-content.window-layer::before { opacity: 1; visibility: visible; }
 @media (prefers-reduced-motion: reduce) { .main-content.window-layer::before { transition: none; } }
 .app-window {
   position: absolute; display: none; flex-direction: column; pointer-events: auto;

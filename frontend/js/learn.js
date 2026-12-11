@@ -1471,17 +1471,29 @@ function renderProjectHome() {
   const nextName = (p) => { const s = TD_STEPS.find(x => x[0] === p.next_step); return s ? `${TD_NO[TD_STEPS.indexOf(s)]} ${s[1]}` : "완성!"; };
   const courses = LEARN.projects.courses;   // 실제 백엔드 프로젝트 (없으면 mock 모드)
 
+  // 기능을 분류별 탭으로 나눈다 (한 줄로 길게 늘어놓지 않게). 고른 탭은 다시 그려도 유지
+  const bk = !!(courses && window.BackendFeatures);
+  const tabs = [
+    ...(courses ? [["mine", "📚 내 학습"]] : []),
+    ...(bk ? [["ai", "🤖 AI 맞춤"], ["practice", "✍️ 개념 연습"]] : []),
+    ["new", "🎲 새 의뢰"], ["shelf", "📁 보관함"]
+  ];
+  if (!tabs.some(([k]) => k === LEARN.projTab)) LEARN.projTab = tabs[0][0];
+  const pane = (key, html) => `<section class="proj-tab-pane" data-ptab="${key}" ${LEARN.projTab === key ? "" : "hidden"}>${html}</section>`;
+
   view.innerHTML = `
     <div class="notes-header">
       <div>
         <h2 class="section-title">가상 프로젝트 <span class="core-tag">핵심 학습</span></h2>
-        <p class="section-desc">Top-down 학습: 완성된 프로그램(큰 그림)부터 보고 → 구조를 예상하고 → 코드를 읽고 → 막힌 개념만 채운 뒤 → 직접 기능을 만들어 → 내 코드로 완성본을 실행해요.</p>
       </div>
     </div>
-    ${courses ? courseShelfHtml(courses, LEARN.projects.placement_done) : ""}
-    ${courses && window.BackendFeatures ? '<div data-role="bk-features"></div>' : ""}
-    ${courses ? `<div class="room-card-title project-shelf-title">🧪 체험용 Top-down 프로젝트 <small class="text-dim">더미 데이터예요 · 서버에 저장되지 않아요</small></div>` : ""}
-    <ol class="td-roadmap">${TD_STEPS.map(([, name, what], i) => `<li><strong>${TD_NO[i]} ${name}</strong><small>${what}</small></li>`).join("")}</ol>
+    <nav class="games-subnav proj-tabs" role="tablist" aria-label="가상 프로젝트 분류">${tabs.map(([k, label]) =>
+      `<button type="button" role="tab" class="game-subtab-btn ${LEARN.projTab === k ? "active" : ""}" data-ptab-btn="${k}" aria-selected="${LEARN.projTab === k}">${label}</button>`).join("")}</nav>
+    ${courses ? pane("mine", `${courseShelfHtml(courses, LEARN.projects.placement_done)}${bk ? '<div class="proj-gap" data-role="bk-rec"></div>' : ""}`) : ""}
+    ${bk ? pane("ai", '<div data-role="bk-studio"></div>') : ""}
+    ${bk ? pane("practice", '<div data-role="bk-coursework"></div>') : ""}
+    ${pane("new", `
+    <ol class="td-roadmap">${TD_STEPS.map(([, name], i) => `<li><strong>${TD_NO[i]} ${name}</strong></li>`).join("")}</ol>
     ${current ? `
       <div class="td-continue">
         <span class="td-continue-emoji">${current.emoji}</span>
@@ -1501,12 +1513,11 @@ function renderProjectHome() {
         <button class="btn btn-secondary btn-sm" type="button" data-act="interest">관심사 변경</button></div>
       <div class="gen-row"><span class="selector-label">난이도</span><div class="gen-pills" data-role="level">${levelPills.map(([id, label]) =>
         `<button class="stage-pill-btn ${LEARN.genLevel === id ? "active" : ""}" type="button" data-level="${id}">${label}</button>`).join("")}</div></div>
-      <p class="gen-level-desc">${escapeHtml(GEN_LEVEL_DESC[LEARN.genLevel] || "")}</p>
       <button class="btn btn-submit btn-modal-full" type="button" data-act="gen">🎲 가상 프로젝트 생성하기</button>
       <div data-role="brief"></div>
-    </div>
-    <div class="room-card-title project-shelf-title">📁 프로젝트 보관함 ${myLv ? `<small class="text-dim">내 수준(${LEVEL_NAME[myLv]})에 맞는 프로젝트부터 보여줘요</small>` : ""}</div>
-    ${courses && window.BackendFeatures ? '<div class="project-grid studio-shelf" data-role="studio-shelf"></div>' : ""}
+    </div>`)}
+    ${pane("shelf", `
+    ${bk ? '<div class="project-grid studio-shelf" data-role="studio-shelf"></div>' : ""}
     <div class="project-grid">${ordered.map(p => {
       const fit = myLv && p.level === myLv && !p.completed;
       return `
@@ -1520,8 +1531,13 @@ function renderProjectHome() {
         <div class="project-card-foot"><small>${p.completed && !p.next_step ? "🏁 완성 실행까지 끝!" : p.completed ? "✅ 과제 완료 · 완성 실행만 남았어요" : `과제 ${p.tasks_cleared} / ${p.tasks_total} · 다음: ${nextName(p)}`}</small>
           <button class="btn btn-run" type="button" data-open="${escapeHtml(p.id)}">${(p.steps_done || []).length ? "이어서 하기" : "시작하기"} ▶</button></div>
       </div>`;
-    }).join("")}</div>
+    }).join("")}</div>`)}
   `;
+  view.querySelectorAll("[data-ptab-btn]").forEach(b => b.addEventListener("click", () => {
+    LEARN.projTab = b.dataset.ptabBtn;
+    view.querySelectorAll("[data-ptab-btn]").forEach(x => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-selected", String(on)); });
+    view.querySelectorAll("[data-ptab]").forEach(p => { p.hidden = p.dataset.ptab !== LEARN.projTab; });
+  }));
   view.querySelectorAll("[data-level]").forEach(b => b.addEventListener("click", () => { LEARN.genLevel = Number(b.dataset.level); renderProjectHome(); }));
   view.querySelectorAll("[data-open], [data-continue]").forEach(b => b.addEventListener("click", () => openProject(b.dataset.open || b.dataset.continue, null, null)));
   view.querySelector('[data-act="gen"]').addEventListener("click", (e) => generateProject(e.currentTarget));
@@ -1529,9 +1545,12 @@ function renderProjectHome() {
   view.querySelectorAll("[data-course]").forEach(b => b.addEventListener("click", () => openCourse(b.dataset.course)));
   const placementBtn = view.querySelector('[data-act="placement"]');
   if (placementBtn) placementBtn.addEventListener("click", () => openPlacement(true, { onDone: () => loadProjects() }));
-  // 추천 · 실력 확인 · AI 맞춤 프로젝트 · 개념 연습 과제 (backend-features.js, 백엔드 연결 때만)
-  const extras = view.querySelector('[data-role="bk-features"]');
-  if (extras) BackendFeatures.mountHome(extras);
+  // 추천 · 실력 확인 · AI 맞춤 프로젝트 · 개념 연습 과제 (backend-features.js, 백엔드 연결 때만) → 각 탭에
+  if (bk) BackendFeatures.mountHome({
+    rec: view.querySelector('[data-role="bk-rec"]'),
+    studio: view.querySelector('[data-role="bk-studio"]'),
+    coursework: view.querySelector('[data-role="bk-coursework"]')
+  });
 }
 
 async function generateProject(btn) {
@@ -2129,7 +2148,7 @@ const COURSE_ID_PREFIX = "bk:";
 const COURSE_QUIZ_LABEL = { choice: "객관식", blank: "빈칸 채우기", order: "순서 맞추기", function: "함수 만들기" };
 
 function courseShelfHtml(courses, placementDone) {
-  const title = `<div class="room-card-title project-shelf-title">📚 내 학습 프로젝트 <small class="text-dim">레벨 테스트로 배정된 프로젝트예요 · 진도가 서버에 저장돼요</small></div>`;
+  const title = `<div class="room-card-title project-shelf-title">📚 내 학습 프로젝트</div>`;
   if (!courses.length) {
     return `${title}<div class="room-note">${placementDone === false
       ? '레벨 테스트를 보면 수준에 맞는 프로젝트가 배정돼요. <button class="btn btn-secondary btn-sm" type="button" data-act="placement">🎯 레벨 테스트 보기</button>'

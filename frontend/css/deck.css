@@ -673,3 +673,38 @@ body[data-theme="night"] .recommend-card .rec-desc { color: var(--text-muted); }
 .kkang-off-screen small { font-size: 14px; color: #b8c2dc; font-weight: 500; }
 .kkang-power { padding: 8px 18px; cursor: pointer; color: #fff; font: 800 15px var(--font-sans, inherit); background: #1b1b1b; border: 2px solid #555; border-radius: 6px; }
 .kkang-power:hover, .kkang-power:focus-visible { border-color: #ffd23f; outline: none; }
+
+/* 깡교수님: 바탕화면 밖으로 꺼내 창들 위에 (블러되지 않고 표정이 보이게) */
+.desk-coach.desk-coach-float {
+  position: fixed; left: 112px; bottom: calc(var(--taskbar-h, 40px) + 8px + env(safe-area-inset-bottom, 0px));
+  z-index: 60; padding-left: 0; margin: 0; grid-column: auto; grid-row: auto;
+}
+
+/* 마이 룸 호칭: 퀘스트 아래 사각형 칸에 여러 줄로 (가운데 빈 공간 없애기) */
+#pane-room .room-badges { grid-column: auto; }
+.badge-grid.badge-box { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.badge-box .badge-tile { min-height: 104px; justify-content: flex-start; }
+.badge-box .badge-tile small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* 가상 프로젝트 분류 탭 */
+.proj-tabs { margin: 4px 0 14px; flex-wrap: wrap; }
+.proj-tab-pane[hidden] { display: none; }
+.proj-tab-pane > .card + .card, .proj-tab-pane > * + .proj-gap { margin-top: 14px; }
+.proj-tab-pane .td-roadmap { margin-bottom: 14px; }
+.proj-tab-pane .studio-shelf:not(:empty) + .project-grid { margin-top: 14px; }
+
+/* 튜토리얼: 장마다 내용 길이가 달라 창 높이가 바뀌면 가운데 정렬 때문에 [다음] 버튼이 마우스 밑에서 움직여 떨려 보였다.
+   창 높이를 고정하고 내용은 창 안에서 스크롤, [다음] 버튼 폭도 마지막 장과 같게 고정 */
+.tutorial-modal-content { height: min(580px, calc(100vh - 32px)); height: min(580px, calc(100dvh - 32px)); overflow: hidden; }
+.tutorial-modal-content .tutorial-body { flex: 1; min-height: 0; overflow-y: auto; }
+.tutorial-modal-content .tutorial-dots, .tutorial-modal-content .tutorial-nav { flex: none; }
+.tutorial-nav [data-act="next"] { min-width: 118px; justify-content: center; }
+.tut-slide { animation-name: tutFade; }
+@keyframes tutFade { from { opacity: 0; } }
+
+/* 깡교수님은 항상 맨 위 (창 · 대화상자 위, AI 로딩 · 종료 화면 아래) */
+.desk-coach.desk-coach-float { z-index: 1500; }
+.kkang-react { z-index: 1510; }
+
+/* 마우스를 올리면 1px 떠오르던 버튼 · 칸들: 가장자리에서 올라갔다 내려왔다를 반복해 버튼과 커서가 떨려 보였다 → 움직이지 않게 */
+:is(.btn, .btn-run, .btn-submit, .btn-secondary, .btn-modal-next, .btn-next-stage-action, button.badge-tile, .streak-badge, .tier-profile, .nav-brand):hover { transform: none; }

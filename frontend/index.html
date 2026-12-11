@@ -15,13 +15,13 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Press+Start+2P&family=Nanum+Gothic+Coding:wght@400;700&display=swap">
   <!-- 발표자료와 같은 픽셀 한글 글꼴 (제목용, SIL OFL) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
-  <link rel="stylesheet" href="css/style.css?v=20261209q">
+  <link rel="stylesheet" href="css/style.css?v=20261211d">
   <!-- XP 픽셀 테마: 이 줄을 지우면 예전 다크 화면으로 돌아가요 -->
-  <link rel="stylesheet" href="css/theme-xp.css?v=20261209q">
+  <link rel="stylesheet" href="css/theme-xp.css?v=20261211d">
   <!-- 코드깡 추가 화면(깡교수님 코치 · 레벨 테스트 · 밤 테마) -->
-  <link rel="stylesheet" href="css/kkang.css?v=20261209q">
+  <link rel="stylesheet" href="css/kkang.css?v=20261211d">
   <!-- 기획 발표자료 디자인 + 가독성 개선 (맨 마지막에 덮어쓰기) -->
-  <link rel="stylesheet" href="css/deck.css?v=20261209q">
+  <link rel="stylesheet" href="css/deck.css?v=20261211d">
 </head>
 
 <body data-editor="light" data-theme="day">
@@ -532,20 +532,20 @@
           </div>
         </div>
 
-        <!-- 오른쪽: 오늘의 퀘스트 -->
+        <!-- 오른쪽: 오늘의 퀘스트 · 호칭 -->
         <div class="room-col">
           <div class="card room-card">
             <div class="room-card-title">📜 오늘의 퀘스트 <small class="text-dim">(매일 바뀌어요)</small></div>
             <div class="quest-list" id="room-quest-list"></div>
             <button class="btn btn-run btn-modal-full" id="btn-claim-chest" type="button" disabled>🎁 보상 상자 열기</button>
           </div>
-        </div>
 
-        <!-- 호칭: 화면 아래에 가로 한 줄로 (좌우로 넘겨 보기) -->
-        <div class="card room-card room-badges">
-          <div class="room-card-title">🏅 호칭 <small class="text-dim" id="room-badge-count"></small>
-            <small class="text-dim room-badges-help">얻을 때마다 💡1 · 눌러서 닉네임 옆에 달기 · 옆으로 넘겨 보기 ▶</small></div>
-          <div class="badge-grid badge-row" id="room-badge-grid"></div>
+          <!-- 호칭: 퀘스트 바로 아래 사각형 칸 (여러 줄로) -->
+          <div class="card room-card room-badges">
+            <div class="room-card-title">🏅 호칭 <small class="text-dim" id="room-badge-count"></small>
+              <small class="text-dim room-badges-help">얻을 때마다 💡1 · 눌러서 닉네임 옆에 달기</small></div>
+            <div class="badge-grid badge-box" id="room-badge-grid"></div>
+          </div>
         </div>
       </div>
     </section>
@@ -695,20 +695,20 @@
   </div>
 
   <!-- 설정 · API 요청 (USE_MOCK 이면 js/mock/ 의 임시 값 사용) -->
-  <script src="js/config.js?v=20261209q"></script>
-  <script src="js/mock/mock-data.js?v=20261209q"></script>
-  <script src="js/mock/mock-api.js?v=20261209q"></script>
-  <script src="js/backend-api.js?v=20261209q"></script>
-  <script src="js/api-client.js?v=20261209q"></script>
-  <script src="js/ai-loading.js?v=20261209q"></script>
-  <script src="js/xp-ui.js?v=20261209q"></script>
-  <script src="js/app.js?v=20261209q"></script>
-  <script src="js/learn.js?v=20261209q"></script>
-  <script src="js/backend-features.js?v=20261209q"></script>
-  <script src="js/coach.js?v=20261209q"></script>
-  <script src="js/interest.js?v=20261209q"></script>
-  <script src="js/onboarding.js?v=20261209q"></script>
-  <script src="js/kkang-face.js?v=20261209q"></script>
+  <script src="js/config.js?v=20261211d"></script>
+  <script src="js/mock/mock-data.js?v=20261211d"></script>
+  <script src="js/mock/mock-api.js?v=20261211d"></script>
+  <script src="js/backend-api.js?v=20261211d"></script>
+  <script src="js/api-client.js?v=20261211d"></script>
+  <script src="js/ai-loading.js?v=20261211d"></script>
+  <script src="js/xp-ui.js?v=20261211d"></script>
+  <script src="js/app.js?v=20261211d"></script>
+  <script src="js/learn.js?v=20261211d"></script>
+  <script src="js/backend-features.js?v=20261211d"></script>
+  <script src="js/coach.js?v=20261211d"></script>
+  <script src="js/interest.js?v=20261211d"></script>
+  <script src="js/onboarding.js?v=20261211d"></script>
+  <script src="js/kkang-face.js?v=20261211d"></script>
 </body>
 
 </html>

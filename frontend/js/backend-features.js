@@ -4,7 +4,7 @@
 //   1) 프로젝트 목록 (mountHome)
 //      🧭 깡교수님 추천        GET /api/recommendations/next · POST /api/recommendations/start
 //      🧪 실력 확인 문제       GET/POST /api/recommendations/level-check
-//      🤖 AI 맞춤 프로젝트     GET /api/studio · POST /api/studio/generate · /{id}/save · /{id}/start · /{id}/steps/{n}/submit
+//      🤖 AI 맞춤 프로젝트     GET/POST /api/studio/round · /{id}/reroll · /{id}/save · /{id}/start · /{id}/steps/{n}/submit
 //      ✍️ 개념 연습 과제       GET /api/coursework/current · /concepts · POST /generate · /{id}/submit
 //   2) 배정 프로젝트의 단계 화면 (mountCourse)
 //      🤖 AI 힌트             POST /api/projects/bk:…/hint      → POST /api/hints
@@ -16,8 +16,14 @@
   const POLL_MS = 2500;
   const POLL_MAX = 12;           // 약 30초까지만 기다린다
 
-  const newKey = () => (window.crypto && crypto.randomUUID ? crypto.randomUUID()
-    : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}`);
+  const newKey = () => {
+    if (crypto.randomUUID) return crypto.randomUUID();
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+  };
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const errorHtml = (err) => `<div class="room-note bk-error">⚠️ ${escapeHtml(err.message)}</div>`;
 
@@ -32,7 +38,7 @@
 
   /* ---------------- 프로젝트 목록 ---------------- */
 
-  // 가상 프로젝트 창의 탭마다 따로 붙인다: { rec, studio, coursework } (없는 칸은 건너뜀)
+  // 가상 프로젝트 창의 탭마다 따로 붙인다: { rec, studio, coursework, shelf } (없는 칸은 건너뜀)
   function mountHome(slots) {
     const put = (el, role, text) => {
       if (!el) return null;
@@ -45,6 +51,7 @@
     if (rec) renderRecommendation(rec);
     if (studio) renderStudio(studio);
     if (cw) renderCoursework(cw);
+    if (slots.shelf) renderStudioShelf(slots.shelf);
   }
 
   // 🧭 깡교수님 추천 + 🧪 실력 확인 문제
@@ -147,95 +154,148 @@
 
   // 🤖 AI 맞춤 프로젝트 (studio)
   const STUDIO_STATUS = { candidate: "후보", saved: "보관함", active: "진행 중", completed: "완성" };
+  const STUDIO_ROUND = "/api/studio/round";
+  const STUDIO_LOADING_MS = 5000;
 
-  // 후보는 3칸으로 보여주고, 오른쪽 아래 🔄 으로 한 번만 새로 뽑을 수 있다 (새로 뽑은 후보 묶음을 이 기기에 기억)
-  const STUDIO_SLOTS = 3;
-  const REROLL_KEY = "kkang_studio_reroll_v1";
-  const idsKey = (list) => list.map(p => p.id).sort().join(",");
-  const rerollUsed = (cands) => { try { return !!cands.length && localStorage.getItem(REROLL_KEY) === idsKey(cands); } catch (e) { return false; } };
-  const markReroll = (cands) => { try { localStorage.setItem(REROLL_KEY, idsKey(cands)); } catch (e) { /* 무시 */ } };
-
-  function studioCardHtml(p) {
+  function studioCard(project, slot = null, remaining = 0) {
+    const id = escapeHtml(project.id);
+    const title = escapeHtml(project.title);
+    const candidate = project.status === "candidate";
+    const open = project.status === "active" || project.status === "completed";
     return `
-        <div class="card project-card ${p.status === "completed" ? "completed" : ""}">
-          <div class="project-card-top"><span class="project-emoji">🤖</span><span class="concept-pill">${STUDIO_STATUS[p.status] || p.status}</span></div>
-          <div class="note-title">${escapeHtml(p.title)}</div>
-          <p class="rec-desc">${escapeHtml(p.summary)}</p>
-          <div class="room-note">${escapeHtml(p.reason)}</div>
-          <div class="project-card-foot"><small>단계 ${p.completedSteps} / ${p.steps.length}</small>
-            <span>${p.status === "candidate" ? `<button class="btn btn-secondary btn-sm" type="button" data-save="${escapeHtml(p.id)}">보관</button>` : ""}
-            <button class="btn btn-run" type="button" data-start="${escapeHtml(p.id)}" data-status="${p.status}">${p.status === "active" || p.status === "completed" ? "열기" : "시작하기"} ▶</button></span></div>
-        </div>`;
+      <div class="card project-card ${project.status === "completed" ? "completed" : ""}">
+        <div class="project-card-top">
+          <span class="project-emoji">🤖</span>
+          <span class="concept-pill">${escapeHtml(STUDIO_STATUS[project.status] || project.status)}</span>
+          ${candidate && slot !== null ? `<button class="btn btn-secondary btn-sm" type="button"
+            data-studio-action="reroll" data-project-id="${id}" data-slot="${slot}"
+            aria-label="${title} 리롤" ${remaining ? "" : "disabled"}>리롤</button>` : ""}
+        </div>
+        <div class="note-title">${title}</div>
+        <p class="rec-desc">${escapeHtml(project.summary)}</p>
+        <div class="room-note">${escapeHtml(project.reason)}</div>
+        <div class="project-card-foot">
+          <small>단계 ${project.completedSteps} / ${project.steps.length}</small>
+          <span>
+            ${candidate ? `<button class="btn btn-secondary btn-sm" type="button" data-studio-action="save" data-project-id="${id}">보관</button>` : ""}
+            <button class="btn btn-run" type="button" data-studio-action="start" data-project-id="${id}">${open ? "열기" : "시작하기"} ▶</button>
+          </span>
+        </div>
+      </div>`;
   }
 
   async function renderStudio(box) {
-    let lib;
+    let library;
     try {
-      lib = await api("/api/studio");
+      library = await api(STUDIO_ROUND);
     } catch (err) {
-      box.innerHTML = `<div class="room-card-title">🤖 AI 맞춤 프로젝트</div>${errorHtml(err)}`;
+      if (box.isConnected) box.innerHTML = `<div class="room-card-title">🤖 AI 맞춤 프로젝트</div>${errorHtml(err)}`;
       return;
     }
-    const cands = lib.projects.filter(p => p.status === "candidate").slice(0, STUDIO_SLOTS);
-    const kept = lib.projects.filter(p => p.status !== "candidate");
-    const used = rerollUsed(cands);
-    box.innerHTML = `
-      <div class="room-card-title">🤖 AI 맞춤 프로젝트 <small class="text-dim">관심사: ${escapeHtml(lib.interest || "없음")}</small></div>
-      <button class="btn btn-submit" type="button" data-act="gen">🎲 관심사로 새 프로젝트 만들기</button>
-      ${cands.length ? `<div class="bk-cand-wrap">
-        <div class="project-grid bk-cand-grid">${cands.map(studioCardHtml).join("")}${
-          Array.from({ length: STUDIO_SLOTS - cands.length }, () => '<div class="card project-card bk-cand-empty"><span>🤖</span><small>AI가 다른 후보를 고민 중이에요</small></div>').join("")}</div>
-        <button class="bk-reroll" type="button" data-act="reroll" ${used ? "disabled" : ""}
-          title="${used ? "후보는 한 번만 새로 뽑을 수 있어요" : "후보 새로 뽑기 (한 번)"}" aria-label="후보 새로 뽑기">🔄<small>${used ? "새로고침 완료" : "새로 뽑기 1회"}</small></button>
-      </div>` : `<div class="room-note">${kept.length ? "새 후보가 없어요. 위 버튼으로 만들어 보세요." : "아직 만든 프로젝트가 없어요."}</div>`}`;
+    if (!box.isConnected) return;
 
-    // 보관 · 진행 중 · 완성한 AI 프로젝트는 아래 '📁 프로젝트 보관함'에 함께 보여준다
-    const shelf = document.querySelector('#project-view [data-role="studio-shelf"]');
-    if (shelf) shelf.innerHTML = kept.map(studioCardHtml).join("");
-    const wire = (root) => {
-      root.querySelectorAll("[data-save]").forEach(b => b.addEventListener("click", async () => {
-        b.disabled = true;
-        try {
-          await api(`/api/studio/${encodeURIComponent(b.dataset.save)}/save`, { method: "POST" });
-          showToast("📁 프로젝트 보관함에 넣었어요!", "success", 2200);
-          renderStudio(box);
-        } catch (err) {
-          b.disabled = false;
-          showToast(escapeHtml(err.message), "error");
-        }
-      }));
-      root.querySelectorAll("[data-start]").forEach(b => b.addEventListener("click", async () => {
-        const id = b.dataset.start;
-        if (b.dataset.status === "active" || b.dataset.status === "completed") {
-          openStudio(lib.projects.find(p => p.id === id));
+    box.innerHTML = `
+      <div class="room-card-title">🤖 AI 맞춤 프로젝트 <small class="text-dim" data-role="studio-interest"></small></div>
+      <button class="btn btn-submit" type="button" data-studio-action="generate">🎲 관심사로 새 프로젝트 만들기</button>
+      <div class="game-feedback-banner gen-loading" data-role="studio-loading" role="status" hidden></div>
+      <section data-role="studio-round" aria-label="추천 프로젝트" hidden>
+        <p class="room-note" data-role="studio-rerolls" role="status" tabindex="-1"></p>
+        <div class="project-grid" data-role="studio-candidates"></div>
+      </section>
+      <section data-role="studio-shelf" aria-label="내 AI 프로젝트"></section>`;
+    const interest = box.querySelector('[data-role="studio-interest"]');
+    const loading = box.querySelector('[data-role="studio-loading"]');
+    const suggestions = box.querySelector('[data-role="studio-round"]');
+    const count = box.querySelector('[data-role="studio-rerolls"]');
+    const candidates = box.querySelector('[data-role="studio-candidates"]');
+    const shelf = box.querySelector('[data-role="studio-shelf"]');
+    let busy = false;
+    let requestId = null;
+
+    function paint() {
+      const round = library.round;
+      const visibleIds = new Set(round?.candidates.map(project => project.id));
+      const shelfProjects = library.projects.filter(project => !visibleIds.has(project.id));
+      interest.textContent = `관심사(${library.interest || "없음"})에 맞는 단계별 코딩 프로젝트`;
+      suggestions.hidden = !round;
+      count.textContent = round?.remainingRerolls
+        ? `남은 리롤 ${round.remainingRerolls}회`
+        : "리롤을 모두 사용했어요.";
+      candidates.innerHTML = round
+        ? round.candidates.map((project, slot) => studioCard(project, slot, round.remainingRerolls)).join("")
+        : "";
+      shelf.innerHTML = shelfProjects.length
+        ? `<p class="project-shelf-title">내 AI 프로젝트</p><div class="project-grid">${shelfProjects.map(project => studioCard(project)).join("")}</div>`
+        : round ? "" : '<div class="room-note">아직 만든 프로젝트가 없어요.</div>';
+    }
+
+    paint();
+    box.addEventListener("click", async event => {
+      const button = event.target.closest("button[data-studio-action]");
+      if (!button || button.disabled || busy) return;
+
+      const { studioAction: action, projectId, slot } = button.dataset;
+      const projectApi = `/api/studio/${encodeURIComponent(projectId)}`;
+      const generate = action === "generate";
+      const controls = box.querySelectorAll("button[data-studio-action]:enabled");
+      busy = true;
+      controls.forEach(control => { control.disabled = true; });
+      let focus = button;
+
+      try {
+        if (generate) {
+          requestId ??= newKey();
+          suggestions.hidden = true;
+          loading.hidden = false;
+          loading.textContent = "관심사에 맞는 프로젝트를 준비하고 있어요…";
+          const [next] = await Promise.all([
+            api(STUDIO_ROUND, { method: "POST", body: { requestId } }),
+            sleep(STUDIO_LOADING_MS)
+          ]);
+          library = next;
+          requestId = null;
+          focus = count;
+        } else if (action === "reroll") {
+          library = await api(`${projectApi}/reroll`, { method: "POST", body: {} });
+        } else if (action === "save") {
+          await api(`${projectApi}/save`, { method: "POST" });
+          library = await api(STUDIO_ROUND);
+        } else {
+          const project = [...(library.round?.candidates || []), ...library.projects].find(p => p.id === projectId);
+          const opened = project.status === "active" || project.status === "completed"
+            ? project : await api(`${projectApi}/start`, { method: "POST" });
+          if (box.isConnected) openStudio(opened);
           return;
         }
-        b.disabled = true;
-        try {
-          openStudio(await api(`/api/studio/${encodeURIComponent(id)}/start`, { method: "POST" }));
-        } catch (err) {
-          b.disabled = false;
-          showToast(escapeHtml(err.message), "error");
+        if (!box.isConnected) return;
+        paint();
+        if (action === "reroll") {
+          focus = candidates.querySelector(`[data-slot="${slot}"]:enabled`) || count;
+        } else if (action === "save") {
+          focus = box.querySelector(`[data-studio-action="start"][data-project-id="${CSS.escape(projectId)}"]`) || button;
         }
-      }));
-    };
-    wire(box);
-    if (shelf) wire(shelf);
-
-    const generate = async (btn, isReroll) => {
-      btn.disabled = true;
-      try {
-        const next = await api("/api/studio/generate", { method: "POST", body: { requestId: newKey() } });
-        if (isReroll) markReroll(next.projects.filter(p => p.status === "candidate").slice(0, STUDIO_SLOTS));
-        renderStudio(box);
       } catch (err) {
-        btn.disabled = false;
+        if (!box.isConnected) return;
+        suggestions.hidden = !library.round;
         showToast(escapeHtml(err.message), "error");
+        if (action === "reroll" && (err.status === 404 || err.status === 409)) {
+          const latest = await api(STUDIO_ROUND).catch(() => null);
+          if (latest && box.isConnected) {
+            library = latest;
+            paint();
+            focus = count;
+          }
+        }
+      } finally {
+        busy = false;
+        loading.hidden = true;
+        loading.textContent = "";
+        controls.forEach(control => { control.disabled = false; });
+        if (focus.isConnected && (document.activeElement === document.body || document.activeElement === button)) {
+          focus.focus({ preventScroll: true });
+        }
       }
-    };
-    box.querySelector('[data-act="gen"]').addEventListener("click", (e) => generate(e.currentTarget, false));
-    const reroll = box.querySelector('[data-act="reroll"]');
-    if (reroll) reroll.addEventListener("click", () => { if (!rerollUsed(cands)) generate(reroll, true); });
+    });
   }
 
   function openStudio(project) {
@@ -283,6 +343,34 @@
         showToast(escapeHtml(err.message), "error");
       }
     });
+  }
+
+  // 📁 프로젝트 보관함 탭: 보관 · 진행 중 · 완성한 AI 프로젝트 (이번 라운드 칸에 있는 보관한 카드도 포함)
+  async function renderStudioShelf(el) {
+    let library;
+    try {
+      library = await api(STUDIO_ROUND);
+    } catch (err) {
+      el.innerHTML = "";
+      return;
+    }
+    if (!el.isConnected) return;
+    const seen = new Set();
+    const kept = [...(library.round?.candidates || []), ...library.projects]
+      .filter(p => p.status !== "candidate" && !seen.has(p.id) && seen.add(p.id));
+    el.innerHTML = kept.map(p => studioCard(p)).join("");
+    el.querySelectorAll('[data-studio-action="start"]').forEach(b => b.addEventListener("click", async () => {
+      const project = kept.find(p => p.id === b.dataset.projectId);
+      if (!project) return;
+      b.disabled = true;
+      try {
+        openStudio(project.status === "active" || project.status === "completed"
+          ? project : await api(`/api/studio/${encodeURIComponent(project.id)}/start`, { method: "POST" }));
+      } catch (err) {
+        b.disabled = false;
+        showToast(escapeHtml(err.message), "error");
+      }
+    }));
   }
 
   // ✍️ 개념 연습 과제 (coursework)
@@ -435,5 +523,5 @@
     }
   }
 
-  window.BackendFeatures = { mountHome, mountCourse };
+  window.BackendFeatures = { mountHome, mountCourse, renderStudioShelf };
 })();

@@ -529,22 +529,9 @@ body[data-theme="night"] .brief-reqs { background: #3a3215; }
   .desk-coach { justify-self: start; width: max-content; max-width: calc(100vw - 140px); }
 }
 
-/* AI 맞춤 프로젝트 후보 3칸 + 오른쪽 아래 새로 뽑기(1회) */
-.bk-cand-wrap { position: relative; margin-top: 10px; padding-bottom: 46px; }
-.bk-cand-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@container (max-width: 760px) { .bk-cand-grid { grid-template-columns: 1fr; } }
-.bk-cand-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-height: 160px;
-  border-style: dashed; color: var(--ink-soft, #5a6478); background: transparent; box-shadow: none; }
-.bk-cand-empty span { font-size: 28px; opacity: .55; }
-.bk-reroll { position: absolute; right: 0; bottom: 0; display: inline-flex; align-items: center; gap: 6px;
-  padding: 6px 12px; border: 2px solid var(--ink); background: #fff; color: var(--ink); cursor: pointer;
-  font: 700 18px var(--font-sans, inherit); box-shadow: 2px 2px 0 rgba(24, 52, 140, .3); }
-.bk-reroll small { font-size: 12.5px; }
-.bk-reroll:hover:not(:disabled) { background: #eef3ff; }
-.bk-reroll:disabled { opacity: .5; cursor: default; box-shadow: none; }
+/* 보관함 탭의 AI 프로젝트 */
 .studio-shelf:empty { display: none; }
 .studio-shelf { margin-bottom: 14px; }
-body[data-theme="night"] .bk-reroll { background: var(--card, #262c42); }
 
 /* ========================================================
    다크 모드 글씨 대비 보정

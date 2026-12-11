@@ -1537,6 +1537,9 @@ function renderProjectHome() {
     LEARN.projTab = b.dataset.ptabBtn;
     view.querySelectorAll("[data-ptab-btn]").forEach(x => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-selected", String(on)); });
     view.querySelectorAll("[data-ptab]").forEach(p => { p.hidden = p.dataset.ptab !== LEARN.projTab; });
+    // 보관함 탭을 열 때마다 AI 프로젝트를 새로 불러온다 (AI 맞춤 탭에서 방금 보관한 것도 보이게)
+    const shelf = view.querySelector('[data-role="studio-shelf"]');
+    if (LEARN.projTab === "shelf" && shelf && window.BackendFeatures && BackendFeatures.renderStudioShelf) BackendFeatures.renderStudioShelf(shelf);
   }));
   view.querySelectorAll("[data-level]").forEach(b => b.addEventListener("click", () => { LEARN.genLevel = Number(b.dataset.level); renderProjectHome(); }));
   view.querySelectorAll("[data-open], [data-continue]").forEach(b => b.addEventListener("click", () => openProject(b.dataset.open || b.dataset.continue, null, null)));
@@ -1546,10 +1549,13 @@ function renderProjectHome() {
   const placementBtn = view.querySelector('[data-act="placement"]');
   if (placementBtn) placementBtn.addEventListener("click", () => openPlacement(true, { onDone: () => loadProjects() }));
   // 추천 · 실력 확인 · AI 맞춤 프로젝트 · 개념 연습 과제 (backend-features.js, 백엔드 연결 때만) → 각 탭에
-  if (bk) BackendFeatures.mountHome({
+  // 예전 backend-features.js(창 하나에 다 붙이던 버전)가 캐시에 남아 있으면 AI 맞춤 탭에 통째로 붙인다
+  if (bk && !BackendFeatures.renderStudioShelf) BackendFeatures.mountHome(view.querySelector('[data-role="bk-studio"]'));
+  else if (bk) BackendFeatures.mountHome({
     rec: view.querySelector('[data-role="bk-rec"]'),
     studio: view.querySelector('[data-role="bk-studio"]'),
-    coursework: view.querySelector('[data-role="bk-coursework"]')
+    coursework: view.querySelector('[data-role="bk-coursework"]'),
+    shelf: view.querySelector('[data-role="studio-shelf"]')
   });
 }
 

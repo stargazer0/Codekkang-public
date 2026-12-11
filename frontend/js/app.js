@@ -984,7 +984,19 @@ function renderRoom() {
   const dots = document.getElementById("room-week-dots");
   dots.innerHTML = "";
   const dayNames = ["일", "월", "화", "수", "목", "금", "토"];
-  (user.week_attendance || []).forEach((d, i) => {
+  // 오늘이 들어 있는 이번 주(일~토)를 오늘 날짜로 직접 만들고, 출석 기록은 날짜로 맞춘다
+  // (서버 · 임시 데이터의 week_attendance 가 다른 주를 가리켜도 요일이 어긋나지 않게)
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const now = new Date();
+  const todayStr = ymd(now);
+  const attended = new Set((user.week_attendance || []).filter(d => d.attended).map(d => d.date));
+  if (user.attended_today) attended.add(todayStr);
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + i);
+    const date = ymd(d);
+    return { date, attended: attended.has(date), is_today: date === todayStr, future: date > todayStr };
+  });
+  week.forEach((d, i) => {
     const dot = document.createElement("div");
     dot.className = `week-dot ${d.attended ? "on" : ""} ${d.is_today ? "today" : ""} ${d.future ? "future" : ""} ${i === 0 ? "sun" : i === 6 ? "sat" : ""}`;
     dot.title = `${d.date}${d.attended ? " 출석" : d.future ? "" : " 결석"}`;
@@ -1057,12 +1069,16 @@ async function claimQuestChest() {
 }
 
 // 호칭: 획득한 호칭을 누르면 닉네임 옆에 달거나 뗄 수 있다
+const HIDDEN_BADGES = new Set(["collector_8", "self_solver"]);
+
 function renderBadges() {
   const { user, catalog } = STATE.room;
   const grid = document.getElementById("room-badge-grid");
   grid.innerHTML = "";
-  const entries = Object.entries(catalog.badges);
-  document.getElementById("room-badge-count").textContent = `(${user.badges.length}/${entries.length})`;
+  // 호칭은 12개만 보여준다: 상점이 없어져 얻을 수 없는 '수집가', '첫 과제 통과'와 겹치는 '자력 해결사'는 뺀다
+  const entries = Object.entries(catalog.badges).filter(([id]) => !HIDDEN_BADGES.has(id)).slice(0, 12);
+  const ownedCount = entries.filter(([id]) => user.badges.includes(id)).length;
+  document.getElementById("room-badge-count").textContent = `(${ownedCount}/${entries.length})`;
   entries.forEach(([id, b]) => {
     const owned = user.badges.includes(id);
     const worn = user.title && user.title.id === id;

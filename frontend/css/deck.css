@@ -707,3 +707,26 @@ body:has(.modal-overlay.open) .desk-coach-bubble { display: none; }
 .editor-theme-toggle button { display: inline-grid; place-items: center; }
 .editor-theme-toggle .theme-ic { width: 14px; height: 14px; display: block; }
 .editor-theme-toggle.compact button { box-sizing: border-box; width: 32px; height: 18px; padding: 0; }
+
+/* 창 크기 조절 손잡이: 창 밖으로 나간 부분은 잘려서 잡을 수 있는 폭이 4px뿐이었다 → 창 안쪽으로 넓게 */
+.win-rs-n { top: 0; height: 8px; left: 16px; right: 16px; }
+.win-rs-s { bottom: 0; height: 8px; left: 16px; right: 16px; }
+.win-rs-e { right: 0; width: 8px; top: 16px; bottom: 16px; }
+.win-rs-w { left: 0; width: 8px; top: 16px; bottom: 16px; }
+.win-rs-ne, .win-rs-nw, .win-rs-se, .win-rs-sw { width: 16px; height: 16px; }
+.win-rs-ne { top: 0; right: 0; } .win-rs-nw { top: 0; left: 0; }
+.win-rs-se { bottom: 0; right: 0; } .win-rs-sw { bottom: 0; left: 0; }
+.win-rs { z-index: 6; }
+/* 제목줄 버튼(_ □ ×)을 덮지 않게: 위쪽 변은 5px, 오른쪽 위 모서리는 버튼 바깥 6px 폭만 */
+.win-rs-n { height: 5px; }
+.win-rs-ne { width: 6px; height: 14px; }
+.win-rs-nw { width: 12px; height: 12px; }
+
+/* 다크 모드: 노란 바탕(--xp-yellow)을 그대로 쓰는 칸은 글씨를 어둡게 (밤에는 --ink 가 밝은 색이라 흰 글씨처럼 보였다) */
+body[data-theme="night"] :is(.arr-cell.hl, .stack-cell.hl, .set-chip.hl, .flow-kind.kind-decision, .week-dot.on, .grid-cell.goal,
+  .w-tag, .core-tag, .tag-bug_hunt, .note-badge, .fx-pop-good, .code-mission-badge, .req-no, .tut-tag, .grid-beeper,
+  .btn-clean-gradient, .btn-next-stage-action, .btn-modal-next, .btn-daily-dashboard, .hint-req-btn:hover),
+body[data-theme="night"] :is(.arr-cell.hl, .stack-cell.hl, .set-chip.hl, .flow-kind.kind-decision, .week-dot.on, .grid-cell.goal, .w-tag, .core-tag) * {
+  color: #1d2433;
+}
+body[data-theme="night"] .xp-tray .btn-daily-dashboard { color: #ffd23f; }

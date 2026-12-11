@@ -461,6 +461,26 @@
     "POST /api/placement": (b, f) => { user().placement_done = true; return f ? ok(f.data) : ok({}); },
     // 개념 단어장: 틀린 개념(wrong)이 붙은 단어 포함
     "GET /api/vocab": () => ok(vocab()),
+    // 내 단어 추가: '⭐ 내 단어'(cat: mine)에 저장해서 단어장에 바로 보이게 한다
+    "POST /api/vocab/custom": (b) => {
+      const term = String(b.term || "").trim();
+      const meaning = String(b.meaning || "").trim();
+      if (!term || !meaning) return fail(400, "단어와 뜻을 적어주세요.");
+      const v = vocab();
+      if (v.words.some(w => w.custom && w.term === term)) return fail(409, "이미 내 단어장에 있는 단어예요.");
+      v.categories = { ...(v.categories || {}), mine: "⭐ 내 단어" };
+      const word = { id: `u${Date.now().toString(36)}`, term, meaning, concept: String(b.note || "").trim(), example: "", output: "",
+        cat: "mine", custom: true, source: String(b.source || ""), created_at: new Date().toISOString().slice(0, 19), progress: null };
+      v.words.unshift(word);
+      return ok({ word });
+    },
+    "DELETE /api/vocab/custom/{word_id}": (b, f, path) => {
+      const id = decodeURIComponent(path.split("/").pop());
+      const v = vocab();
+      const before = v.words.length;
+      v.words = v.words.filter(w => !(w.custom && w.id === id));
+      return v.words.length < before ? ok({ success: true }) : fail(404, "단어를 찾을 수 없어요.");
+    },
     // 가상 프로젝트 생성: 관심사가 있으면 그중 하나, 없으면 랜덤 주제
     // 초급(1) · 중급(2) = 기존 그대로 / 고급(3) = 주제 + 주제에 맞는 요구사항(requirements)
     "POST /api/projects/generate": (b, f) => {

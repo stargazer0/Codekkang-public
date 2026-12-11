@@ -11,7 +11,7 @@ const LEARN = {
   // 개념 단어장
   vocab: null,
   vocabMode: "card",      // card / quiz / list
-  vocabFilter: "due",     // due / all / mastered / 카테고리 id
+  vocabFilter: "all",     // all / wrong / mine / mastered / 카테고리 id
   vocabIdx: 0,
   vocabFlipped: false,
 
@@ -118,6 +118,10 @@ function openAddWord({ term = "", source = "" } = {}) {
         } });
         modal.classList.remove("open");
         showToast(`📇 '${escapeHtml(res.word.term)}'을(를) 내 단어장에 넣었어요! 개념 단어장 > ⭐ 내 단어에서 외워요.`, "success");
+        // 단어장에서 바로 보이게 '⭐ 내 단어' 칸으로
+        LEARN.vocabFilter = "mine";
+        LEARN.vocabIdx = 0;
+        LEARN.vocabFlipped = false;
         if (LEARN.vocab) loadVocab(true);
       } catch (err) {
         errEl.textContent = err.message;
@@ -650,7 +654,7 @@ function vocabWords() {
   const v = LEARN.vocab;
   const f = LEARN.vocabFilter;
   if (f === "wrong") return v.words.filter(w => w.wrong).sort((a, b) => (b.wrong.last_at || "").localeCompare(a.wrong.last_at || ""));
-  if (f === "due") return v.words.filter(isDue);
+  if (f === "mine") return v.words.filter(w => w.custom);
   if (f === "mastered") return v.words.filter(isMastered);
   if (f === "all") return v.words;
   return v.words.filter(w => w.cat === f);
@@ -659,19 +663,20 @@ function vocabWords() {
 function renderVocab() {
   const v = LEARN.vocab;
   if (!v) return;
-  const due = v.words.filter(isDue).length;
   const mine = v.words.filter(w => w.custom).length;
   const wrong = v.words.filter(w => w.wrong).length;
   document.getElementById("vocab-stats").innerHTML = `
     <span class="game-item-chip wrong-chip" title="퀴즈·과제에서 틀린 개념이 자동으로 모여요">❗ 틀린 개념 <strong>${wrong}</strong></span>
     <span class="game-item-chip">📇 외운 단어 <strong>${v.words.filter(isMastered).length}</strong> / ${v.words.length}</span>
-    <span class="game-item-chip">⏰ 오늘 복습 <strong>${due}</strong></span>
     <button class="btn btn-run addword-btn vocab-add-btn" type="button" data-act="add-word">＋ 내 단어 추가${mine ? ` (${mine})` : ""}</button>
   `;
   document.querySelector('#vocab-stats [data-act="add-word"]').addEventListener("click", () => openAddWord({ source: "개념 단어장" }));
   document.querySelectorAll("#vocab-mode-nav [data-vmode]").forEach(b => b.classList.toggle("active", b.dataset.vmode === LEARN.vocabMode));
 
-  const filters = [["wrong", `❗ 틀린 개념 (${wrong})`], ["due", `⏰ 오늘 복습 (${due})`], ["all", "전체"], ...Object.entries(v.categories), ["mastered", "✅ 외운 단어"]];
+  // '오늘 복습'은 전체와 겹쳐서 뺐다. 내가 추가한 단어는 늘 '⭐ 내 단어' 칸에서 본다
+  if (LEARN.vocabFilter === "due") LEARN.vocabFilter = "all";
+  const filters = [["all", "전체"], ["mine", `⭐ 내 단어 (${mine})`], ["wrong", `❗ 틀린 개념 (${wrong})`],
+    ...Object.entries(v.categories).filter(([id]) => id !== "mine"), ["mastered", "✅ 외운 단어"]];
   const pills = document.getElementById("vocab-filter-pills");
   pills.innerHTML = "";
   filters.forEach(([id, label]) => {

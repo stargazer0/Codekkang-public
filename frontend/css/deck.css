@@ -695,3 +695,10 @@ body[data-theme="night"] .recommend-card .rec-desc { color: var(--text-muted); }
 
 /* 마우스를 올리면 1px 떠오르던 버튼 · 칸들: 가장자리에서 올라갔다 내려왔다를 반복해 버튼과 커서가 떨려 보였다 → 움직이지 않게 */
 :is(.btn, .btn-run, .btn-submit, .btn-secondary, .btn-modal-next, .btn-next-stage-action, button.badge-tile, .streak-badge, .tier-profile, .nav-brand):hover { transform: none; }
+
+/* 튜토리얼 본문 왼쪽 정렬 (모달 기본값이 가운데 정렬이라 여러 줄 선택지가 가운데로 몰렸다) */
+.tutorial-modal-content .tutorial-body, .tutorial-modal-content .tut-points li { text-align: left; }
+.tutorial-modal-content .tut-points li { justify-content: flex-start; }
+body[data-theme="night"] .tut-tag { color: #1d2433; }
+/* 대화상자가 열려 있는 동안에는 깡교수님 말풍선이 창 내용(닫기 버튼 등)을 가리지 않게 숨긴다 (얼굴은 계속 보임) */
+body:has(.modal-overlay.open) .desk-coach-bubble { display: none; }

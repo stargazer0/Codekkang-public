@@ -1,0 +1,316 @@
+erDiagram
+    direction LR
+    %% codegang v1.2 / codekkang 운영. 모든 선언된 FK. 복합키 컬럼 순서는 라벨의 순서.
+    %% 실선은 자식 PK에 FK 전체를 포함하는 관계, 점선은 그 외 FK. 앱 논리 연결은 제외.
+    codegang__users["codegang.users"] {
+        BIGINT user_id PK
+    }
+    codegang__social_accounts["codegang.social_accounts"] {
+        BIGINT social_id PK
+        BIGINT user_id FK
+    }
+    codegang__level_test_questions["codegang.level_test_questions"] {
+        INT question_id PK
+        BIGINT created_by FK
+    }
+    codegang__level_change_logs["codegang.level_change_logs"] {
+        BIGINT log_id PK
+        BIGINT user_id FK
+    }
+    codegang__level_suggestions["codegang.level_suggestions"] {
+        BIGINT suggestion_id PK
+        BIGINT user_id FK
+    }
+    codegang__concepts["codegang.concepts"] {
+        INT concept_id PK
+        BIGINT created_by FK
+    }
+    codegang__user_vocab["codegang.user_vocab"] {
+        BIGINT user_id PK, FK
+        INT concept_id PK, FK
+    }
+    codegang__user_weak_concepts["codegang.user_weak_concepts"] {
+        BIGINT user_id PK, FK
+        INT concept_id PK, FK
+    }
+    codegang__projects["codegang.projects"] {
+        BIGINT project_id PK
+        BIGINT created_for FK
+    }
+    codegang__user_projects["codegang.user_projects"] {
+        BIGINT user_project_id PK
+        BIGINT user_id FK
+        BIGINT project_id FK
+    }
+    codegang__project_steps["codegang.project_steps"] {
+        BIGINT step_id PK
+        BIGINT project_id FK
+    }
+    codegang__project_concepts["codegang.project_concepts"] {
+        BIGINT project_id PK, FK
+        INT concept_id PK, FK
+    }
+    codegang__problems["codegang.problems"] {
+        BIGINT problem_id PK
+        BIGINT project_id FK
+        BIGINT step_id FK
+        INT concept_id FK
+    }
+    codegang__problem_attempts["codegang.problem_attempts"] {
+        BIGINT attempt_id PK
+        BIGINT problem_id FK
+        BIGINT user_id FK
+    }
+    codegang__problem_hints["codegang.problem_hints"] {
+        BIGINT hint_id PK
+        BIGINT problem_id FK
+        BIGINT user_id FK
+    }
+    codegang__concept_quiz_questions["codegang.concept_quiz_questions"] {
+        INT question_id PK
+        INT concept_id FK
+        BIGINT created_by FK
+    }
+    codegang__concept_quiz_attempts["codegang.concept_quiz_attempts"] {
+        BIGINT attempt_id PK
+        INT question_id FK
+        BIGINT user_id FK
+    }
+    codegang__daily_study["codegang.daily_study"] {
+        BIGINT user_id PK, FK
+        DATE study_date PK
+    }
+    codegang__ai_logs["codegang.ai_logs"] {
+        BIGINT log_id PK
+        BIGINT user_id FK
+        BIGINT project_id FK
+    }
+    codekkang__schema_migrations["codekkang.schema_migrations"] {
+        INT version PK
+    }
+    codekkang__users["codekkang.users"] {
+        BIGINT id PK
+    }
+    codekkang__sessions["codekkang.sessions"] {
+        CHAR token_hash PK
+        BIGINT user_id FK
+    }
+    codekkang__project_versions["codekkang.project_versions"] {
+        VARCHAR slug PK
+        INT version PK
+    }
+    codekkang__steps["codekkang.steps"] {
+        VARCHAR project_slug PK, FK
+        INT version PK, FK
+        VARCHAR step_id PK
+    }
+    codekkang__questions["codekkang.questions"] {
+        VARCHAR project_slug PK, FK
+        INT version PK, FK
+        VARCHAR question_id PK
+        VARCHAR step_id FK
+    }
+    codekkang__assignments["codekkang.assignments"] {
+        BIGINT user_id PK, FK
+        VARCHAR project_slug FK
+        INT version FK
+    }
+    codekkang__quiz_attempts["codekkang.quiz_attempts"] {
+        BIGINT user_id PK, FK
+        CHAR submission_key PK
+        VARCHAR project_slug FK
+        INT version FK
+        VARCHAR question_id FK
+    }
+    codekkang__step_progress["codekkang.step_progress"] {
+        BIGINT user_id PK, FK
+        VARCHAR project_slug PK, FK
+        INT version PK, FK
+        VARCHAR step_id PK, FK
+    }
+    codekkang__course_projects["codekkang.course_projects"] {
+        VARCHAR slug PK, FK
+        INT version PK, FK
+    }
+    codekkang__placement_forms["codekkang.placement_forms"] {
+        INT version PK
+    }
+    codekkang__active_placement["codekkang.active_placement"] {
+        TINYINT singleton PK
+        INT version FK
+    }
+    codekkang__placement_drafts["codekkang.placement_drafts"] {
+        BIGINT user_id PK, FK
+        INT form_version FK
+    }
+    codekkang__placement_results["codekkang.placement_results"] {
+        BIGINT user_id PK, FK
+        INT form_version FK
+        VARCHAR project_slug FK
+        INT project_version FK
+    }
+    codekkang__project_responses["codekkang.project_responses"] {
+        BIGINT user_id PK, FK
+        CHAR submission_key PK
+        VARCHAR project_slug FK
+        INT version FK
+    }
+    codekkang__concepts["codekkang.concepts"] {
+        VARCHAR concept_id PK
+    }
+    codekkang__step_concepts["codekkang.step_concepts"] {
+        VARCHAR project_slug PK, FK
+        INT version PK, FK
+        VARCHAR step_id PK, FK
+        VARCHAR concept_id FK
+    }
+    codekkang__recommendation_candidates["codekkang.recommendation_candidates"] {
+        VARCHAR level PK
+        VARCHAR project_slug PK, FK
+        INT version FK
+    }
+    codekkang__learner_projects["codekkang.learner_projects"] {
+        BIGINT user_id PK, FK
+        VARCHAR project_slug PK, FK
+        INT version PK, FK
+    }
+    codekkang__user_vocabulary["codekkang.user_vocabulary"] {
+        BIGINT user_id PK, FK
+        VARCHAR concept_id PK, FK
+    }
+    codekkang__recommendation_decisions["codekkang.recommendation_decisions"] {
+        BIGINT user_id PK, FK
+        CHAR decision_key PK
+    }
+    codekkang__recommendation_starts["codekkang.recommendation_starts"] {
+        BIGINT user_id PK, FK
+        CHAR decision_key PK, FK
+    }
+    codekkang__explanation_attempts["codekkang.explanation_attempts"] {
+        CHAR id PK
+        BIGINT user_id FK
+        VARCHAR project_slug FK
+        INT version FK
+        VARCHAR step_id FK
+    }
+    codekkang__coursework_assignments["codekkang.coursework_assignments"] {
+        CHAR id PK
+        BIGINT user_id FK
+    }
+    codekkang__coursework_submissions["codekkang.coursework_submissions"] {
+        CHAR assignment_id PK, FK
+        BINARY code_hash PK
+    }
+    codekkang__level_check_attempts["codekkang.level_check_attempts"] {
+        BIGINT attempt_id PK
+        BIGINT user_id FK
+    }
+    codekkang__user_project_interests["codekkang.user_project_interests"] {
+        BIGINT user_id PK, FK
+    }
+    codekkang__interest_projects["codekkang.interest_projects"] {
+        BIGINT user_id FK
+        VARCHAR project_slug PK, FK
+        INT version PK, FK
+    }
+    codekkang__studio_generation_state["codekkang.studio_generation_state"] {
+        BIGINT user_id PK, FK
+    }
+    codekkang__studio_projects["codekkang.studio_projects"] {
+        CHAR id PK
+        BIGINT user_id FK
+    }
+    codekkang__cw_design_users["codekkang.cw_design_users"] {
+        BIGINT legacy_user_id PK, FK
+        BIGINT user_id FK
+    }
+    codekkang__cw_design_assignments["codekkang.cw_design_assignments"] {
+        CHAR assignment_id PK, FK
+        BIGINT project_id FK
+        BIGINT problem_id FK
+    }
+    codekkang__cw_design_submissions["codekkang.cw_design_submissions"] {
+        CHAR assignment_id PK, FK
+        BINARY code_hash PK, FK
+        BIGINT attempt_id FK
+    }
+    codekkang__studio_design_projects["codekkang.studio_design_projects"] {
+        CHAR studio_id PK, FK
+        BIGINT project_id FK
+    }
+    codegang__social_accounts }o..|| codegang__users : "user_id → user_id"
+    codegang__level_test_questions }o..o| codegang__users : "created_by → user_id"
+    codegang__level_change_logs }o..|| codegang__users : "user_id → user_id"
+    codegang__level_suggestions }o..|| codegang__users : "user_id → user_id"
+    codegang__concepts }o..o| codegang__users : "created_by → user_id"
+    codegang__user_vocab }o--|| codegang__users : "user_id → user_id"
+    codegang__user_vocab }o--|| codegang__concepts : "concept_id → concept_id"
+    codegang__user_weak_concepts }o--|| codegang__users : "user_id → user_id"
+    codegang__user_weak_concepts }o--|| codegang__concepts : "concept_id → concept_id"
+    codegang__projects }o..o| codegang__users : "created_for → user_id"
+    codegang__user_projects }o..|| codegang__users : "user_id → user_id"
+    codegang__user_projects }o..|| codegang__projects : "project_id → project_id"
+    codegang__project_steps }o..|| codegang__projects : "project_id → project_id"
+    codegang__project_concepts }o--|| codegang__projects : "project_id → project_id"
+    codegang__project_concepts }o--|| codegang__concepts : "concept_id → concept_id"
+    codegang__problems }o..|| codegang__projects : "project_id → project_id"
+    codegang__problems }o..o| codegang__project_steps : "step_id → step_id"
+    codegang__problems }o..o| codegang__concepts : "concept_id → concept_id"
+    codegang__problem_attempts }o..|| codegang__problems : "problem_id → problem_id"
+    codegang__problem_attempts }o..|| codegang__users : "user_id → user_id"
+    codegang__problem_hints }o..|| codegang__problems : "problem_id → problem_id"
+    codegang__problem_hints }o..|| codegang__users : "user_id → user_id"
+    codegang__concept_quiz_questions }o..|| codegang__concepts : "concept_id → concept_id"
+    codegang__concept_quiz_questions }o..o| codegang__users : "created_by → user_id"
+    codegang__concept_quiz_attempts }o..|| codegang__concept_quiz_questions : "question_id → question_id"
+    codegang__concept_quiz_attempts }o..|| codegang__users : "user_id → user_id"
+    codegang__daily_study }o--|| codegang__users : "user_id → user_id"
+    codegang__ai_logs }o..o| codegang__users : "user_id → user_id"
+    codegang__ai_logs }o..o| codegang__projects : "project_id → project_id"
+    codekkang__sessions }o..|| codekkang__users : "user_id → id"
+    codekkang__steps }o--|| codekkang__project_versions : "project_slug, version → slug, version"
+    codekkang__questions }o..|| codekkang__steps : "project_slug, version, step_id → project_slug, version, step_id"
+    codekkang__assignments |o--|| codekkang__users : "user_id → id"
+    codekkang__assignments }o..|| codekkang__project_versions : "project_slug, version → slug, version"
+    codekkang__quiz_attempts }o--|| codekkang__users : "user_id → id"
+    codekkang__quiz_attempts }o..|| codekkang__questions : "project_slug, version, question_id → project_slug, version, question_id"
+    codekkang__step_progress }o--|| codekkang__users : "user_id → id"
+    codekkang__step_progress }o--|| codekkang__steps : "project_slug, version, step_id → project_slug, version, step_id"
+    codekkang__course_projects |o--|| codekkang__project_versions : "slug, version → slug, version"
+    codekkang__active_placement }o..|| codekkang__placement_forms : "version → version"
+    codekkang__placement_drafts |o--|| codekkang__users : "user_id → id"
+    codekkang__placement_drafts }o..|| codekkang__placement_forms : "form_version → version"
+    codekkang__placement_results |o--|| codekkang__users : "user_id → id"
+    codekkang__placement_results }o..|| codekkang__placement_forms : "form_version → version"
+    codekkang__placement_results }o..|| codekkang__course_projects : "project_slug, project_version → slug, version"
+    codekkang__project_responses }o--|| codekkang__users : "user_id → id"
+    codekkang__project_responses }o..|| codekkang__course_projects : "project_slug, version → slug, version"
+    codekkang__step_concepts |o--|| codekkang__steps : "project_slug, version, step_id → project_slug, version, step_id"
+    codekkang__step_concepts }o..|| codekkang__concepts : "concept_id → concept_id"
+    codekkang__recommendation_candidates }o..|| codekkang__course_projects : "project_slug, version → slug, version"
+    codekkang__learner_projects }o--|| codekkang__users : "user_id → id"
+    codekkang__learner_projects }o--|| codekkang__project_versions : "project_slug, version → slug, version"
+    codekkang__user_vocabulary }o--|| codekkang__users : "user_id → id"
+    codekkang__user_vocabulary }o--|| codekkang__concepts : "concept_id → concept_id"
+    codekkang__recommendation_decisions }o--|| codekkang__users : "user_id → id"
+    codekkang__recommendation_starts |o--|| codekkang__recommendation_decisions : "user_id, decision_key → user_id, decision_key"
+    codekkang__explanation_attempts }o..|| codekkang__users : "user_id → id"
+    codekkang__explanation_attempts }o..|| codekkang__steps : "project_slug, version, step_id → project_slug, version, step_id"
+    codekkang__coursework_assignments }o..|| codekkang__users : "user_id → id"
+    codekkang__coursework_submissions }o--|| codekkang__coursework_assignments : "assignment_id → id"
+    codekkang__level_check_attempts }o..|| codekkang__users : "user_id → id"
+    codekkang__user_project_interests |o--|| codekkang__users : "user_id → id"
+    codekkang__interest_projects }o..|| codekkang__users : "user_id → id"
+    codekkang__interest_projects |o--|| codekkang__course_projects : "project_slug, version → slug, version"
+    codekkang__studio_generation_state |o--|| codekkang__users : "user_id → id"
+    codekkang__studio_projects }o..|| codekkang__users : "user_id → id"
+    codekkang__cw_design_users |o--|| codekkang__users : "legacy_user_id → id"
+    codekkang__cw_design_users |o..|| codegang__users : "user_id → user_id"
+    codekkang__cw_design_assignments |o--|| codekkang__coursework_assignments : "assignment_id → id"
+    codekkang__cw_design_assignments |o..|| codegang__projects : "project_id → project_id"
+    codekkang__cw_design_assignments |o..|| codegang__problems : "problem_id → problem_id"
+    codekkang__cw_design_submissions |o--|| codekkang__coursework_submissions : "assignment_id, code_hash → assignment_id, code_hash"
+    codekkang__cw_design_submissions }o--|| codekkang__cw_design_assignments : "assignment_id → assignment_id"
+    codekkang__cw_design_submissions |o..|| codegang__problem_attempts : "attempt_id → attempt_id"
+    codekkang__studio_design_projects |o--|| codekkang__studio_projects : "studio_id → id"
+    codekkang__studio_design_projects |o..|| codegang__projects : "project_id → project_id"

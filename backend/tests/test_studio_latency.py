@@ -7,8 +7,37 @@ import httpx
 import pytest
 
 from backend.app import studio_content as studio
-from backend.app.integrations.coursework_ai import CourseworkError
+from backend.app.integrations.coursework_ai import CourseworkError, RejectedGrade
+from backend.tests.ai_stub import studio_review_result
 from backend.tests.test_studio_content import EXERCISE, LONGEST, provider
+
+
+def test_verified_deduction_repairs_the_problem_even_when_reported_total_is_wrong(monkeypatch):
+    assessments = []
+
+    def review(body):
+        grade = studio_review_result(body)
+        if body["run_result"]["type"] == "tests" and "duration(" in body["submission"]:
+            assessments.append(body["request_id"])
+            grade["items"][1].update(earned=0, reason="요구한 최댓값과 풀이의 합계가 다릅니다.")
+            # An inconsistent headline score must never clear a verified deduction.
+            grade.update(verdict="오류", score=0)
+        return grade
+
+    calls = provider(monkeypatch, [EXERCISE, LONGEST], review)
+    cards = asyncio.run(studio.generate_candidates("음악", "BEGINNER", count=1))
+    assert len(assessments) == 1
+    assert [card["title"] for card in cards] == [LONGEST["title"]]
+    assert "최댓값" in calls[1]["repair_feedback"]
+
+
+def test_inconsistent_total_cannot_be_interpreted_as_a_pass(monkeypatch):
+    def review(body):
+        return studio_review_result(body) | {"score": 99}
+
+    provider(monkeypatch, [EXERCISE], review)
+    with pytest.raises(RejectedGrade):
+        asyncio.run(studio.generate_candidates("음악", "BEGINNER", count=1))
 
 
 def test_draft_repair_stays_on_topic_with_runner_and_test_requirements(monkeypatch):

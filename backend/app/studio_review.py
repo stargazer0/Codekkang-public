@@ -202,13 +202,26 @@ async def review_candidate(client, interest, level, result, project, previous_fn
         await asyncio.gather(*checks, return_exceptions=True)
 
 
+def _review_passed(review, rubric):
+    try:
+        checked = _grade(review, rubric)
+    except RejectedGrade as error:
+        # A mismatched total can only be used to reject. If all items
+        # are valid and a deduction is certain, repair the draft now.
+        if error.validated_item_score is not None and error.validated_item_score < 100:
+            return False
+        raise
+    return checked["verdict"] == "정답" and checked["score"] == 100
+
+
 async def _require_pass(client, payload, rubric):
     payload["problem"]["intent"] += REVIEW_FORMAT
     for attempt in range(2):
         review_id = str(uuid4())
         try:
             review, meta = await client.request("grade", payload, request_id=review_id)
-            checked = _grade(review, rubric)
+            if _review_passed(review, rubric):
+                return meta["request_id"]
             break
         except CourseworkError as error:
             if attempt or (not isinstance(error, RejectedGrade) and str(error) not in {
@@ -220,13 +233,11 @@ async def _require_pass(client, payload, rubric):
                 payload["problem"]["intent"] += "\n검수 결과 JSON을 고치세요. " + error.feedback
             else:
                 await asyncio.sleep(1)
-    if checked["verdict"] != "정답" or checked["score"] != 100:
-        deductions = [item for item in review["items"] if item["earned"] < item["max"]]
-        reasons = [item["reason"] for item in deductions]
-        duplicate = any(item["item"] == PAIR_CRITERION for item in deductions)
-        error = RejectedExercise("출제 검수: " + " ".join((" ".join(reasons) or review["feedback"]).split())[:168],
-                                 "duplicate_project" if duplicate else "semantic_review")
-        error.review_id = review_id
-        error.review_criteria = ", ".join(item["item"] for item in deductions) or "검수 판정"
-        raise error
-    return meta["request_id"]
+    deductions = [item for item in review["items"] if item["earned"] < item["max"]]
+    reasons = [item["reason"] for item in deductions]
+    duplicate = any(item["item"] == PAIR_CRITERION for item in deductions)
+    error = RejectedExercise("출제 검수: " + " ".join((" ".join(reasons) or review["feedback"]).split())[:168],
+                             "duplicate_project" if duplicate else "semantic_review")
+    error.review_id = review_id
+    error.review_criteria = ", ".join(item["item"] for item in deductions) or "검수 판정"
+    raise error

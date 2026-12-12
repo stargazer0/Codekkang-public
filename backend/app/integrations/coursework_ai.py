@@ -49,9 +49,10 @@ class RejectedRunnerSyntax(RejectedExercise):
 
 
 class RejectedGrade(CourseworkError):
-    def __init__(self, feedback, reason="invalid_response"):
+    def __init__(self, feedback, reason="invalid_response", *, validated_item_score=None):
         super().__init__(f"grade: {reason}")
         self.feedback = feedback
+        self.validated_item_score = validated_item_score
 
 
 # The department's generate prompt forwards interest, but ignores additional JSON keys.
@@ -275,7 +276,8 @@ def _grade(result, points):
     if type(reported) is not int or reported != score:
         previous = f"score={reported}" if type(reported) is int and 0 <= reported <= 100 else "score가 유효한 정수가 아님"
         raise RejectedGrade(f"이전 응답의 {previous}, 검증된 items[].earned 합계={score}. "
-                            "기준별 득점이 그대로면 이 합계를, 득점을 수정하면 다시 더한 값을 score에 쓰세요.")
+                            "기준별 득점이 그대로면 이 합계를, 득점을 수정하면 다시 더한 값을 score에 쓰세요.",
+                            validated_item_score=score)
     return {"score": score, "verdict": result["verdict"], "criteria_count": len(points)}
 
 

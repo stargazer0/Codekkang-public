@@ -1,0 +1,23 @@
+[Unit]
+Description=Codekkang coursework gVisor runner
+Requires=docker.service
+After=docker.service
+PartOf=docker.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/ccleccle/coursework-runner.env
+RuntimeDirectory=ccleccle-runner
+RuntimeDirectoryMode=0711
+RuntimeDirectoryPreserve=yes
+UMask=0077
+NoNewPrivileges=yes
+ExecStartPre=/usr/bin/rm -f -- /run/ccleccle-runner/runner.sock
+ExecStart=/usr/bin/python3 -I /opt/ccleccle-runner/broker.py --socket /run/ccleccle-runner/runner.sock --image-id ${COURSEWORK_RUNNER_IMAGE_ID}
+KillMode=mixed
+TimeoutStopSec=35
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

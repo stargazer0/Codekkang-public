@@ -1,0 +1,173 @@
+"""Trusted test parsing and verdicts for the isolated coursework runner."""
+
+import ast
+from dataclasses import dataclass
+import json
+from math import isfinite
+import os
+from pathlib import PurePosixPath
+
+import httpx
+
+from . import coursework_runner as legacy
+
+
+VERSION = "cpython-v1"
+MAX_REQUEST = 96 * 1024
+MAX_TEST = 1600
+MAX_RESULT = 8192
+MAX_RESPONSE = legacy.MAX_TESTS * (MAX_RESULT * 3 + 64) + 16
+ERRORS = {
+    "syntax_error": "SyntaxError",
+    "runtime_error": "RuntimeError",
+    "timeout": "TimeoutError",
+    "output_limit": "OutputLimit",
+    "invalid_result": "InvalidResult",
+}
+
+
+class RunnerUnavailable(Exception):
+    """The runner did not return usable execution evidence."""
+
+
+@dataclass(frozen=True)
+class Case:
+    function: str
+    arguments: tuple[str, ...]
+    expected: object
+
+
+def enabled():
+    return os.getenv("COURSEWORK_RUNNER_ENABLED") == "1"
+
+
+def _typed(value, depth=0):
+    """Compare literal values structurally without conflating bool, int, list, and tuple."""
+    kind = type(value)
+    legacy.require(depth <= 8)
+    if kind is int:
+        legacy.require(value.bit_length() <= 128)
+    elif kind is float:
+        legacy.require(isfinite(value))
+    elif kind is str:
+        legacy.require(len(value) <= legacy.MAX_LENGTH)
+    elif kind in (list, tuple, dict, set):
+        legacy.require(len(value) <= legacy.MAX_LENGTH)
+        if kind is dict:
+            return kind, frozenset(
+                (_typed(key, depth + 1), _typed(item, depth + 1)) for key, item in value.items()
+            )
+        members = (_typed(item, depth + 1) for item in value)
+        return kind, frozenset(members) if kind is set else tuple(members)
+    else:
+        legacy.require(value is None or kind is bool)
+    return kind, value
+
+
+def parse_case(source):
+    statements = legacy.parse(source, MAX_TEST).body
+    legacy.require(len(statements) == 1 and isinstance(statements[0], ast.Assert) and statements[0].msg is None)
+    comparison = statements[0].test
+    legacy.require(isinstance(comparison, ast.Compare) and len(comparison.ops) == 1
+                   and isinstance(comparison.ops[0], ast.Eq))
+    call = comparison.left
+    legacy.require(isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
+                   and not call.keywords and len(call.args) <= 16 and len(call.func.id) <= 128)
+    try:
+        args = tuple(ast.literal_eval(item) for item in call.args)
+        for item in args:
+            _typed(item)
+        expected = _typed(ast.literal_eval(comparison.comparators[0]))
+    except (TypeError, ValueError, RecursionError, OverflowError) as error:
+        raise legacy.UnsupportedProgram() from error
+    arguments = tuple(repr(arg) for arg in args)
+    legacy.require(all(len(argument) <= MAX_TEST for argument in arguments))
+    return Case(call.func.id, arguments, expected)
+
+
+def reference_function(source, name):
+    candidates = [node for node in legacy.parse(source, legacy.MAX_SOURCE).body
+                  if isinstance(node, ast.FunctionDef) and node.name == name]
+    legacy.require(len(candidates) == 1, "Provide one top-level definition of the declared function.")
+    return candidates[0]
+
+
+def starter_signature(declaration):
+    """Keep the learner's standalone def independent of private imports and globals."""
+    args = declaration.args
+    for default in (*args.defaults, *args.kw_defaults):
+        if default is not None:
+            try:
+                _typed(ast.literal_eval(default))
+            except (TypeError, ValueError, OverflowError, RecursionError):
+                raise legacy.UnsupportedProgram("Use only small literal parameter defaults.") from None
+
+    def deferred(hint):
+        if hint is None or isinstance(hint, ast.Constant):
+            return hint
+        return ast.Constant(value=ast.unparse(hint))
+
+    # This is the parsed public declaration, separate from the reference solution.
+    for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg):
+        if arg is not None:
+            arg.annotation = deferred(arg.annotation)
+    declaration.returns = deferred(declaration.returns)
+    return legacy.signature(declaration)
+
+
+def _exchange(body):
+    socket_path = os.getenv("COURSEWORK_RUNNER_UDS", "")
+    if not PurePosixPath(socket_path).is_absolute():
+        raise RunnerUnavailable()
+    try:
+        with httpx.Client(transport=httpx.HTTPTransport(uds=socket_path), timeout=35, trust_env=False) as client:
+            with client.stream("POST", "http://127.0.0.1/run", content=body,
+                               headers={"Content-Type": "application/json", "Accept-Encoding": "identity"}) as response:
+                response.raise_for_status()
+                if response.headers.get("content-encoding", "identity").lower() != "identity":
+                    raise RunnerUnavailable()
+                data = bytearray()
+                for chunk in response.iter_bytes():
+                    if len(data) + len(chunk) > MAX_RESPONSE:
+                        raise RunnerUnavailable()
+                    data.extend(chunk)
+        decoded = json.loads(data)
+    except (httpx.HTTPError, ValueError, RecursionError) as error:
+        raise RunnerUnavailable() from error
+    if not isinstance(decoded, dict) or set(decoded) != {"results"} or not isinstance(decoded["results"], list):
+        raise RunnerUnavailable()
+    return decoded["results"]
+
+
+def _result_error(result, expected):
+    if not isinstance(result, dict):
+        raise RunnerUnavailable()
+    if set(result) == {"error"} and isinstance(result["error"], str) and result["error"] in ERRORS:
+        return ERRORS[result["error"]]
+    if set(result) != {"value"} or not isinstance(result["value"], str):
+        raise RunnerUnavailable()
+    try:
+        nodes = legacy.parse(result["value"], MAX_RESULT).body
+        legacy.require(len(nodes) == 1 and isinstance(nodes[0], ast.Expr))
+        observed = _typed(ast.literal_eval(nodes[0].value))
+    except (SyntaxError, ValueError, TypeError, RecursionError, OverflowError):
+        return ERRORS["invalid_result"]
+    return None if observed == expected else "AssertionError"
+
+
+def run_tests(code, tests):
+    legacy.require(0 < len(tests) <= legacy.MAX_TESTS and 0 < len(code) <= legacy.MAX_SOURCE)
+    cases = [parse_case(test) for test in tests]
+    legacy.require(all(case.function == cases[0].function for case in cases))
+    body = json.dumps({"code": code, "function": cases[0].function,
+                       "cases": [case.arguments for case in cases]}, ensure_ascii=False).encode("utf-8")
+    legacy.require(len(body) <= MAX_REQUEST)
+    results = _exchange(body)
+    if len(results) != len(cases):
+        raise RunnerUnavailable()
+    failures = []
+    for index, (case, result) in enumerate(zip(cases, results, strict=True), 1):
+        error = _result_error(result, case.expected)
+        if error is not None:
+            failures.append({"test": f"테스트 {index}", "error": error})
+    return {"type": "tests", "passed": len(cases) - len(failures), "total": len(cases), "failures": failures}

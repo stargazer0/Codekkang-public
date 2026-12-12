@@ -120,7 +120,8 @@ class StoredProject:
                     and self.progress[index - 1]["passed"]):
                 steps[-1].code = self.progress[index - 1]["code"]
         return StudioProject(
-            id=self.id, title=spec["title"], summary=spec["summary"], interest=self.interest,
+            id=self.id, title=spec["title"], summary=spec["summary"],
+            interest=self.snapshot.get("themeInterest", self.interest),
             reason=spec["reason"], previewInput=_json(spec["preview"]["input"]),
             previewOutput=_json(spec["preview"]["output"]), status=self.status, steps=steps,
             completedSteps=sum(s.passed for s in steps), finalOutput=_json(self.output) if self.status == "completed" else None,

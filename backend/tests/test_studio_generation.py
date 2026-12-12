@@ -173,3 +173,37 @@ def test_upstream_service_unavailable_is_retried_without_a_second_user_request(m
     projects = asyncio.run(studio.generate_candidates("야구", "BEGINNER"))
     assert [p["generation"]["attempts"] for p in projects] == [2, 1]
     assert all("repair_feedback" not in body for body in requests)
+
+
+def test_multi_interest_generation_pins_a_single_topic_per_slot_and_repair(monkeypatch):
+    shortest = exercise("shortest", "    return min(tracks)", "가장 짧은 트랙", [1, 2, 2])
+    requests = provider(monkeypatch, [TOTAL, LOOP_TOTAL, LONGEST, shortest])
+    reviewed = []
+    original_review = studio.review_candidate
+
+    async def review(client, interest, *args):
+        reviewed.append(interest)
+        return await original_review(client, interest, *args)
+
+    monkeypatch.setattr(studio, "review_candidate", review)
+    projects = asyncio.run(studio.generate_candidates(
+        "음악, 게임, 야구", "BEGINNER", batch_id="saved-round", count=3,
+    ))
+
+    topics = [body["interest"] for body in requests]
+    assert set(topics) == {"음악", "게임", "야구"}
+    assert topics[1] == topics[2]
+    assert "repair_feedback" in requests[2]
+    assert reviewed == [topics[0], topics[2], topics[3]]
+    assert [project["themeInterest"] for project in projects] == reviewed
+
+
+def test_candidate_topics_are_deterministic_and_cycle_distinct_preferences():
+    from backend.app.studio_interest import candidate_topics
+
+    interest = "Music, 게임, MUSIC, 야구, "
+    plan = candidate_topics(interest, "pool-seed", 6)
+    assert plan == candidate_topics(interest, "pool-seed", 6)
+    assert set(plan[:3]) == {"Music", "게임", "야구"}
+    assert plan[:3] == plan[3:]
+    assert candidate_topics("한국 인디 음악", "pool-seed", 2) == ("한국 인디 음악", "한국 인디 음악")

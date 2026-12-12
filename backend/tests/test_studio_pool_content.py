@@ -33,6 +33,71 @@ def test_fallback_projects_are_distinct_and_pass_all_stages(interest, level):
     assert not any(studio._similar_reference(a, b) for a, b in combinations(references, 2))
 
 
+def test_movie_fallback_uses_film_terms_for_each_actual_calculation():
+    from backend.app.studio_pool_fallback import fallback_candidates
+
+    initial_cards = fallback_candidates("영화", "BEGINNER", "movie-regression-1")[:3]
+    by_function = {candidate["steps"][0]["functionName"]: candidate for candidate in initial_cards}
+
+    remaining = by_function["leftover"]
+    assert remaining["title"] == "미니 상영회 편성표 · 남은 상영 시간 계산하기"
+    assert "재생을 마친 소개 영상" in remaining["summary"]
+    assert "남은 상영 시간" in remaining["summary"]
+    assert "영상 수" not in remaining["summary"]
+    for step in remaining["steps"]:
+        instructions = step["instructions"]
+        assert "남은 상영 시간" in instructions and "분" in instructions
+        assert "budget" in instructions and "used" in instructions
+        assert "묶음" not in instructions and "자원" not in instructions
+    assert {"args": [8, [3, 2]], "output": 3} in remaining["steps"][-1]["cases"]
+
+    popular = by_function["highlights"]
+    assert popular["title"] == "관객이 고른 명장면 · 상영할 장면 수와 최다 득표 장면 번호 구하기"
+    assert "최다 득표 장면" in popular["summary"]
+    for step in popular["steps"]:
+        instructions = step["instructions"]
+        assert "최소 득표 수 limit" in instructions
+        assert "[선정된 장면 수, 최다 득표 장면 번호]" in instructions
+        assert "1부터" in instructions and "동점이면" in instructions and "[0, 0]" in instructions
+        assert "대표 번호" not in instructions and "기록 수" not in instructions
+    assert {"args": [[3, 6, 6, 4], 4], "output": [3, 2]} in popular["steps"][-1]["cases"]
+    assert {"args": [[], 3], "output": [0, 0]} in popular["steps"][-1]["cases"]
+
+
+def test_baseball_and_game_copy_use_the_subject_and_unit_naturally():
+    from backend.app.studio_pool_fallback import fallback_candidates
+
+    baseball = {card["steps"][0]["functionName"]: card
+                for card in fallback_candidates("야구", "BEGINNER", "baseball-copy-0")}
+    assert "홈팀의 득점 기록을 모아" in baseball["total"]["summary"]
+    assert "이닝별 득점" in baseball["total"]["steps"][-1]["instructions"]
+    assert "총 득점 차이" in baseball["margin"]["summary"]
+    assert "투구 가능 횟수에 해당하는 정수" in baseball["leftover"]["steps"][-1]["instructions"]
+
+    game = {card["steps"][0]["functionName"]: card
+            for card in fallback_candidates("게임", "INTERMEDIATE", "baseball-copy-0")}
+    assert "지나온 방에서 쓴 횃불 수 목록" in game["leftover"]["summary"]
+    assert "남은 횃불 수입니다" in game["leftover"]["summary"]
+    assert "필요한 양이 남은 양보다 크면 즉시 멈추세요" in game["plan"]["steps"][-1]["instructions"]
+
+
+def test_fallback_maps_each_candidate_to_one_interest_in_each_half():
+    from backend.app.studio_pool_fallback import fallback_candidates
+
+    movies = {"작품 투표 전시판", "관객이 고른 명장면", "미니 상영회 편성표"}
+    baseball = {"이닝 전광판", "강타자의 하이라이트 필름", "불펜 투구 계획표"}
+    music = {"앵코르 투표판", "라이브 음반 선곡표", "막차 전 세트리스트"}
+    title_by_topic = {"영화": movies, "야구": baseball, "음악": music}
+    candidates = fallback_candidates("영화, 야구, 음악", "INTERMEDIATE", "multi-theme")
+    assert len({candidate["steps"][0]["functionName"] for candidate in candidates}) == 6
+    for half in [candidates[:3], candidates[3:]]:
+        assert {candidate["themeInterest"] for candidate in half} == set(title_by_topic)
+    for candidate in candidates:
+        topic = candidate["themeInterest"]
+        assert candidate["summary"].startswith(f"‘{topic}’")
+        assert candidate["title"].split(" · ", 1)[0] in title_by_topic[topic]
+
+
 def test_ai_pool_uses_six_distinct_exercises_and_retries_earlier_duplicate(monkeypatch):
     def candidate(exercise):
         return {

@@ -33,8 +33,7 @@ def generate(r):
         "tests": ["assert total_score([]) == 0", "assert total_score([3, 4]) == 7", "assert total_score([5]) == 5",
                   "assert total_score([1, 2, 3]) == 6", "assert total_score([-1, 1]) == 0"],
         "concepts": [c, "리스트"] if c != "리스트" else [c],
-        "hints": ["점수를 하나씩 꺼내 볼 반복문을 먼저 떠올려 보자", "합을 담아 둘 변수를 0 으로 두고 반복할 때마다 키워 나가자",
-                  "반복문 안에서 지금 점수를 누적 변수에 더하고, 반복이 끝나면 그 값을 돌려준다"],
+        "hints": ["합을 담아 둘 변수를 두고, 반복할 때마다 지금 점수를 더해 나가 보자"],
     }
 
 

@@ -128,7 +128,7 @@ function renderInterestPicker() {
     preview.textContent = `저장하려면 관심사를 전체 ${MAX_TEXT}자 이하로 줄여주세요.`;
   } else {
     preview.innerHTML = picks.length
-      ? `🤖 깡교수님이 <strong>${picks.map(escapeHtml).join(", ")}</strong> 주제로 프로젝트와 문제를 만들어 드려요.`
+      ? `깡교수님이 <strong>${picks.map(escapeHtml).join(", ")}</strong> 주제로 프로젝트와 문제를 만들어 드려요.`
       : "맞춤 프로젝트를 만들려면 관심사를 하나 이상 골라주세요.";
   }
   document.getElementById("btn-interest-save").disabled = !picks.length || picks.length > MAX_PICKS || tooLong;

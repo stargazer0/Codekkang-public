@@ -2,13 +2,13 @@
 //
 // 가상 프로젝트 창(learn.js)의 두 곳에 붙는다.
 //   1) 프로젝트 목록 (mountHome)
-//      🧭 깡교수님 추천        GET /api/recommendations/next · POST /api/recommendations/start
-//      🧪 실력 확인 문제       GET/POST /api/recommendations/level-check
-//      🤖 AI 맞춤 프로젝트     GET/POST /api/studio/round · /{id}/reroll · /{id}/save · /{id}/start · /{id}/steps/{n}/submit
-//      ✍️ 개념 연습 과제       GET /api/coursework/current · /concepts · POST /generate · /{id}/submit
+//      깡교수님 추천        GET /api/recommendations/next · POST /api/recommendations/start
+//      실력 확인 문제       GET/POST /api/recommendations/level-check
+//      AI 맞춤 프로젝트     GET/POST /api/studio/round · /{id}/reroll · /{id}/save · /{id}/start · /{id}/steps/{n}/submit
+//      개념 연습 과제       GET /api/coursework/current · /concepts · POST /generate · /{id}/submit
 //   2) 배정 프로젝트의 단계 화면 (mountCourse)
-//      🤖 AI 힌트             POST /api/projects/bk:…/hint      → POST /api/hints
-//      ✍️ 내 말로 설명하기      GET/POST /api/projects/bk:…/explain → /api/explanation-attempts
+//      AI 힌트             POST /api/projects/bk:…/hint      → POST /api/hints
+//      내 말로 설명하기      GET/POST /api/projects/bk:…/explain → /api/explanation-attempts
 // 실제 백엔드에 연결됐을 때(백엔드 프로젝트 목록이 있을 때)만 보인다. 요청 변환은 backend-api.js 가 맡는다.
 
 (function () {
@@ -25,7 +25,7 @@
     return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
   };
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  const errorHtml = (err) => `<div class="room-note bk-error">⚠️ ${escapeHtml(err.message)}</div>`;
+  const errorHtml = (err) => `<div class="room-note bk-error">${escapeHtml(err.message)}</div>`;
 
   function codeEditor(code, label) {
     return `<div class="editor-container code-mission-editor"><textarea class="code-textarea" data-role="code" spellcheck="false" aria-label="${escapeHtml(label)}">${escapeHtml(code || "")}</textarea></div>`;
@@ -38,17 +38,23 @@
 
   /* ---------------- 프로젝트 목록 ---------------- */
 
-  function mountHome(root) {
-    root.innerHTML = `
-      <div class="card room-card bk-feature" data-role="rec"><div class="room-note">깡교수님 추천을 불러오는 중...</div></div>
-      <div class="card room-card bk-feature" data-role="studio"><div class="room-note">AI 맞춤 프로젝트를 불러오는 중...</div></div>
-      <div class="card room-card bk-feature" data-role="coursework"><div class="room-note">개념 연습 과제를 불러오는 중...</div></div>`;
-    renderRecommendation(root.querySelector('[data-role="rec"]'));
-    renderStudio(root.querySelector('[data-role="studio"]'));
-    renderCoursework(root.querySelector('[data-role="coursework"]'));
+  // 가상 프로젝트 창의 탭마다 따로 붙인다: { rec, studio, coursework, shelf } (없는 칸은 건너뜀)
+  function mountHome(slots) {
+    const put = (el, role, text) => {
+      if (!el) return null;
+      el.innerHTML = `<div class="card room-card bk-feature" data-role="${role}"><div class="room-note">${text}</div></div>`;
+      return el.firstElementChild;
+    };
+    const rec = put(slots.rec, "rec", "깡교수님 추천을 불러오는 중...");
+    const studio = put(slots.studio, "studio", "AI 맞춤 프로젝트를 불러오는 중...");
+    const cw = put(slots.coursework, "coursework", "개념 연습 과제를 불러오는 중...");
+    if (rec) renderRecommendation(rec);
+    if (studio) renderStudio(studio);
+    if (cw) renderCoursework(cw);
+    if (slots.shelf) renderStudioShelf(slots.shelf);
   }
 
-  // 🧭 깡교수님 추천 + 🧪 실력 확인 문제
+  // 깡교수님 추천 + 실력 확인 문제
   const ACTION_LABEL = { start: "이 프로젝트 시작하기 ▶", continue: "이어서 하기 ▶", review: "복습하러 가기 ▶", assess: "실력 확인 문제 풀기 ▼" };
   const LEVEL_NAME = { beginner: "하", basic: "중", intermediate: "상" };
 
@@ -57,26 +63,34 @@
     try {
       rec = await api("/api/recommendations/next");
     } catch (err) {
-      box.innerHTML = `<div class="room-card-title">🧭 깡교수님 추천</div>${err.status === 409
-        ? '<div class="room-note">레벨 테스트를 보면 다음에 할 일을 추천해드려요.</div>' : errorHtml(err)}`;
+      // 레벨 테스트 전(409)인 새 가입자에게는 카드를 띄우지 않는다
+      if (err.status === 409) { box.hidden = true; box.innerHTML = ""; return; }
+      box.innerHTML = `<div class="room-card-title">깡교수님 추천</div>${errorHtml(err)}`;
       return;
     }
     const ev = rec.evidence;
+    // 막 가입한 사람(푼 문제 · 완료 프로젝트 없음)에게 '배정된 프로젝트 이어서 하기'는 바로 위 카드와 같은 내용이라 숨긴다
+    if (rec.action === "continue" && !ev.recentQuestions && !ev.completedProjects) {
+      box.hidden = true;
+      box.innerHTML = "";
+      return;
+    }
+    box.hidden = false;
     const facts = [
       `지금 수준 ${LEVEL_NAME[rec.currentLevel] || rec.currentLevel}`,
       `최근 문제 ${ev.recentQuestions}개 중 첫 시도 정답 ${ev.firstCorrect}개`,
       `완료한 프로젝트 ${ev.completedProjects}개`
     ];
     if (ev.weakConceptTerm) facts.push(`약한 개념: ${ev.weakConceptTerm}`);
-    if (rec.assessment) facts.push(`실력 확인 ${rec.assessment.passed}/${rec.assessment.total} ${rec.assessment.qualified ? "통과 ✅" : "미통과"}`);
+    if (rec.assessment) facts.push(`실력 확인 ${rec.assessment.passed}/${rec.assessment.total} ${rec.assessment.qualified ? "통과" : "미통과"}`);
     box.innerHTML = `
-      <div class="room-card-title">🧭 깡교수님 추천 <small class="text-dim">학습 기록으로 서버가 골라요</small></div>
+      <div class="room-card-title">깡교수님 추천</div>
       <div class="note-title">${escapeHtml(rec.projectTitle)}${rec.stepTitle ? ` · ${escapeHtml(rec.stepTitle)}` : ""}</div>
       <p>${escapeHtml(rec.reason)}</p>
       <div class="room-note">${facts.map(escapeHtml).join(" · ")}</div>
       <div class="modal-action-row"><button class="btn btn-submit" type="button" data-act="go">${ACTION_LABEL[rec.action] || "열기 ▶"}</button></div>
       <details class="bk-level-check" ${rec.action === "assess" ? "open" : ""}>
-        <summary>🧪 실력 확인 문제 <small class="text-dim">함수를 직접 만들어 통과하면 다음 수준 프로젝트를 추천받아요</small></summary>
+        <summary>실력 확인 문제</summary>
         <div data-role="check"><div class="room-note">불러오는 중...</div></div>
       </details>`;
     const go = box.querySelector('[data-act="go"]');
@@ -111,7 +125,7 @@
       return;
     }
     const resultHtml = (r) => r ? `<div class="tracer-explanation ${r.qualified ? "" : "is-wrong"}">
-      <div class="exp-title">${r.qualified ? "✅ 통과! 다음 수준 프로젝트를 추천받을 수 있어요" : "❌ 아직이에요. 다시 도전해보세요"}</div>
+      <div class="exp-title">${r.qualified ? "통과! 다음 수준 프로젝트를 추천받을 수 있어요" : "아직이에요. 다시 도전해보세요"}</div>
       <div class="exp-body">테스트 ${r.total}개 중 ${r.passed}개 통과</div></div>` : "";
     box.innerHTML = `
       <div class="note-title">${escapeHtml(form.title)}</div>
@@ -331,7 +345,35 @@
     });
   }
 
-  // ✍️ 개념 연습 과제 (coursework)
+  // 📁 프로젝트 보관함 탭: 보관 · 진행 중 · 완성한 AI 프로젝트 (이번 라운드 칸에 있는 보관한 카드도 포함)
+  async function renderStudioShelf(el) {
+    let library;
+    try {
+      library = await api(STUDIO_ROUND);
+    } catch (err) {
+      el.innerHTML = "";
+      return;
+    }
+    if (!el.isConnected) return;
+    const seen = new Set();
+    const kept = [...(library.round?.candidates || []), ...library.projects]
+      .filter(p => p.status !== "candidate" && !seen.has(p.id) && seen.add(p.id));
+    el.innerHTML = kept.map(p => studioCard(p)).join("");
+    el.querySelectorAll('[data-studio-action="start"]').forEach(b => b.addEventListener("click", async () => {
+      const project = kept.find(p => p.id === b.dataset.projectId);
+      if (!project) return;
+      b.disabled = true;
+      try {
+        openStudio(project.status === "active" || project.status === "completed"
+          ? project : await api(`/api/studio/${encodeURIComponent(project.id)}/start`, { method: "POST" }));
+      } catch (err) {
+        b.disabled = false;
+        showToast(escapeHtml(err.message), "error");
+      }
+    }));
+  }
+
+  // 개념 연습 과제 (coursework)
   const VERDICT_OK = "정답";
 
   async function renderCoursework(box, polls = 0) {
@@ -339,11 +381,11 @@
     try {
       [current, concepts] = await Promise.all([api("/api/coursework/current"), api("/api/coursework/concepts")]);
     } catch (err) {
-      box.innerHTML = `<div class="room-card-title">✍️ 개념 연습 과제</div>${errorHtml(err)}`;
+      box.innerHTML = `<div class="room-card-title">개념 연습 과제</div>${errorHtml(err)}`;
       return;
     }
     const a = current.assignment;
-    const title = `<div class="room-card-title">✍️ 개념 연습 과제 <small class="text-dim">공부한 개념으로 AI가 짧은 코딩 과제를 내고 채점해요</small></div>`;
+    const title = `<div class="room-card-title">개념 연습 과제</div>`;
     if (!a) {
       box.innerHTML = `${title}
         ${concepts.concepts.length ? `<div class="gen-row"><span class="selector-label">개념</span>
@@ -372,10 +414,11 @@
       ${codeEditor(a.submission_code || a.starter_code, "과제 코드")}
       <div class="code-mission-actions"><span class="spacer"></span>
         <button class="btn btn-run" type="button" data-act="submit" ${grading ? "disabled" : ""}>${grading ? "채점 중..." : "제출하기 ▶"}</button></div>
-      ${a.status === "retryable" ? '<div class="room-note bk-error">⚠️ 채점하지 못했어요. 다시 제출해주세요.</div>' : ""}
+      ${a.status === "retryable" ? '<div class="room-note bk-error">채점하지 못했어요. 다시 제출해주세요.</div>' : ""}
       ${g ? `<div class="tracer-explanation ${g.verdict === VERDICT_OK ? "" : "is-wrong"}">
-        <div class="exp-title">${g.verdict === VERDICT_OK ? "✅" : "❌"} ${escapeHtml(g.verdict)} · ${g.score}점</div>
-        <div class="exp-body">${fmt(g.feedback)}</div></div>` : ""}`;
+        <div class="exp-title">${g.verdict === VERDICT_OK ? "" : ""} ${escapeHtml(g.verdict)} · ${g.score}점</div>
+        <div class="exp-body">${fmt(g.feedback)}</div>${typeof gradeDetailHtml === "function" ? gradeDetailHtml(g) : ""}</div>` : ""}`;
+    if (typeof bindGradeDetail === "function") bindGradeDetail(box);
     const area = wireEditor(box);
     const btn = box.querySelector('[data-act="submit"]');
     btn.addEventListener("click", async () => {
@@ -404,7 +447,7 @@
       try {
         const res = await api(`/api/projects/${encodeURIComponent(C.id)}/hint`, { method: "POST", body: { questionId: C.quiz.id } });
         view.querySelector('[data-role="ai-hint"]').innerHTML =
-          `<p>${fmt(res.hint)}</p><small class="text-dim">${res.source === "ai" ? "🤖 AI가 만든 힌트" : "📘 기본 힌트 (AI 서버가 꺼져 있어요)"}</small>`;
+          `<p>${fmt(res.hint)}</p><small class="text-dim">${res.source === "ai" ? "AI가 만든 힌트" : "기본 힌트 (AI 서버가 꺼져 있어요)"}</small>`;
       } catch (err) {
         showToast(escapeHtml(err.message), "error");
       } finally {
@@ -434,7 +477,7 @@
     const waiting = attempt && (attempt.status === "received" || attempt.status === "grading");
     const r = attempt && attempt.result;
     box.innerHTML = `
-      <div class="room-card-title">✍️ 내 말로 설명하기 <small class="text-dim">AI가 ${E.maxScore}점 만점으로 채점해요</small></div>
+      <div class="room-card-title">내 말로 설명하기 <small class="text-dim">AI가 ${E.maxScore}점 만점으로 채점해요</small></div>
       <div class="tracer-question-banner">${escapeHtml(E.prompt)}</div>
       <textarea class="form-input bk-explain-input" data-role="answer" maxlength="4000" rows="4" placeholder="내 말로 설명을 써보세요.">${escapeHtml(attempt ? attempt.answer : "")}</textarea>
       <div class="modal-action-row">
@@ -444,7 +487,7 @@
       ${attempt && attempt.status !== "completed" ? `<div class="room-note ${attempt.status === "retryable" ? "bk-error" : ""}">${EXPLAIN_STATUS[attempt.status]}
         ${attempt.errorCode === "unconfigured" ? " AI 채점 서버가 아직 연결되지 않았어요. 답안은 저장돼 있어서 서버가 연결되면 다시 채점할 수 있어요." : ""}</div>` : ""}
       ${r ? `<div class="tracer-explanation ${attempt.score >= attempt.maxScore ? "" : "is-wrong"}">
-        <div class="exp-title">📝 ${attempt.score} / ${attempt.maxScore}점</div>
+        <div class="exp-title">${attempt.score} / ${attempt.maxScore}점</div>
         <ul class="bk-criteria">${r.criteria.map(c => `<li>${escapeHtml(c.title)} <strong>${c.points} / ${c.maxPoints}</strong></li>`).join("")}</ul>
         <div class="exp-body">${fmt(r.feedback)}</div></div>` : ""}`;
     const area = box.querySelector('[data-role="answer"]');
@@ -481,5 +524,5 @@
     }
   }
 
-  window.BackendFeatures = { mountHome, mountCourse };
+  window.BackendFeatures = { mountHome, mountCourse, renderStudioShelf };
 })();

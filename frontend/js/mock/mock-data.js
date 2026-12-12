@@ -2143,7 +2143,7 @@ window.MOCK_FIXTURES = [
     "created_at": "2026-12-05T19:41:43"
    },
    "attendance": {
-    "message": "📚 오늘 학습으로 출석 인정! 1일 연속 학습 중이에요.",
+    "message": "오늘 학습으로 출석 인정! 1일 연속 학습 중이에요.",
     "rewards": {
      "exp": 25,
      "hint": 1
@@ -2547,7 +2547,7 @@ window.MOCK_FIXTURES = [
   "status": 200,
   "data": {
    "categories": {
-    "mine": "⭐ 내 단어",
+    "mine": "내 단어",
     "basic": "기본 함수",
     "control": "흐름 제어",
     "list": "리스트",
@@ -3983,12 +3983,12 @@ window.MOCK_FIXTURES = [
       {
        "kind": "vocab",
        "id": "dict",
-       "label": "📇 단어장: 딕셔너리 {키: 값}"
+       "label": "단어장: 딕셔너리 {키: 값}"
       },
       {
        "kind": "lesson",
        "id": "ds_dict",
-       "label": "🧱 자료구조: 딕셔너리 (해시)"
+       "label": "자료구조: 딕셔너리 (해시)"
       }
      ]
     },
@@ -4000,12 +4000,12 @@ window.MOCK_FIXTURES = [
       {
        "kind": "vocab",
        "id": "sum_max_min",
-       "label": "📇 단어장: sum() / max() / min()"
+       "label": "단어장: sum() / max() / min()"
       },
       {
        "kind": "vocab",
        "id": "abs_round",
-       "label": "📇 단어장: abs() / round()"
+       "label": "단어장: abs() / round()"
       }
      ]
     },
@@ -4017,7 +4017,7 @@ window.MOCK_FIXTURES = [
       {
        "kind": "vocab",
        "id": "if",
-       "label": "📇 단어장: if / elif / else"
+       "label": "단어장: if / elif / else"
       }
      ]
     },
@@ -4029,7 +4029,7 @@ window.MOCK_FIXTURES = [
       {
        "kind": "lesson",
        "id": "algo_max",
-       "label": "🧭 알고리즘: 최댓값 찾기"
+       "label": "알고리즘: 최댓값 찾기"
       }
      ]
     }
@@ -4164,7 +4164,7 @@ window.MOCK_FIXTURES = [
       {
        "kind": "vocab",
        "id": "split",
-       "label": "📇 단어장: .split()"
+       "label": "단어장: .split()"
       }
      ]
     },
@@ -4176,12 +4176,12 @@ window.MOCK_FIXTURES = [
       {
        "kind": "vocab",
        "id": "slice",
-       "label": "📇 단어장: 슬라이싱 [a:b]"
+       "label": "단어장: 슬라이싱 [a:b]"
       },
       {
        "kind": "lesson",
        "id": "ds_list",
-       "label": "🧱 자료구조: 리스트 (배열)"
+       "label": "자료구조: 리스트 (배열)"
       }
      ]
     },
@@ -4193,12 +4193,12 @@ window.MOCK_FIXTURES = [
       {
        "kind": "lesson",
        "id": "ds_stack",
-       "label": "🧱 자료구조: 스택"
+       "label": "자료구조: 스택"
       },
       {
        "kind": "vocab",
        "id": "pop",
-       "label": "📇 단어장: .pop()"
+       "label": "단어장: .pop()"
       }
      ]
     }
@@ -4322,12 +4322,12 @@ window.MOCK_FIXTURES = [
       {
        "kind": "lesson",
        "id": "ds_dict",
-       "label": "🧱 자료구조: 딕셔너리 (해시)"
+       "label": "자료구조: 딕셔너리 (해시)"
       },
       {
        "kind": "vocab",
        "id": "get",
-       "label": "📇 단어장: .get()"
+       "label": "단어장: .get()"
       }
      ]
     },
@@ -4339,7 +4339,7 @@ window.MOCK_FIXTURES = [
       {
        "kind": "lesson",
        "id": "ds_queue",
-       "label": "🧱 자료구조: 큐"
+       "label": "자료구조: 큐"
       }
      ]
     },
@@ -4351,12 +4351,12 @@ window.MOCK_FIXTURES = [
       {
        "kind": "lesson",
        "id": "algo_max",
-       "label": "🧭 알고리즘: 최댓값 찾기"
+       "label": "알고리즘: 최댓값 찾기"
       },
       {
        "kind": "vocab",
        "id": "while",
-       "label": "📇 단어장: while"
+       "label": "단어장: while"
       }
      ]
     }
@@ -4501,12 +4501,12 @@ window.MOCK_FIXTURES = [
       {
        "kind": "vocab",
        "id": "list_index",
-       "label": "📇 단어장: 리스트[인덱스]"
+       "label": "단어장: 리스트[인덱스]"
       },
       {
        "kind": "lesson",
        "id": "ds_list",
-       "label": "🧱 자료구조: 리스트 (배열)"
+       "label": "자료구조: 리스트 (배열)"
       }
      ]
     },
@@ -4518,7 +4518,7 @@ window.MOCK_FIXTURES = [
       {
        "kind": "lesson",
        "id": "ds_queue",
-       "label": "🧱 자료구조: 큐"
+       "label": "자료구조: 큐"
       }
      ]
     },
@@ -4530,7 +4530,7 @@ window.MOCK_FIXTURES = [
       {
        "kind": "lesson",
        "id": "ds_set",
-       "label": "🧱 자료구조: 집합"
+       "label": "자료구조: 집합"
       }
      ]
     }
@@ -4744,12 +4744,12 @@ window.MOCK_FIXTURES = [
       {
        "kind": "vocab",
        "id": "dict",
-       "label": "📇 단어장: 딕셔너리 {키: 값}"
+       "label": "단어장: 딕셔너리 {키: 값}"
       },
       {
        "kind": "lesson",
        "id": "ds_dict",
-       "label": "🧱 자료구조: 딕셔너리 (해시)"
+       "label": "자료구조: 딕셔너리 (해시)"
       }
      ]
     },
@@ -4761,12 +4761,12 @@ window.MOCK_FIXTURES = [
       {
        "kind": "vocab",
        "id": "sum_max_min",
-       "label": "📇 단어장: sum() / max() / min()"
+       "label": "단어장: sum() / max() / min()"
       },
       {
        "kind": "vocab",
        "id": "abs_round",
-       "label": "📇 단어장: abs() / round()"
+       "label": "단어장: abs() / round()"
       }
      ]
     },
@@ -4778,7 +4778,7 @@ window.MOCK_FIXTURES = [
       {
        "kind": "vocab",
        "id": "if",
-       "label": "📇 단어장: if / elif / else"
+       "label": "단어장: if / elif / else"
       }
      ]
     },
@@ -4790,7 +4790,7 @@ window.MOCK_FIXTURES = [
       {
        "kind": "lesson",
        "id": "algo_max",
-       "label": "🧭 알고리즘: 최댓값 찾기"
+       "label": "알고리즘: 최댓값 찾기"
       }
      ]
     }
@@ -4976,7 +4976,7 @@ window.MOCK_FIXTURES = [
   "body": null,
   "status": 200,
   "data": {
-   "code": "# ===== 코드깡 · 📊 우리 반 성적 리포트 완성본 =====\n# ① 원래 프로젝트\nscores = {\n    \"민지\": [92, 88, 95],\n    \"철수\": [75, 80, 68],\n    \"영희\": [85, 91, 89],\n    \"하늘\": [60, 72, 58],\n}\n\n\ndef average(nums):\n    if not nums:\n        return 0\n    return round(sum(nums) / len(nums), 1)\n\n\ndef grade(avg):\n    if avg >= 90:\n        return \"A\"\n    elif avg >= 80:\n        return \"B\"\n    elif avg >= 70:\n        return \"C\"\n    return \"F\"\n\n\ndef top_student(scores):\n    best_name, best_avg = None, -1\n    for name, nums in scores.items():\n        avg = average(nums)\n        if avg > best_avg:\n            best_name, best_avg = name, avg\n    return best_name\n\n\ndef report(scores):\n    for name, nums in scores.items():\n        avg = average(nums)\n        print(f\"{name}: 평균 {avg} / 등급 {grade(avg)}\")\n    print(f\"1등: {top_student(scores)}\")\n\n\nreport(scores)\n\n",
+   "code": "# ===== 코드깡 · 우리 반 성적 리포트 완성본 =====\n# ① 원래 프로젝트\nscores = {\n    \"민지\": [92, 88, 95],\n    \"철수\": [75, 80, 68],\n    \"영희\": [85, 91, 89],\n    \"하늘\": [60, 72, 58],\n}\n\n\ndef average(nums):\n    if not nums:\n        return 0\n    return round(sum(nums) / len(nums), 1)\n\n\ndef grade(avg):\n    if avg >= 90:\n        return \"A\"\n    elif avg >= 80:\n        return \"B\"\n    elif avg >= 70:\n        return \"C\"\n    return \"F\"\n\n\ndef top_student(scores):\n    best_name, best_avg = None, -1\n    for name, nums in scores.items():\n        avg = average(nums)\n        if avg > best_avg:\n            best_name, best_avg = name, avg\n    return best_name\n\n\ndef report(scores):\n    for name, nums in scores.items():\n        avg = average(nums)\n        print(f\"{name}: 평균 {avg} / 등급 {grade(avg)}\")\n    print(f\"1등: {top_student(scores)}\")\n\n\nreport(scores)\n\n",
    "parts": [
     {
      "task_id": "tp_grades_s",
@@ -5282,7 +5282,7 @@ window.MOCK_FIXTURES = [
       }
      },
      {
-      "title": "내 수준(하) 프로젝트: 📊 우리 반 성적 리포트",
+      "title": "내 수준(하) 프로젝트: 우리 반 성적 리포트",
       "desc": "과제를 통과할수록 코드 점수가 오르고, 어려운 프로젝트일수록 점수 반영이 커요.",
       "open": {
        "kind": "project",
@@ -5445,7 +5445,7 @@ window.MOCK_FIXTURES = [
      }
     },
     {
-     "title": "내 수준(하) 프로젝트: 📊 우리 반 성적 리포트",
+     "title": "내 수준(하) 프로젝트: 우리 반 성적 리포트",
      "desc": "과제를 통과할수록 코드 점수가 오르고, 어려운 프로젝트일수록 점수 반영이 커요.",
      "open": {
       "kind": "project",
@@ -5587,7 +5587,7 @@ window.MOCK_FIXTURES = [
     },
     {
      "id": "sp_proj_grades",
-     "title": "📊 우리 반 성적 리포트 설명하기",
+     "title": "우리 반 성적 리포트 설명하기",
      "level": "하",
      "level_num": 1,
      "prompt": "의뢰인에게 내 프로그램을 소개하듯, 어떤 데이터를 어떤 그릇에 담았고 함수마다 무슨 일을 하는지 말해보세요.",
@@ -5605,7 +5605,7 @@ window.MOCK_FIXTURES = [
     },
     {
      "id": "sp_proj_todo",
-     "title": "✅ 실행 취소가 되는 할 일 앱 설명하기",
+     "title": "실행 취소가 되는 할 일 앱 설명하기",
      "level": "중",
      "level_num": 2,
      "prompt": "의뢰인에게 내 프로그램을 소개하듯, 어떤 데이터를 어떤 그릇에 담았고 함수마다 무슨 일을 하는지 말해보세요.",
@@ -5621,7 +5621,7 @@ window.MOCK_FIXTURES = [
     },
     {
      "id": "sp_proj_cafe",
-     "title": "☕ 카페 주문 대기열 시뮬레이터 설명하기",
+     "title": "카페 주문 대기열 시뮬레이터 설명하기",
      "level": "중",
      "level_num": 2,
      "prompt": "의뢰인에게 내 프로그램을 소개하듯, 어떤 데이터를 어떤 그릇에 담았고 함수마다 무슨 일을 하는지 말해보세요.",
@@ -5639,7 +5639,7 @@ window.MOCK_FIXTURES = [
     },
     {
      "id": "sp_proj_maze",
-     "title": "🧭 미로 최단 거리 내비게이션 설명하기",
+     "title": "미로 최단 거리 내비게이션 설명하기",
      "level": "상",
      "level_num": 3,
      "prompt": "의뢰인에게 내 프로그램을 소개하듯, 어떤 데이터를 어떤 그릇에 담았고 함수마다 무슨 일을 하는지 말해보세요.",
@@ -5982,7 +5982,7 @@ window.MOCK_FIXTURES = [
    "question": "이 설명을 내 말로 한 문장으로 바꿔 말해볼까요?",
    "actions": [
     {
-     "label": "📘 '리스트 (배열)' 레슨 보기",
+     "label": "'리스트 (배열)' 레슨 보기",
      "open": {
       "kind": "lesson",
       "id": "ds_list",
@@ -6190,6 +6190,223 @@ window.MOCK_FIXTURES = [
      "hint": 1
     }
    }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/api/shop/buy",
+  "body": {
+   "item_id": "fifty"
+  },
+  "status": 200,
+  "data": {
+   "success": true,
+   "message": "[반반 선택권] 구매 완료!",
+   "rewards": {},
+   "new_badges": [],
+   "user": {
+    "id": 1,
+    "username": "demo",
+    "nickname": "데모학생",
+    "avatar_url": "",
+    "exp": 30,
+    "level": 1,
+    "tier_name": "새싹 탐험가 (Lv.1)",
+    "tier_level": 1,
+    "curr_level_exp": 0,
+    "next_level_exp": 100,
+    "streak": 1,
+    "streak_freezes": 0,
+    "streak_lost": 0,
+    "total_attendance": 1,
+    "coins": 77,
+    "consumables": {
+     "hint": 4,
+     "fifty": 1,
+     "booster": 0
+    },
+    "booster_active": false,
+    "inventory": [
+     "hat_cap",
+     "pet_robot",
+     "bg_night"
+    ],
+    "equipped_items": {
+     "hat": "hat_cap",
+     "pet": "pet_robot",
+     "background": "bg_night"
+    },
+    "badges": [
+     "comeback"
+    ],
+    "title": null,
+    "attended_today": true,
+    "quest_done": false,
+    "quest_claimed": false,
+    "solved_count": 0,
+    "solved_task_ids": [],
+    "vocab_mastered": 0,
+    "daily_done_today": false,
+    "is_admin": true,
+    "skill_level": 1,
+    "buddy_color": "",
+    "week_attendance": [
+     {
+      "date": "2026-11-29",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-11-30",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-01",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-02",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-03",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-04",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-05",
+      "attended": true,
+      "is_today": true,
+      "future": false
+     }
+    ],
+    "placement_done": true,
+    "created_at": "2026-12-05T19:41:43"
+   }
+  }
+ },
+ {
+  "method": "POST",
+  "path": "/api/items/use",
+  "body": {
+   "item": "fifty",
+   "stage_id": "lesson:algo_max:0"
+  },
+  "status": 200,
+  "data": {
+   "success": true,
+   "item": "fifty",
+   "user": {
+    "id": 1,
+    "username": "demo",
+    "nickname": "데모학생",
+    "avatar_url": "",
+    "exp": 30,
+    "level": 1,
+    "tier_name": "새싹 탐험가 (Lv.1)",
+    "tier_level": 1,
+    "curr_level_exp": 0,
+    "next_level_exp": 100,
+    "streak": 1,
+    "streak_freezes": 0,
+    "streak_lost": 0,
+    "total_attendance": 1,
+    "coins": 77,
+    "consumables": {
+     "hint": 4,
+     "fifty": 0,
+     "booster": 0
+    },
+    "booster_active": false,
+    "inventory": [
+     "hat_cap",
+     "pet_robot",
+     "bg_night"
+    ],
+    "equipped_items": {
+     "hat": "hat_cap",
+     "pet": "pet_robot",
+     "background": "bg_night"
+    },
+    "badges": [
+     "comeback"
+    ],
+    "title": null,
+    "attended_today": true,
+    "quest_done": false,
+    "quest_claimed": false,
+    "solved_count": 0,
+    "solved_task_ids": [],
+    "vocab_mastered": 0,
+    "daily_done_today": false,
+    "is_admin": true,
+    "skill_level": 1,
+    "buddy_color": "",
+    "week_attendance": [
+     {
+      "date": "2026-11-29",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-11-30",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-01",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-02",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-03",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-04",
+      "attended": false,
+      "is_today": false,
+      "future": false
+     },
+     {
+      "date": "2026-12-05",
+      "attended": true,
+      "is_today": true,
+      "future": false
+     }
+    ],
+    "placement_done": true,
+    "created_at": "2026-12-05T19:41:43"
+   },
+   "removed_options": [
+    0,
+    2
+   ]
   }
  },
  {

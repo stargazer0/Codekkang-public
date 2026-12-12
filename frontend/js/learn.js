@@ -11,7 +11,7 @@ const LEARN = {
   // 개념 단어장
   vocab: null,
   vocabMode: "card",      // card / quiz / list
-  vocabFilter: "due",     // due / all / mastered / 카테고리 id
+  vocabFilter: "all",     // all / wrong / mine / mastered / 카테고리 id
   vocabIdx: 0,
   vocabFlipped: false,
 
@@ -64,7 +64,7 @@ function addWordButton(source) {
   return `<button class="btn btn-run addword-btn" type="button" data-addword="${escapeHtml(source || "")}" title="모르는 단어를 드래그해서 고른 뒤 누르면 그 단어가 바로 들어가요">＋ 내 단어 추가</button>`;
 }
 
-// 화면 안의 [📇 모르는 단어 추가] 버튼을 연결한다
+// 화면 안의 [모르는 단어 추가] 버튼을 연결한다
 function bindAddWord(root) {
   root.querySelectorAll("[data-addword]").forEach(btn => {
     if (btn.dataset.bound) return;
@@ -96,7 +96,7 @@ function openAddWord({ term = "", source = "" } = {}) {
         const res = await api(`/api/vocab/lookup?q=${encodeURIComponent(q)}`);
         if (res.match && termEl.value.trim() === q) {
           matchEl.hidden = false;
-          matchEl.innerHTML = `💡 단어장에 이미 <strong>${escapeHtml(res.match.term)}</strong>이(가) 있어요 — ${escapeHtml(res.match.meaning)}
+          matchEl.innerHTML = `단어장에 이미 <strong>${escapeHtml(res.match.term)}</strong>이(가) 있어요 — ${escapeHtml(res.match.meaning)}
             <button class="btn-clear" type="button" data-act="open-match">카드 보기 ▶</button>`;
           matchEl.querySelector('[data-act="open-match"]').addEventListener("click", () => {
             modal.classList.remove("open");
@@ -117,7 +117,11 @@ function openAddWord({ term = "", source = "" } = {}) {
           term: termEl.value.trim(), meaning: meanEl.value.trim(), note: noteEl.value.trim(), source: form.dataset.source || ""
         } });
         modal.classList.remove("open");
-        showToast(`📇 '${escapeHtml(res.word.term)}'을(를) 내 단어장에 넣었어요! 개념 단어장 > ⭐ 내 단어에서 외워요.`, "success");
+        showToast(`'${escapeHtml(res.word.term)}'을(를) 내 단어장에 넣었어요! 개념 단어장 > 내 단어에서 외워요.`, "success");
+        // 단어장에서 바로 보이게 '내 단어' 칸으로
+        LEARN.vocabFilter = "mine";
+        LEARN.vocabIdx = 0;
+        LEARN.vocabFlipped = false;
         if (LEARN.vocab) loadVocab(true);
       } catch (err) {
         errEl.textContent = err.message;
@@ -166,9 +170,9 @@ function isHintUnlocked(scope, targetId, level) {
   return (STATE.unlockedHints[`${scope}:${targetId}`] || []).includes(level);
 }
 
-// 힌트 버튼 라벨: 이미 연 힌트면 '다시 보기 · 무료', 아니면 '💡1'
+// 힌트는 무제한 (힌트권 없음): 연 적 있으면 '다시 보기'
 function hintCostLabel(scope, targetId, level) {
-  return isHintUnlocked(scope, targetId, level) ? "다시 보기 · 무료" : "💡1";
+  return isHintUnlocked(scope, targetId, level) ? "다시 보기" : "보기";
 }
 
 async function unlockHint(scope, targetId, level) {
@@ -179,9 +183,6 @@ async function unlockHint(scope, targetId, level) {
   if (res.user) {
     STATE.user = res.user;
     renderUserWidget(res.user);
-  }
-  if (res.newly_unlocked) {
-    showToast(`💡 힌트권 1장을 사용했어요. (남은 힌트권 ${res.user.consumables.hint}장)`, "info", 2500);
   }
   return res.hint;
 }
@@ -222,7 +223,6 @@ function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, open
     <div class="tracer-question-banner">${escapeHtml(quiz.question)}</div>
     ${quiz.code ? codeBlock(quiz.code) : ""}
     <div class="tracer-options-grid quiz-options"></div>
-    <div class="tracer-explanation" data-role="explain" style="display:none;"></div>
   `;
   const grid = box.querySelector(".quiz-options");
   let locked = false;
@@ -236,6 +236,7 @@ function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, open
     grid.appendChild(card);
   });
 
+  // 정답 · 오답은 보기 색으로만 표시한다 (아래 해설 칸 없음)
   const reveal = (choice, res) => {
     locked = true;
     grid.querySelectorAll(".tracer-option-card").forEach((c, idx) => {
@@ -243,24 +244,24 @@ function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, open
       if (idx === res.answer) c.classList.add("correct");
       else if (idx === choice) c.classList.add("wrong");
     });
-    const exp = box.querySelector('[data-role="explain"]');
-    exp.style.display = "block";
-    const wrongPick = !res.correct && choice >= 0 && choice < quiz.options.length ? quiz.options[choice] : "";
-    exp.innerHTML = `
-      <div class="exp-title">${res.correct ? "✅ 정답이에요!" : "❌ 아쉬워요! 정답은 " + (res.answer + 1) + "번"}</div>
-      ${wrongPick ? `<div class="exp-wrong">내가 고른 <strong>${escapeHtml(wrongPick)}</strong>은(는) 오답 노트에 모아뒀어요. 왜 틀렸는지도 거기서 볼 수 있어요.</div>` : ""}
-      <div class="exp-body">${fmt(res.explain || "")}</div>
-      <div class="exp-actions">
-        ${open ? '<button class="btn-clear quiz-open-link" type="button">관련 학습 열기 ▶</button>' : ""}
-        ${addWordButton(quiz.title || "퀴즈")}
-      </div>
-    `;
-    const link = exp.querySelector(".quiz-open-link");
+  };
+
+  // 오답일 때만: 닫기 전까지 남아 있는 메모지 (정답 · 해설 · 관련 학습)
+  const missNote = (choice, res) => {
+    const wrongPick = choice >= 0 && choice < quiz.options.length ? quiz.options[choice] : "";
+    const memo = CcleCcleUI.fx.miss(box, {
+      title: `아쉬워요! 정답은 ${res.answer + 1}번`,
+      html: `
+        ${res.explain ? `<p>${fmt(res.explain)}</p>` : ""}
+        ${wrongPick ? `<p class="miss-sub">고른 답 <strong>${escapeHtml(wrongPick)}</strong>은(는) 오답 노트에 모아뒀어요.</p>` : ""}
+        <div class="miss-actions">
+          ${open ? '<button class="btn btn-secondary quiz-open-link" type="button">관련 학습 열기 ▶</button>' : ""}
+          ${addWordButton(quiz.title || "퀴즈")}
+        </div>`
+    });
+    const link = memo.querySelector(".quiz-open-link");
     if (link) link.addEventListener("click", () => openTarget(open));
-    bindAddWord(box);
-    if (!res.correct && window.CcleCcleUI && CcleCcleUI.pushTip) {
-      CcleCcleUI.pushTip(`방금 틀린 '${quiz.title || "문제"}' — 해설의 핵심 한 줄만 소리 내어 읽어봐요. 모르는 단어는 📇로 단어장에!`, { show: false });
-    }
+    bindAddWord(memo);
   };
 
   async function choose(i) {
@@ -269,8 +270,7 @@ function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, open
     try {
       const res = await onAnswer(i);
       reveal(i, res);
-      if (res.correct) CcleCcleUI.fx.nice(grid, "정답!");
-      else CcleCcleUI.fx.bad(box, "해설을 읽어보세요");
+      if (!res.correct) missNote(i, res);
     } catch (err) {
       locked = false;
       showToast(escapeHtml(err.message), "error");
@@ -292,7 +292,7 @@ function mountCodeRunner(box, code, { title = "핵심 코드", note = "코드를
   box.innerHTML = `
     <div class="code-mission runner-box">
       <div class="code-mission-head">
-        <span class="code-mission-badge">🐍 ${escapeHtml(title)}</span>
+        <span class="code-mission-badge">${escapeHtml(title)}</span>
         <small class="text-dim">${escapeHtml(note)}</small>
       </div>
       <div class="editor-container code-mission-editor"><textarea class="code-textarea" spellcheck="false" aria-label="${escapeHtml(title)}"></textarea></div>
@@ -349,7 +349,7 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
   box.innerHTML = `
     <div class="code-mission task-box">
       <div class="code-mission-head">
-        <span class="code-mission-badge">✍️ 코드 과제</span>
+        <span class="code-mission-badge">코드 과제</span>
         <strong>${escapeHtml(task.title)}</strong>
         <span data-role="tag">${rewardTag()}</span>
       </div>
@@ -362,12 +362,12 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
       </div>
       <div class="editor-container code-mission-editor"><textarea class="code-textarea" spellcheck="false" aria-label="과제 코드 입력"></textarea></div>
       <div class="code-mission-actions">
-        <button class="hint-req-btn" data-hint="1" type="button">💡 1단계 힌트 (${hintCostLabel("task", task.id, 1)})</button>
-        <button class="hint-req-btn" data-hint="2" type="button">🧩 2단계 힌트 (${hintCostLabel("task", task.id, 2)})</button>
+        <button class="hint-req-btn" data-hint="1" type="button">1단계 힌트 (${hintCostLabel("task", task.id, 1)})</button>
+        <button class="hint-req-btn" data-hint="2" type="button">2단계 힌트 (${hintCostLabel("task", task.id, 2)})</button>
         <span class="spacer"></span>
         <button class="btn btn-secondary" data-act="reset" type="button">초기화</button>
         <button class="btn btn-secondary" data-act="run" type="button">▶ 실행만</button>
-        <button class="btn btn-submit" data-act="check" type="button">✅ 채점하기</button>
+        <button class="btn btn-submit" data-act="check" type="button">채점하기</button>
       </div>
       <div class="game-hint-box" data-role="hint" style="display:none;"></div>
       <div class="code-mission-result" data-role="result" style="display:none;"></div>
@@ -394,7 +394,7 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
       hintBox.style.display = "block";
       try {
         const hint = await unlockHint("task", task.id, level);
-        btn.textContent = `${level === 1 ? "💡 1단계 힌트" : "🧩 2단계 힌트"} (${hintCostLabel("task", task.id, level)})`;
+        btn.textContent = `${level === 1 ? "1단계 힌트" : "2단계 힌트"} (${hintCostLabel("task", task.id, level)})`;
         hintBox.innerHTML = `<strong>${escapeHtml(hint.title)}</strong><pre class="hint-pre">${escapeHtml(hint.message)}</pre>`;
       } catch (err) {
         hintBox.innerHTML = `<strong>힌트를 열 수 없어요</strong><br>${escapeHtml(err.message)}`;
@@ -438,17 +438,19 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
     try {
       const res = await api(`/api/tasks/${encodeURIComponent(task.id)}/submit`, { method: "POST", body: { code: textarea.value } });
       const rows = res.results.map(r => r.hidden
-        ? `<li class="${r.ok ? "ok" : "bad"}">${r.ok ? "✅" : "❌"} 🔒 ${escapeHtml(r.call)}</li>`
-        : `<li class="${r.ok ? "ok" : "bad"}">${r.ok ? "✅" : "❌"} <code>${escapeHtml(r.call)}</code><span>기대: <code>${escapeHtml(r.expected)}</code></span><span>내 결과: <code>${escapeHtml(r.got)}</code></span></li>`).join("");
+        ? `<li class="${r.ok ? "ok" : "bad"}">${r.ok ? "" : ""} 🔒 ${escapeHtml(r.call)}</li>`
+        : `<li class="${r.ok ? "ok" : "bad"}">${r.ok ? "" : ""} <code>${escapeHtml(r.call)}</code><span>기대: <code>${escapeHtml(r.expected)}</code></span><span>내 결과: <code>${escapeHtml(r.got)}</code></span></li>`).join("");
       resultBox.className = `code-mission-result ${res.passed ? "success" : "error"}`;
       resultBox.innerHTML = `
-        <strong>${res.passed ? "🎉 " : ""}${res.line ? `${Number(res.line)}번째 줄 · ` : ""}${escapeHtml(res.message)}</strong>
+        <strong>${res.passed ? "" : ""}${res.line ? `${Number(res.line)}번째 줄 · ` : ""}${escapeHtml(res.message)}</strong>
         ${rows ? `<ul class="test-results">${rows}</ul>` : ""}
         ${res.output ? `<div class="room-note">print 출력</div><pre class="hint-pre">${escapeHtml(res.output)}</pre>` : ""}
         ${res.passed && !res.first_clear ? "<small>이미 통과한 과제라 이번엔 보상이 없어요.</small>" : ""}
+        ${typeof gradeDetailHtml === "function" ? gradeDetailHtml(res.grade_detail) : ""}
         <div class="exp-actions">${addWordButton(`과제 · ${task.title}`)}</div>
       `;
       bindAddWord(box);
+      if (typeof bindGradeDetail === "function") bindGradeDetail(resultBox);
       if (!res.passed && window.CcleCcleUI && CcleCcleUI.pushTip) {
         CcleCcleUI.pushTip(res.concept
           ? `'${task.title}'에서 ${res.concept} 문제가 났어요. ${res.line ? `${res.line}번째 줄부터 ` : ""}값을 하나씩 print 해서 따라가 봐요.`
@@ -461,7 +463,7 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
         task.cleared = true;
         box.querySelector('[data-role="tag"]').innerHTML = rewardTag();
         if (res.project_completed) {
-          showModal("🎉 프로젝트 완성!", `과제를 모두 통과해서 가상 프로젝트를 완성했어요!<br><strong>${formatRewards(res.project_rewards)}</strong>`, "계속 학습하기");
+          showModal("프로젝트 완성!", `과제를 모두 통과해서 가상 프로젝트를 완성했어요!<br><strong>${formatRewards(res.project_rewards)}</strong>`, "계속 학습하기");
         }
         if (onPassed) onPassed(res);
         loadHome();
@@ -527,15 +529,13 @@ function renderDailyProgress() {
     <div class="daily3-steps">${d.items.map((it, i) =>
       `<span class="daily3-step ${it.result ? (it.result.correct ? "ok" : "miss") : ""}" title="${escapeHtml(DAILY_LABELS[i] || "")}">${it.result ? (it.result.correct ? "✓" : "✗") : i + 1}</span>`).join("")}</div>
     <div class="daily3-status">${d.completed
-      ? "🎉 오늘의 3제 완주! 틀린 문제는 오답 노트에 모아뒀어요. 내일 또 만나요."
-      : `${answered} / ${d.items.length} 풀었어요 · 완주하면 +${r.exp} EXP · 💡${r.hint}`}</div>
+      ? "오늘의 3제 완주! 틀린 문제는 오답 노트에 모아뒀어요. 내일 또 만나요."
+      : `${answered} / ${d.items.length} 풀었어요 · 완주하면 +${r.exp} EXP`}</div>
   `;
 }
 
 function renderDaily() {
   const d = LEARN.daily;
-  document.getElementById("daily3-desc").textContent =
-    `${d.date} · 출근길·등굣길 5분! 개념 단어 1 · 알고리즘/자료구조 1 · 설계 1 문제예요. 한 문제는 하루에 한 번만 풀 수 있어요.`;
   renderDailyProgress();
   const list = document.getElementById("daily3-list");
   list.innerHTML = "";
@@ -549,11 +549,11 @@ function renderDaily() {
       onAnswer: async (choice) => {
         const res = await api("/api/daily/answer", { method: "POST", body: { idx: it.idx, choice } });
         it.result = { choice, correct: res.correct, answer: res.answer, explain: res.explain };
-        applyRewardResponse(res, res.completed ? "🎉 하루 3제 완주!" : null);
+        applyRewardResponse(res, res.completed ? "하루 3제 완주!" : null);
         if (res.completed) {
           d.completed = true;
           const right = d.items.filter(x => x.result && x.result.correct).length;
-          showModal("하루 3제 완주!", `오늘의 3문제 중 <strong>${right}문제</strong>를 맞혔어요.<br>${formatRewards(res.rewards)}<br><small>틀린 문제의 개념은 개념 단어장 ❗ 틀린 개념에 모아뒀어요.</small>`);
+          showModal("하루 3제 완주!", `오늘의 3문제 중 <strong>${right}문제</strong>를 맞혔어요.<br>${formatRewards(res.rewards)}<br><small>틀린 문제의 개념은 개념 단어장 틀린 개념에 모아뒀어요.</small>`);
         }
         if (!res.correct) loadWrongNotes();
         renderDailyProgress();
@@ -574,8 +574,8 @@ window.addEventListener("kkang:api", (e) => {
   const added = data && Array.isArray(data.vocab_added) ? data.vocab_added : [];
   if (!added.length) return;
   added.forEach(w => showToast(w.is_new || w.wrong_count <= 1
-    ? `📒 틀린 개념 <strong>${escapeHtml(w.term)}</strong>을(를) 개념 단어장에 담았어요`
-    : `📒 <strong>${escapeHtml(w.term)}</strong> · ${w.wrong_count}번째 틀렸어요. 단어장 ❗ 틀린 개념에서 복습해요`, "info", 4500));
+    ? `틀린 개념 <strong>${escapeHtml(w.term)}</strong>을(를) 개념 단어장에 담았어요`
+    : `<strong>${escapeHtml(w.term)}</strong> · ${w.wrong_count}번째 틀렸어요. 단어장 틀린 개념에서 복습해요`, "info", 4500));
   LEARN.vocab = null;   // 다음에 열 때 새로 불러온다
   const pane = document.getElementById("pane-vocab");
   if (pane && pane.classList.contains("active")) loadVocab(true);
@@ -602,6 +602,17 @@ function isDue(w) {
   return !w.progress || (w.progress.next_review || "") <= LEARN.vocab.today;
 }
 
+// '다시보기'로 모아 둔 헷갈리는 단어 (아이디별 · 이 브라우저에 저장). '외웠어요'를 누르면 빠진다
+const vocabAgainKey = () => `kkang_vocab_again_${(STATE.user && STATE.user.username) || "guest"}`;
+function vocabAgainIds() {
+  try { return JSON.parse(localStorage.getItem(vocabAgainKey())) || []; } catch (e) { return []; }
+}
+function setVocabAgain(id, on) {
+  const ids = new Set(vocabAgainIds());
+  if (on) ids.add(id); else ids.delete(id);
+  try { localStorage.setItem(vocabAgainKey(), JSON.stringify([...ids])); } catch (e) { /* 저장 못 해도 이번 화면에서는 동작 */ }
+}
+
 function isMastered(w) {
   return !!(w.progress && w.progress.box >= LEARN.vocab.mastered_box);
 }
@@ -610,8 +621,9 @@ function vocabWords() {
   const v = LEARN.vocab;
   const f = LEARN.vocabFilter;
   if (f === "wrong") return v.words.filter(w => w.wrong).sort((a, b) => (b.wrong.last_at || "").localeCompare(a.wrong.last_at || ""));
-  if (f === "due") return v.words.filter(isDue);
+  if (f === "mine") return v.words.filter(w => w.custom);
   if (f === "mastered") return v.words.filter(isMastered);
+  if (f === "again") { const ids = new Set(vocabAgainIds()); return v.words.filter(w => ids.has(w.id)); }
   if (f === "all") return v.words;
   return v.words.filter(w => w.cat === f);
 }
@@ -619,33 +631,44 @@ function vocabWords() {
 function renderVocab() {
   const v = LEARN.vocab;
   if (!v) return;
-  const due = v.words.filter(isDue).length;
   const mine = v.words.filter(w => w.custom).length;
   const wrong = v.words.filter(w => w.wrong).length;
   document.getElementById("vocab-stats").innerHTML = `
-    <span class="game-item-chip wrong-chip" title="퀴즈·과제에서 틀린 개념이 자동으로 모여요">❗ 틀린 개념 <strong>${wrong}</strong></span>
-    <span class="game-item-chip">📇 외운 단어 <strong>${v.words.filter(isMastered).length}</strong> / ${v.words.length}</span>
-    <span class="game-item-chip">⏰ 오늘 복습 <strong>${due}</strong></span>
+    <span class="game-item-chip wrong-chip" title="퀴즈·과제에서 틀린 개념이 자동으로 모여요">틀린 개념 <strong>${wrong}</strong></span>
+    <span class="game-item-chip">외운 단어 <strong>${v.words.filter(isMastered).length}</strong> / ${v.words.length}</span>
     <button class="btn btn-run addword-btn vocab-add-btn" type="button" data-act="add-word">＋ 내 단어 추가${mine ? ` (${mine})` : ""}</button>
   `;
   document.querySelector('#vocab-stats [data-act="add-word"]').addEventListener("click", () => openAddWord({ source: "개념 단어장" }));
   document.querySelectorAll("#vocab-mode-nav [data-vmode]").forEach(b => b.classList.toggle("active", b.dataset.vmode === LEARN.vocabMode));
 
-  const filters = [["wrong", `❗ 틀린 개념 (${wrong})`], ["due", `⏰ 오늘 복습 (${due})`], ["all", "전체"], ...Object.entries(v.categories), ["mastered", "✅ 외운 단어"]];
+  // '오늘 복습'은 전체와 겹쳐서 뺐다. 내가 추가한 단어는 늘 '내 단어' 칸에서 본다
+  if (LEARN.vocabFilter === "due") LEARN.vocabFilter = "all";
+  const again = vocabAgainIds().filter(id => v.words.some(w => w.id === id)).length;
+  // 한 줄로 길게 늘어서 옆으로 스크롤되지 않게 두 줄로 나눈다: 모아 보기(내 학습 상태) / 분류(주제)
+  const groups = [
+    ["모아 보기", [["all", "전체"], ["mine", `내 단어 (${mine})`], ["wrong", `틀린 개념 (${wrong})`], ["again", `다시 볼 단어 (${again})`], ["mastered", "외운 단어"]]],
+    ["분류", Object.entries(v.categories).filter(([id]) => id !== "mine")]
+  ];
   const pills = document.getElementById("vocab-filter-pills");
   pills.innerHTML = "";
-  filters.forEach(([id, label]) => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = `stage-pill-btn ${LEARN.vocabFilter === id ? "active" : ""}`;
-    btn.textContent = label;
-    btn.addEventListener("click", () => {
-      LEARN.vocabFilter = id;
-      LEARN.vocabIdx = 0;
-      LEARN.vocabFlipped = false;
-      renderVocab();
+  groups.forEach(([name, items]) => {
+    const row = document.createElement("div");
+    row.className = "vocab-filter-row";
+    row.innerHTML = `<span class="vocab-filter-label">${name}</span>`;
+    items.forEach(([id, label]) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = `stage-pill-btn ${LEARN.vocabFilter === id ? "active" : ""}`;
+      btn.textContent = label;
+      btn.addEventListener("click", () => {
+        LEARN.vocabFilter = id;
+        LEARN.vocabIdx = 0;
+        LEARN.vocabFlipped = false;
+        renderVocab();
+      });
+      row.appendChild(btn);
     });
-    pills.appendChild(btn);
+    pills.appendChild(row);
   });
 
   if (LEARN.vocabMode === "quiz") renderVocabQuiz();
@@ -659,8 +682,8 @@ function renderVocabCard() {
   if (!words.length) {
     view.innerHTML = `
       <div class="vocab-empty">
-        <div class="hud-stage-title">${LEARN.vocabFilter === "due" ? "🎉 오늘 복습할 단어를 모두 끝냈어요!"
-          : LEARN.vocabFilter === "wrong" ? "👍 아직 틀린 개념이 없어요!" : "이 목록엔 아직 단어가 없어요."}</div>
+        <div class="hud-stage-title">${LEARN.vocabFilter === "due" ? "오늘 복습할 단어를 모두 끝냈어요!"
+          : LEARN.vocabFilter === "wrong" ? "아직 틀린 개념이 없어요!" : "이 목록엔 아직 단어가 없어요."}</div>
         ${LEARN.vocabFilter === "wrong" ? '<p class="room-note">퀴즈 · 하루 3제 · 코드 과제에서 틀린 개념은 여기에 자동으로 모여요. 일종의 오답 노트예요.</p>' : ""}
         <p class="room-note">외운 단어는 1일 → 3일 → 7일 간격으로 다시 나와요. 잊기 전에 복습하는 게 핵심이에요.</p>
         <button class="btn btn-secondary" type="button" data-act="all">전체 단어 보기</button>
@@ -679,8 +702,8 @@ function renderVocabCard() {
         <button class="nav-arrow-btn" type="button" data-act="next" aria-label="다음 단어">▶</button>
       </div>
       <button class="flashcard ${flipped ? "flipped" : ""}" type="button" data-act="flip" aria-expanded="${flipped}">
-        <span class="flashcard-cat">${escapeHtml(LEARN.vocab.categories[w.cat] || "")}${isMastered(w) ? " · ✅ 외운 단어" : ""}</span>
-        ${w.wrong ? `<span class="wrong-badge">❗ 틀린 개념 · ${w.wrong.count}번 틀림${(w.wrong.sources || []).length ? ` · ${escapeHtml(w.wrong.sources.join(", "))}` : ""}</span>` : ""}
+        <span class="flashcard-cat">${escapeHtml(LEARN.vocab.categories[w.cat] || "")}${isMastered(w) ? " · 외운 단어" : vocabAgainIds().includes(w.id) ? " · 다시 볼 단어" : ""}</span>
+        ${w.wrong ? `<span class="wrong-badge">틀린 개념 · ${w.wrong.count}번 틀림${(w.wrong.sources || []).length ? ` · ${escapeHtml(w.wrong.sources.join(", "))}` : ""}</span>` : ""}
         <span class="flashcard-term">${escapeHtml(w.term)}</span>
         <span class="flashcard-tap">${flipped ? "다시 누르면 접혀요" : "뜻이 떠오르면 눌러서 확인 (Space)"}</span>
       </button>
@@ -689,13 +712,14 @@ function renderVocabCard() {
         ${w.concept ? `<p class="flashcard-concept">${fmt(w.concept)}</p>` : ""}
         ${w.example ? codeBlock(w.example) : ""}
         ${w.output ? `<div class="room-note">실행 결과</div><pre class="hint-pre">${escapeHtml(w.output)}</pre>` : ""}
-        ${w.custom ? `<div class="room-note">⭐ 내가 추가한 단어${w.source ? ` · ${escapeHtml(w.source)}에서` : ""}
-          <button class="btn-clear" type="button" data-act="del-word">단어장에서 빼기</button></div>` : ""}
+        ${w.custom ? `<div class="room-note">내가 추가한 단어${w.source ? ` · ${escapeHtml(w.source)}에서` : ""}</div>` : ""}
       </div>
       <div class="vocab-actions">
-        <button class="btn btn-secondary" type="button" data-known="0">😵 몰라요</button>
-        <button class="btn btn-run" type="button" data-known="1">😊 알았어요</button>
+        <button class="btn btn-secondary" type="button" data-known="0" title="헷갈리는 단어를 '다시 볼 단어'에 저장하고 다음 카드로 넘어가요">다시보기</button>
+        <button class="btn btn-run" type="button" data-known="1" title="'외운 단어'로 옮기고 다음 카드로 넘어가요">외웠어요</button>
+        ${w.custom ? '<button class="btn btn-danger" type="button" data-act="del-word">내 단어에서 삭제</button>' : ""}
       </div>
+      <p class="vocab-actions-help">헷갈리는 단어는 <strong>다시보기</strong>를 누르면 위의 <strong>다시 볼 단어</strong> 칸에 저장돼요. 외웠으면 <strong>외웠어요</strong>를 눌러 옮겨요.</p>
     </div>
   `;
   view.querySelector('[data-act="flip"]').addEventListener("click", () => { LEARN.vocabFlipped = !LEARN.vocabFlipped; renderVocabCard(); });
@@ -703,27 +727,35 @@ function renderVocabCard() {
   view.querySelector('[data-act="next"]').addEventListener("click", () => { LEARN.vocabIdx += 1; LEARN.vocabFlipped = false; renderVocabCard(); });
   view.querySelectorAll("[data-known]").forEach(btn => btn.addEventListener("click", () => reviewWord(w, btn.dataset.known === "1")));
   const del = view.querySelector('[data-act="del-word"]');
-  if (del) del.addEventListener("click", async () => {
-    if (!confirm(`'${w.term}'을(를) 내 단어장에서 뺄까요?`)) return;
-    try {
-      await api(`/api/vocab/custom/${encodeURIComponent(w.id)}`, { method: "DELETE" });
-      showToast("내 단어장에서 뺐어요.", "info", 2000);
-      loadVocab(true);
-    } catch (err) {
-      showToast(escapeHtml(err.message), "error");
-    }
-  });
+  if (del) del.addEventListener("click", () => deleteMyWord(w));
+}
+
+// 내 단어 삭제 (카드 · 목록 공용)
+async function deleteMyWord(w) {
+  if (!confirm(`'${w.term}'을(를) 내 단어에서 삭제할까요?`)) return;
+  try {
+    await api(`/api/vocab/custom/${encodeURIComponent(w.id)}`, { method: "DELETE" });
+    showToast(`'${escapeHtml(w.term)}'을(를) 내 단어에서 삭제했어요.`, "info", 2000);
+    loadVocab(true);
+  } catch (err) {
+    showToast(escapeHtml(err.message), "error");
+  }
 }
 
 async function reviewWord(w, known) {
   const view = document.getElementById("vocab-view");
   view.querySelectorAll("[data-known]").forEach(b => { b.disabled = true; });
+  // 지금 보고 있는 목록에서 이 단어가 빠지는지 (빠지면 같은 자리에 다음 단어가 온다)
+  const leaves = (LEARN.vocabFilter === "again" && known) || (LEARN.vocabFilter === "due" && known);
   try {
     const res = await api(`/api/vocab/${encodeURIComponent(w.id)}/review`, { method: "POST", body: { known } });
     w.progress = { ...(w.progress || {}), box: res.box, next_review: res.next_review };
-    applyRewardResponse(res, res.first_mastered ? `📇 '${w.term}' 외운 단어 등록!` : null);
-    // '오늘 복습'에서 알았어요를 누르면 그 단어가 목록에서 빠지므로 같은 자리에 다음 단어가 온다
-    if (!(LEARN.vocabFilter === "due" && !isDue(w))) LEARN.vocabIdx += 1;
+    setVocabAgain(w.id, !known);
+    applyRewardResponse(res, res.first_mastered ? `'${w.term}' 외운 단어 등록!` : null);
+    showToast(known
+      ? `'${escapeHtml(w.term)}' 외웠어요! ${isMastered(w) ? "'외운 단어'에 들어갔어요." : "한 번 더 외우면 '외운 단어'가 돼요."}`
+      : `'${escapeHtml(w.term)}'을(를) '다시 볼 단어'에 넣었어요. 위의 칸에서 모아 볼 수 있어요.`, "info", 2600);
+    if (!leaves) LEARN.vocabIdx += 1;
     LEARN.vocabFlipped = false;
     renderVocab();
   } catch (err) {
@@ -756,14 +788,19 @@ async function renderVocabQuiz() {
 function renderVocabList() {
   const view = document.getElementById("vocab-view");
   const words = vocabWords();
-  view.innerHTML = `<div class="vocab-grid">${words.map(w => {
-    const box = w.progress ? w.progress.box : 0;
-    return `<button class="vocab-tile ${isMastered(w) ? "mastered" : ""} ${w.wrong ? "is-wrong" : ""}" type="button" data-id="${escapeHtml(w.id)}">
+  const againIds = new Set(vocabAgainIds());
+  view.innerHTML = `<div class="vocab-grid">${words.map(w => `<div class="vocab-tile-wrap">
+    <button class="vocab-tile ${isMastered(w) ? "mastered" : ""} ${w.wrong ? "is-wrong" : ""}" type="button" data-id="${escapeHtml(w.id)}">
       <span class="vocab-tile-term">${escapeHtml(w.term)}</span>
       <span class="vocab-tile-meaning">${escapeHtml(w.meaning)}</span>
-      <small>${w.wrong ? `❗ ${w.wrong.count}번 틀림 · ` : ""}${isMastered(w) ? "✅ 외움" : w.custom ? "⭐ 내 단어" : box ? "외우는 중" : "새 단어"}</small>
-    </button>`;
-  }).join("") || '<div class="room-note">이 목록엔 아직 단어가 없어요.</div>'}</div>`;
+      <small>${w.wrong ? `${w.wrong.count}번 틀림 · ` : ""}${isMastered(w) ? "외움" : againIds.has(w.id) ? "다시 볼 단어" : w.custom ? "내 단어" : (w.progress && w.progress.box) ? "외우는 중" : "새 단어"}</small>
+    </button>
+    ${w.custom ? `<button class="vocab-del" type="button" data-del="${escapeHtml(w.id)}" title="내 단어에서 삭제" aria-label="${escapeHtml(w.term)} 삭제">삭제</button>` : ""}
+  </div>`).join("") || '<div class="room-note">이 목록엔 아직 단어가 없어요.</div>'}</div>`;
+  view.querySelectorAll("[data-del]").forEach(b => b.addEventListener("click", () => {
+    const w = words.find(x => x.id === b.dataset.del);
+    if (w) deleteMyWord(w);
+  }));
   view.querySelectorAll(".vocab-tile").forEach(tile => {
     tile.addEventListener("click", () => {
       LEARN.vocabMode = "card";
@@ -816,7 +853,7 @@ function renderLessonPills(mode) {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `stage-pill-btn ${cur && cur.id === l.id ? "active" : ""} ${l.task_cleared ? "cleared" : ""}`;
-    btn.innerHTML = `${l.task_cleared ? "✓ " : ""}${l.emoji} ${escapeHtml(l.title)} <small class="pill-lv lv-${l.level}">${LEVEL_NAME[l.level] || "하"}</small>`;
+    btn.innerHTML = `${l.task_cleared ? "✓ " : ""}${escapeHtml(l.title)} <small class="pill-lv lv-${l.level}">${LEVEL_NAME[l.level] || "하"}</small>`;
     btn.title = `난이도 ${LEVEL_NAME[l.level] || "하"} · ${l.summary}`;
     btn.addEventListener("click", () => openLesson(mode, l.id, "concept"));
     box.appendChild(btn);
@@ -844,7 +881,7 @@ function renderLesson(mode) {
     <div class="game-area-box lesson-box">
       <div class="game-hud lesson-hud">
         <div>
-          <span class="hud-stage-title">${L.emoji} ${escapeHtml(L.title)}</span>
+          <span class="hud-stage-title">${escapeHtml(L.title)}</span>
           <span class="concept-pill">${escapeHtml(L.complexity)}</span>
           <div class="hud-stage-desc">${escapeHtml(L.summary)}</div>
         </div>
@@ -868,7 +905,7 @@ function renderLesson(mode) {
   if (step === "concept") {
     body.innerHTML = `
       <div class="lesson-concept">${fmt(L.concept)}</div>
-      <div class="game-feedback-banner lesson-real">🏠 <strong>일상 속 예시</strong> · ${escapeHtml(L.real_life)}</div>`;
+      <div class="game-feedback-banner lesson-real"><strong>일상 속 예시</strong> · ${escapeHtml(L.real_life)}</div>`;
   } else if (step === "flow") {
     body.innerHTML = `<p class="room-note">코드를 쓰기 전에 단계부터 말로 정리해요. 이 순서가 그대로 코드의 뼈대가 돼요.</p>${renderFlowChart(L.flow)}`;
   } else if (step === "trace") {
@@ -944,7 +981,7 @@ function renderTrace(body, trace) {
     if (LEARN.traceTimer) return stop();
     if (i === trace.frames.length - 1) i = 0;
     draw();
-    e.target.textContent = "⏸ 멈춤";
+    e.target.textContent = "멈춤";
     LEARN.traceTimer = setInterval(() => {
       if (!body.isConnected || i >= trace.frames.length - 1) return stop();
       i += 1;
@@ -1144,7 +1181,7 @@ function renderDesignPills() {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = `stage-pill-btn ${LEARN.design && LEARN.design.id === s.id ? "active" : ""} ${s.passed ? "cleared" : ""}`;
-    btn.innerHTML = `${s.passed ? "✓ " : ""}${s.emoji} ${escapeHtml(s.title)} <small class="pill-lv lv-${s.level}">${LEVEL_NAME[s.level] || "하"}</small>`;
+    btn.innerHTML = `${s.passed ? "✓ " : ""}${escapeHtml(s.title)} <small class="pill-lv lv-${s.level}">${LEVEL_NAME[s.level] || "하"}</small>`;
     btn.addEventListener("click", () => openDesign(s.id));
     box.appendChild(btn);
   });
@@ -1159,13 +1196,13 @@ function renderDesign() {
     <div class="game-area-box design-box">
       <div class="game-hud">
         <div>
-          <span class="hud-stage-title">${S.emoji} ${escapeHtml(S.title)}</span>
+          <span class="hud-stage-title">${escapeHtml(S.title)}</span>
           ${S.passed ? '<span class="cleared-tag">✓ 합격한 설계</span>' : '<span class="reward-tag">첫 합격 +30 EXP</span>'}
           <div class="hud-stage-desc">${levelBadge(S.level)} · 80점 이상이면 합격</div>
         </div>
       </div>
       <div class="design-brief">
-        <div class="room-card-title">📨 의뢰 내용</div>
+        <div class="room-card-title">의뢰 내용</div>
         <p>${escapeHtml(S.brief)}</p>
         <ul class="design-reqs">${S.requirements.map((r, i) => `<li><span class="req-no">${i + 1}</span>${escapeHtml(r)}</li>`).join("")}</ul>
       </div>
@@ -1181,7 +1218,7 @@ function renderDesign() {
               const cls = g ? (j === g.answer ? "correct" : (j === g.picked ? "wrong" : "")) : (LEARN.designPicks[i] === j ? "picked" : "");
               return `<button class="tracer-option-card ${cls}" type="button" data-q="${i}" data-o="${j}" ${R ? "disabled" : ""}><span class="opt-no">${j + 1}.</span><span>${escapeHtml(o)}</span></button>`;
             }).join("")}</div>
-            ${g ? `<div class="tracer-explanation"><div class="exp-title">${g.ok ? "✅ 좋은 결정!" : "❌ 다시 생각해봐요"}</div>
+            ${g ? `<div class="tracer-explanation"><div class="exp-title">${g.ok ? "좋은 결정!" : "다시 생각해봐요"}</div>
               ${wrong && g.wrong_why ? `<div class="exp-wrong">${escapeHtml(g.wrong_why)}</div>` : ""}
               <div class="exp-body">${fmt(g.explain)}</div></div>` : ""}
           </div>
@@ -1208,13 +1245,13 @@ function renderDesign() {
 
       <div class="design-submit-row">
         ${R ? '<button class="btn btn-secondary" type="button" data-act="retry">다시 설계하기</button>'
-            : `<span class="room-note" data-role="left"></span><button class="btn btn-submit" type="button" data-act="grade">📐 설계 채점받기</button>`}
+            : `<span class="room-note" data-role="left"></span><button class="btn btn-submit" type="button" data-act="grade">설계 채점받기</button>`}
       </div>
       <div data-role="result">${R ? `
         <div class="game-feedback-banner design-result ${R.passed ? "pass" : "fail"}">
-          <strong>${R.passed ? "🎉 합격!" : "😅 아쉬워요, 불합격"} · ${R.score} / ${R.total}점</strong>
+          <strong>${R.passed ? "합격!" : "아쉬워요, 불합격"} · ${R.score} / ${R.total}점</strong>
           ${R.flow_ok ? "" : `<div class="room-note">흐름도 정답 순서: ${R.correct_flow.map(id => escapeHtml(blockById[id].text)).join(" → ")}</div>`}
-          <p>💡 ${escapeHtml(R.takeaway)}</p>
+          <p>${escapeHtml(R.takeaway)}</p>
           <div class="exp-actions">${addWordButton(`설계 · ${S.title}`)}</div>
         </div>` : ""}</div>
     </div>
@@ -1255,7 +1292,7 @@ function renderDesign() {
 // 틀린 문제 옆에 다시 설명하는 핵심 개념 카드
 function conceptCard(c) {
   return `<aside class="concept-card" aria-label="핵심 개념 다시 보기">
-    <div class="concept-card-head">📌 핵심 개념 다시 보기</div>
+    <div class="concept-card-head">핵심 개념 다시 보기</div>
     <strong class="concept-card-name">${escapeHtml(c.name)}</strong>
     <p>${escapeHtml(c.text)}</p>
     ${c.signal ? `<div class="concept-card-signal"><span>이런 말이 보이면</span>${escapeHtml(c.signal)}</div>` : ""}
@@ -1269,18 +1306,51 @@ function enableFlowDrag(list) {
   const scroller = list.closest(".app-window-body") || document.scrollingElement;
   let drag = null;
 
+  const reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  // 순서 번호 · ▲▼ 버튼 번호를 지금 놓인 순서로 (화면 전체를 다시 그리지 않아 깜빡이지 않는다)
+  const renumber = () => {
+    list.querySelectorAll(".flow-item").forEach((el, i) => {
+      const no = el.querySelector(".flow-no");
+      if (no) no.textContent = i + 1;
+      el.querySelectorAll("[data-i]").forEach(btn => { btn.dataset.i = i; });
+    });
+  };
   const commit = () => {
     LEARN.designFlow = [...list.querySelectorAll(".flow-item")].map(el => el.dataset.id);
-    renderDesign();
+    renumber();
+  };
+  // 자리를 내준 이웃 블록은 원래 자리에서 새 자리로 미끄러지듯 옮긴다 (FLIP)
+  const slide = (el, fromTop) => {
+    if (reduce) return;
+    const dy = fromTop - el.getBoundingClientRect().top;
+    if (!dy) return;
+    el.style.transition = "none";
+    el.style.transform = `translateY(${dy}px)`;
+    el.getBoundingClientRect();
+    el.style.transition = "transform .16s ease-out";
+    el.style.transform = "";
   };
   const finish = () => {
     if (!drag) return;
     const { item, moved } = drag;
-    item.classList.remove("dragging");
-    item.style.transform = "";
     clearInterval(drag.scrollTimer);
     drag = null;
     list.classList.remove("is-sorting");
+    // 놓은 블록도 손을 뗀 위치에서 빈 자리로 부드럽게 내려앉는다
+    const done = () => {
+      item.removeEventListener("transitionend", done);
+      item.classList.remove("dragging", "settling");
+      item.style.transition = "";
+      item.style.transform = "";
+    };
+    if (reduce || !item.style.transform || item.style.transform === "translateY(0px)") done();
+    else {
+      item.classList.add("settling");
+      item.style.transition = "transform .18s cubic-bezier(.2, .8, .3, 1), box-shadow .18s";
+      item.style.transform = "translateY(0)";
+      item.addEventListener("transitionend", done);
+      setTimeout(done, 260);
+    }
     if (moved) commit();
   };
 
@@ -1304,12 +1374,12 @@ function enableFlowDrag(list) {
     for (let guard = 0; guard < 20; guard++) {
       const prev = item.previousElementSibling;
       const next = item.nextElementSibling;
-      if (prev && e.clientY < mid(prev)) { item.after(prev); continue; }
-      if (next && e.clientY > mid(next)) { item.before(next); continue; }
+      if (prev && e.clientY < mid(prev)) { const t = prev.getBoundingClientRect().top; item.after(prev); slide(prev, t); continue; }
+      if (next && e.clientY > mid(next)) { const t = next.getBoundingClientRect().top; item.before(next); slide(next, t); continue; }
       break;
     }
     const shift = item.offsetTop - before;
-    if (shift) { drag.startY += shift; drag.moved = true; }
+    if (shift) { drag.startY += shift; drag.moved = true; renumber(); }
     item.style.transform = `translateY(${e.clientY - drag.startY}px)`;
     // 창 위·아래 끝에 가까우면 자동으로 스크롤
     const box = scroller.getBoundingClientRect ? scroller.getBoundingClientRect() : { top: 0, bottom: innerHeight };
@@ -1334,7 +1404,7 @@ async function gradeDesign(btn) {
     });
     LEARN.designResult = res;
     if (res.passed) LEARN.design.passed = true;
-    applyRewardResponse(res, res.first_clear ? "📐 설계 첫 합격!" : null);
+    applyRewardResponse(res, res.first_clear ? "설계 첫 합격!" : null);
     renderDesign();
     const resultBox = document.querySelector("#design-view [data-role='result']");
     if (res.passed) CcleCcleUI.fx.good(resultBox, `${res.score} / ${res.total}점`, "PASS!");
@@ -1412,7 +1482,7 @@ const GEN_LEVEL_DESC = {
 function projectReqsHtml(reqs, topic) {
   if (!Array.isArray(reqs) || !reqs.length) return "";
   return `<div class="brief-reqs">
-    <div class="brief-tasks-title">📋 요구사항 ${topic ? `<small class="text-dim">· '${escapeHtml(topic)}' 주제에 맞춰 정리했어요</small>` : ""}</div>
+    <div class="brief-tasks-title">요구사항 ${topic ? `<small class="text-dim">· '${escapeHtml(topic)}' 주제에 맞춰 정리했어요</small>` : ""}</div>
     <ul class="design-reqs">${reqs.map((r, i) => `<li><span class="req-no">${i + 1}</span>${escapeHtml(r)}</li>`).join("")}</ul>
   </div>`;
 }
@@ -1429,20 +1499,31 @@ function renderProjectHome() {
   const nextName = (p) => { const s = TD_STEPS.find(x => x[0] === p.next_step); return s ? `${TD_NO[TD_STEPS.indexOf(s)]} ${s[1]}` : "완성!"; };
   const courses = LEARN.projects.courses;   // 실제 백엔드 프로젝트 (없으면 mock 모드)
 
+  // 기능을 분류별 탭으로 나눈다 (한 줄로 길게 늘어놓지 않게). 고른 탭은 다시 그려도 유지
+  const bk = !!(courses && window.BackendFeatures);
+  const tabs = [
+    ...(courses ? [["mine", "내 학습"]] : []),
+    ...(bk ? [["ai", "AI 맞춤"], ["practice", "개념 연습"]] : []),
+    ["new", "새 의뢰"], ["shelf", "보관함"]
+  ];
+  if (!tabs.some(([k]) => k === LEARN.projTab)) LEARN.projTab = tabs[0][0];
+  const pane = (key, html) => `<section class="proj-tab-pane" data-ptab="${key}" ${LEARN.projTab === key ? "" : "hidden"}>${html}</section>`;
+
   view.innerHTML = `
     <div class="notes-header">
       <div>
         <h2 class="section-title">가상 프로젝트 <span class="core-tag">핵심 학습</span></h2>
-        <p class="section-desc">Top-down 학습: 완성된 프로그램(큰 그림)부터 보고 → 구조를 예상하고 → 코드를 읽고 → 막힌 개념만 채운 뒤 → 직접 기능을 만들어 → 내 코드로 완성본을 실행해요.</p>
       </div>
     </div>
-    ${courses ? courseShelfHtml(courses, LEARN.projects.placement_done) : ""}
-    ${courses && window.BackendFeatures ? '<div data-role="bk-features"></div>' : ""}
-    ${courses ? `<div class="room-card-title project-shelf-title">🧪 체험용 Top-down 프로젝트 <small class="text-dim">더미 데이터예요 · 서버에 저장되지 않아요</small></div>` : ""}
-    <ol class="td-roadmap">${TD_STEPS.map(([, name, what], i) => `<li><strong>${TD_NO[i]} ${name}</strong><small>${what}</small></li>`).join("")}</ol>
+    <nav class="games-subnav proj-tabs" role="tablist" aria-label="가상 프로젝트 분류">${tabs.map(([k, label]) =>
+      `<button type="button" role="tab" class="game-subtab-btn ${LEARN.projTab === k ? "active" : ""}" data-ptab-btn="${k}" aria-selected="${LEARN.projTab === k}">${label}</button>`).join("")}</nav>
+    ${courses ? pane("mine", `${courseShelfHtml(courses, LEARN.projects.placement_done)}${bk ? '<div class="proj-gap" data-role="bk-rec"></div>' : ""}`) : ""}
+    ${bk ? pane("ai", '<div data-role="bk-studio"></div>') : ""}
+    ${bk ? pane("practice", '<div data-role="bk-coursework"></div>') : ""}
+    ${pane("new", `
+    <ol class="td-roadmap">${TD_STEPS.map(([, name], i) => `<li><strong>${TD_NO[i]} ${name}</strong></li>`).join("")}</ol>
     ${current ? `
       <div class="td-continue">
-        <span class="td-continue-emoji">${current.emoji}</span>
         <div class="td-continue-body">
           <small>이어서 하기</small>
           <strong>${escapeHtml(current.title)}</strong>
@@ -1452,33 +1533,41 @@ function renderProjectHome() {
         <button class="btn btn-submit" type="button" data-continue="${escapeHtml(current.id)}">${nextName(current)} 하러 가기 ▶</button>
       </div>` : ""}
     <div class="card room-card project-gen">
-      <div class="room-card-title">🎲 새 의뢰 받기</div>
+      <div class="room-card-title">새 의뢰 받기</div>
       <!-- 주제는 내 관심사로 정해진다 (없으면 서버가 랜덤 주제) -->
       <div class="gen-row interest-gen-row"><span class="selector-label">주제</span>
         <div class="interest-summary" data-role="interest">${interestSummaryHtml(STATE.user)}</div>
         <button class="btn btn-secondary btn-sm" type="button" data-act="interest">관심사 변경</button></div>
       <div class="gen-row"><span class="selector-label">난이도</span><div class="gen-pills" data-role="level">${levelPills.map(([id, label]) =>
         `<button class="stage-pill-btn ${LEARN.genLevel === id ? "active" : ""}" type="button" data-level="${id}">${label}</button>`).join("")}</div></div>
-      <p class="gen-level-desc">${escapeHtml(GEN_LEVEL_DESC[LEARN.genLevel] || "")}</p>
-      <button class="btn btn-submit btn-modal-full" type="button" data-act="gen">🎲 가상 프로젝트 생성하기</button>
+      <button class="btn btn-submit btn-modal-full" type="button" data-act="gen">가상 프로젝트 생성하기</button>
       <div data-role="brief"></div>
-    </div>
-    <div class="room-card-title project-shelf-title">📁 프로젝트 보관함 ${myLv ? `<small class="text-dim">내 수준(${LEVEL_NAME[myLv]})에 맞는 프로젝트부터 보여줘요</small>` : ""}</div>
+    </div>`)}
+    ${pane("shelf", `
+    ${bk ? '<div class="project-grid studio-shelf" data-role="studio-shelf"></div>' : ""}
     <div class="project-grid">${ordered.map(p => {
       const fit = myLv && p.level === myLv && !p.completed;
       return `
       <div class="card project-card ${p.completed ? "completed" : ""} ${fit ? "recommended" : ""}">
-        ${fit ? '<span class="project-fit">🎯 내 수준 추천</span>' : ""}
-        <div class="project-card-top"><span class="project-emoji">${p.emoji}</span><span class="concept-pill">${escapeHtml(themes[p.theme] || p.theme)}</span>${levelBadge(p.level, "")}</div>
+        ${fit ? '<span class="project-fit">내 수준 추천</span>' : ""}
+        <div class="project-card-top"><span class="concept-pill">${escapeHtml(themes[p.theme] || p.theme)}</span>${levelBadge(p.level, "")}</div>
         <div class="note-title">${escapeHtml(p.title)}</div>
         <p class="rec-desc">${escapeHtml(p.goal)}</p>
         <div class="uses-row">${p.uses.map(u => `<span class="game-item-chip">${escapeHtml(u)}</span>`).join("")}</div>
         ${tdDots(p)}
-        <div class="project-card-foot"><small>${p.completed && !p.next_step ? "🏁 완성 실행까지 끝!" : p.completed ? "✅ 과제 완료 · 완성 실행만 남았어요" : `과제 ${p.tasks_cleared} / ${p.tasks_total} · 다음: ${nextName(p)}`}</small>
+        <div class="project-card-foot"><small>${p.completed && !p.next_step ? "완성 실행까지 끝!" : p.completed ? "과제 완료 · 완성 실행만 남았어요" : `과제 ${p.tasks_cleared} / ${p.tasks_total} · 다음: ${nextName(p)}`}</small>
           <button class="btn btn-run" type="button" data-open="${escapeHtml(p.id)}">${(p.steps_done || []).length ? "이어서 하기" : "시작하기"} ▶</button></div>
       </div>`;
-    }).join("")}</div>
+    }).join("")}</div>`)}
   `;
+  view.querySelectorAll("[data-ptab-btn]").forEach(b => b.addEventListener("click", () => {
+    LEARN.projTab = b.dataset.ptabBtn;
+    view.querySelectorAll("[data-ptab-btn]").forEach(x => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-selected", String(on)); });
+    view.querySelectorAll("[data-ptab]").forEach(p => { p.hidden = p.dataset.ptab !== LEARN.projTab; });
+    // 보관함 탭을 열 때마다 AI 프로젝트를 새로 불러온다 (AI 맞춤 탭에서 방금 보관한 것도 보이게)
+    const shelf = view.querySelector('[data-role="studio-shelf"]');
+    if (LEARN.projTab === "shelf" && shelf && window.BackendFeatures && BackendFeatures.renderStudioShelf) BackendFeatures.renderStudioShelf(shelf);
+  }));
   view.querySelectorAll("[data-level]").forEach(b => b.addEventListener("click", () => { LEARN.genLevel = Number(b.dataset.level); renderProjectHome(); }));
   view.querySelectorAll("[data-open], [data-continue]").forEach(b => b.addEventListener("click", () => openProject(b.dataset.open || b.dataset.continue, null, null)));
   view.querySelector('[data-act="gen"]').addEventListener("click", (e) => generateProject(e.currentTarget));
@@ -1486,15 +1575,21 @@ function renderProjectHome() {
   view.querySelectorAll("[data-course]").forEach(b => b.addEventListener("click", () => openCourse(b.dataset.course)));
   const placementBtn = view.querySelector('[data-act="placement"]');
   if (placementBtn) placementBtn.addEventListener("click", () => openPlacement(true, { onDone: () => loadProjects() }));
-  // 추천 · 실력 확인 · AI 맞춤 프로젝트 · 개념 연습 과제 (backend-features.js, 백엔드 연결 때만)
-  const extras = view.querySelector('[data-role="bk-features"]');
-  if (extras) BackendFeatures.mountHome(extras);
+  // 추천 · 실력 확인 · AI 맞춤 프로젝트 · 개념 연습 과제 (backend-features.js, 백엔드 연결 때만) → 각 탭에
+  // 예전 backend-features.js(창 하나에 다 붙이던 버전)가 캐시에 남아 있으면 AI 맞춤 탭에 통째로 붙인다
+  if (bk && !BackendFeatures.renderStudioShelf) BackendFeatures.mountHome(view.querySelector('[data-role="bk-studio"]'));
+  else if (bk) BackendFeatures.mountHome({
+    rec: view.querySelector('[data-role="bk-rec"]'),
+    studio: view.querySelector('[data-role="bk-studio"]'),
+    coursework: view.querySelector('[data-role="bk-coursework"]'),
+    shelf: view.querySelector('[data-role="studio-shelf"]')
+  });
 }
 
 async function generateProject(btn) {
   const briefBox = document.querySelector('#project-view [data-role="brief"]');
   btn.disabled = true;
-  const steps = ["🔍 의뢰인을 찾는 중...", "📝 요구사항을 정리하는 중...", "🐍 완성 코드와 과제를 준비하는 중..."];
+  const steps = ["의뢰인을 찾는 중...", "요구사항을 정리하는 중...", "완성 코드와 과제를 준비하는 중..."];
   let s = 0;
   briefBox.innerHTML = `<div class="game-feedback-banner gen-loading">${steps[0]}</div>`;
   const ticker = setInterval(() => {
@@ -1512,11 +1607,11 @@ async function generateProject(btn) {
     const topic = res.topic || null;
     briefBox.innerHTML = `
       <div class="project-brief">
-        <div class="room-card-title">📨 새 의뢰가 도착했어요!</div>
+        <div class="room-card-title">새 의뢰가 도착했어요!</div>
         ${topic ? `<div class="topic-badge ${topic.source === "interest" ? "is-interest" : "is-random"}">${topic.source === "interest"
-          ? `🎯 내 관심사 <strong>${escapeHtml(topic.text)}</strong> 맞춤 의뢰`
-          : `🎲 랜덤 주제 <strong>${escapeHtml(topic.text)}</strong> <small>(관심사를 고르면 그 주제로 만들어요)</small>`}</div>` : ""}
-        <p><strong>${escapeHtml(res.client)}</strong>의 의뢰 · <strong>${p.emoji} ${escapeHtml(p.title)}</strong> ${levelBadge(p.level)}</p>
+          ? `내 관심사 <strong>${escapeHtml(topic.text)}</strong> 맞춤 의뢰`
+          : `랜덤 주제 <strong>${escapeHtml(topic.text)}</strong> <small>(관심사를 고르면 그 주제로 만들어요)</small>`}</div>` : ""}
+        <p><strong>${escapeHtml(res.client)}</strong>의 의뢰 · <strong>${escapeHtml(p.title)}</strong> ${levelBadge(p.level)}</p>
         <p>“${escapeHtml(p.goal)}”</p>
         <p class="room-note">${escapeHtml(res.situation)}</p>
         <div class="uses-row">${p.uses.map(u => `<span class="game-item-chip">${escapeHtml(u)}</span>`).join("")}</div>
@@ -1560,7 +1655,7 @@ async function markProjectStep(P, step) {
     renderTopdownBar(P);
     if (res.first) {
       const i = TD_STEPS.findIndex(s => s[0] === step);
-      showToast(`✅ ${TD_NO[i]} ${TD_STEPS[i][1]} 단계 완료! ${P.next_step ? `다음은 ${TD_NO[TD_STEPS.findIndex(s => s[0] === P.next_step)]} ${TD_STEPS.find(s => s[0] === P.next_step)[1]}` : "🏁 Top-down 6단계를 모두 끝냈어요!"}`, "success", 2600);
+      showToast(`${TD_NO[i]} ${TD_STEPS[i][1]} 단계 완료! ${P.next_step ? `다음은 ${TD_NO[TD_STEPS.findIndex(s => s[0] === P.next_step)]} ${TD_STEPS.find(s => s[0] === P.next_step)[1]}` : "Top-down 6단계를 모두 끝냈어요!"}`, "success", 2600);
     }
     loadHome();
   } catch (err) { /* 기록 실패는 학습을 막지 않는다 */ }
@@ -1581,7 +1676,7 @@ function renderTopdownBar(P) {
         <span class="td-step-name">${name}${id === "tasks" ? ` ${cleared}/${P.tasks.length}` : ""}</span>
         <small>${what}</small>
       </button>`).join("")}</div>
-    <div class="td-guide">💡 <strong>지금 할 일</strong> · ${escapeHtml(TD_GUIDE[cur] || "")}</div>`;
+    <div class="td-guide"><strong>지금 할 일</strong> · ${escapeHtml(TD_GUIDE[cur] || "")}</div>`;
   bar.querySelectorAll("[data-step]").forEach(b => b.addEventListener("click", () => { LEARN.projectStep = b.dataset.step; renderProject(); }));
 }
 
@@ -1596,9 +1691,9 @@ function renderProject() {
     <button class="btn-clear project-back" type="button" data-act="back">◀ 프로젝트 목록</button>
     <div class="game-hud lesson-hud">
       <div>
-        <span class="hud-stage-title">${P.emoji} ${escapeHtml(P.title)}</span>
+        <span class="hud-stage-title">${escapeHtml(P.title)}</span>
         <span class="concept-pill">${escapeHtml(themes[P.theme] || P.theme)}</span>
-        ${P.completed ? '<span class="cleared-tag">✅ 과제 완료</span>' : '<span class="reward-tag">완성 보상 +50 EXP · 💡1</span>'}
+        ${P.completed ? '<span class="cleared-tag">과제 완료</span>' : '<span class="reward-tag">완성 보상 +50 EXP</span>'}
         <div class="hud-stage-desc">${escapeHtml(P.goal)}</div>
       </div>
       ${levelBadge(P.level)}
@@ -1635,21 +1730,21 @@ function renderProjectBrief(body, P) {
   const b = LEARN.brief;
   body.innerHTML = `
     <div class="project-brief">
-      <div class="room-card-title">📨 의뢰서</div>
+      <div class="room-card-title">의뢰서</div>
       <p>${b ? `<strong>${escapeHtml(b.client)}</strong>의 의뢰예요.` : "가상의 의뢰인이 이런 프로그램을 원해요."}</p>
       <p>“${escapeHtml(P.goal)}”</p>
       ${b ? `<p class="room-note">${escapeHtml(b.situation)}</p>` : ""}
       <div class="uses-row">${P.uses.map(u => `<span class="game-item-chip">${escapeHtml(u)}</span>`).join("")}</div>
       ${projectReqsHtml((b && b.requirements) || P.requirements, ((b && b.topic) || P.topic || {}).text)}
       <div class="brief-tasks">
-        <div class="brief-tasks-title">📋 의뢰인의 추가 요청 (과제 ${P.tasks.length}개)</div>
+        <div class="brief-tasks-title">의뢰인의 추가 요청 (과제 ${P.tasks.length}개)</div>
         <ol>${P.tasks.map(t => `<li class="${t.cleared ? "done" : ""}">
           <strong>${t.cleared ? "✓ " : ""}${escapeHtml(t.title)}</strong>
           <span>${fmt(t.desc.split("\n")[0])}</span></li>`).join("")}</ol>
         <small class="text-dim">과제를 모두 통과하면 ⑥ 완성 실행에서 내 코드가 합쳐진 프로그램을 돌려볼 수 있어요.</small>
       </div>
     </div>
-    <div class="room-card-title">🖥️ 완성 결과 미리보기 (큰 그림)</div>
+    <div class="room-card-title">완성 결과 미리보기 (큰 그림)</div>
     <div class="terminal-card runner-terminal"><div class="terminal-header"><span class="terminal-tag">python main.py</span></div>
       <div class="terminal-content success">${escapeHtml(P.preview || "(미리보기를 만들지 못했어요)")}</div></div>`;
   markProjectStep(P, "brief");
@@ -1672,8 +1767,8 @@ function renderProjectBlueprint(body, P) {
   const reveal = allPicked || guess.__revealed;
   const right = bp.data.filter(d => guess[d.name] === bpAnswer(d.type)).length;
   body.innerHTML = `
-    <div class="room-card-title">🗃️ 데이터 · 어떤 그릇에 담을까? ${reveal ? "" : '<small class="text-dim">먼저 예상해보세요</small>'}</div>
-    ${reveal && allPicked ? `<div class="bp-score ${right === bp.data.length ? "perfect" : ""}">${right === bp.data.length ? "🎯" : "🤔"} 예상 ${right} / ${bp.data.length}개 적중! ${right === bp.data.length ? "설계 감각이 좋아요." : "틀린 칸의 설명을 읽고 왜 그 그릇인지 확인해보세요."}</div>` : ""}
+    <div class="room-card-title">데이터 · 어떤 그릇에 담을까? ${reveal ? "" : '<small class="text-dim">먼저 예상해보세요</small>'}</div>
+    ${reveal && allPicked ? `<div class="bp-score ${right === bp.data.length ? "perfect" : ""}">${right === bp.data.length ? "" : ""} 예상 ${right} / ${bp.data.length}개 적중! ${right === bp.data.length ? "설계 감각이 좋아요." : "틀린 칸의 설명을 읽고 왜 그 그릇인지 확인해보세요."}</div>` : ""}
     <div class="blueprint-table">${bp.data.map(d => {
       const ans = bpAnswer(d.type);
       const mine = guess[d.name];
@@ -1688,10 +1783,10 @@ function renderProjectBlueprint(body, P) {
     ${reveal ? `<button class="btn-clear" type="button" data-act="regues">↺ 다시 예상해보기</button>`
              : `<button class="btn-clear" type="button" data-act="reveal">${doneBefore ? "정답 바로 보기" : "모르겠어요, 정답 보기"}</button>`}
     <div class="${reveal ? "" : "bp-locked"}">
-      <div class="room-card-title">🧩 함수 · 누가 무슨 일을 맡을까?</div>
+      <div class="room-card-title">함수 · 누가 무슨 일을 맡을까?</div>
       <div class="bp-funcs">${bp.functions.map(f => `
         <div class="bp-func"><code>${escapeHtml(f.name)}</code><span>${escapeHtml(f.role)}</span><small class="text-dim">예: ${escapeHtml(f.io)}</small></div>`).join("")}</div>
-      <div class="room-card-title">🔀 흐름</div>
+      <div class="room-card-title">흐름</div>
       ${renderFlowChart(bp.flow)}
     </div>`;
   body.querySelectorAll("[data-pick]").forEach(btn => btn.addEventListener("click", () => {
@@ -1714,7 +1809,7 @@ function renderProjectCode(body, P) {
   ];
   body.innerHTML = `<div class="code-explain-layout"><div data-role="runner"></div>
     <aside class="code-parts">
-      <div class="room-card-title">🔎 부분별 설명 <small class="text-dim">누르면 코드로 이동</small></div>
+      <div class="room-card-title">부분별 설명 <small class="text-dim">누르면 코드로 이동</small></div>
       ${parts.map((p, i) => `<button class="code-part" type="button" data-part="${i}">
         <code>${escapeHtml(p.label)}</code><span class="concept-pill">${escapeHtml(p.tag)}</span>
         <p>${escapeHtml(p.text)}</p>${p.io ? `<small class="text-dim">예: ${escapeHtml(p.io)}</small>` : ""}</button>`).join("")}
@@ -1863,11 +1958,11 @@ function renderProjectCore(body, P) {
       </div>
       <div class="fx-answer">
         <textarea class="form-input" data-role="answer" rows="2" maxlength="2000" placeholder="이 함수가 하는 일을 내 말로 설명해 보세요… (무엇을 받아서 → 무엇을 하고 → 무엇을 돌려주는지)"></textarea>
-        <button class="btn btn-run" type="button" data-act="mic">🎤 말로 설명하기</button>
+        <button class="btn btn-run" type="button" data-act="mic">말로 설명하기</button>
         <button class="btn btn-submit" type="button" data-act="grade">제출 및 채점</button>
       </div>
     </div>
-    <details class="fx-cards"><summary>📚 핵심 줄 카드 모아보기 (개념 레슨으로 바로 가기)</summary><div data-role="cards"></div></details>`;
+    <details class="fx-cards"><summary>핵심 줄 카드 모아보기 (개념 레슨으로 바로 가기)</summary><div data-role="cards"></div></details>`;
   if (window.CcleCcleUI) CcleCcleUI.drawAllPixels(body);
   renderProjectCoreCards(body.querySelector('[data-role="cards"]'), P);
 
@@ -1875,7 +1970,7 @@ function renderProjectCore(body, P) {
   const keyNo = cur.src.start + cur.key + 1;
   const intro = () => {
     msg.innerHTML = done.includes(cur.name)
-      ? `✅ 이 함수는 설명을 통과했어요! 다른 함수도 골라 보세요.`
+      ? `이 함수는 설명을 통과했어요! 다른 함수도 골라 보세요.`
       : `이 함수는 <strong>${escapeHtml(cur.f.role)}</strong> 일을 맡아요. 노란 줄(${keyNo}번)에서 ${cur.concept ? `<strong>왜 ${escapeHtml(cur.concept)}를 쓰는지</strong>` : "무슨 일이 일어나는지"} 먼저 살펴보고, 다 보면 말로 설명해 봐요.`;
   };
   intro();
@@ -1946,31 +2041,31 @@ function renderProjectCore(body, P) {
     rec.onend = () => stopFxMic();
     try { rec.start(); } catch (err) { return; }
     LEARN.fxMic = { rec, btn: micBtn };
-    micBtn.textContent = "⏹ 그만 말하기";
+    micBtn.textContent = "그만 말하기";
     micBtn.classList.add("listening");
   });
 
   // 제출 및 채점
   body.querySelector('[data-act="grade"]').addEventListener("click", async (e) => {
     const text = answer.value.trim();
-    if (text.length < 2) { showToast("설명을 입력하거나 🎤로 말해주세요.", "info", 2500); answer.focus(); return; }
+    if (text.length < 2) { showToast("설명을 입력하거나 로 말해주세요.", "info", 2500); answer.focus(); return; }
     stopFxMic();
     const btn = e.currentTarget;
     btn.disabled = true;
     try {
       const r = await api(`/api/projects/${encodeURIComponent(P.id)}/explain`, { method: "POST", body: { func: cur.name, text } });
       msg.innerHTML = `
-        <span class="fx-score ${r.passed ? "pass" : ""}">${r.score}점 ${r.passed ? "통과! 🎉" : "· 60점부터 통과"}</span>
+        <span class="fx-score ${r.passed ? "pass" : ""}">${r.score}점 ${r.passed ? "통과!" : "· 60점부터 통과"}</span>
         ${r.covered.length ? `<span class="fx-ok">잘 말한 것: ${r.covered.map(escapeHtml).join(", ")}</span>` : ""}
         ${r.tips.length ? `<span class="fx-tip">${r.tips.map(escapeHtml).join("<br>")}</span>` : ""}
         <details><summary>모범 설명 보기</summary>${escapeHtml(r.model_answer)}</details>`;
       if (r.passed && !(P.explained || []).includes(cur.name)) {
         P.explained = [...(P.explained || []), cur.name];
-        applyRewardResponse(r, r.first_clear ? `✅ ${cur.f.name} 설명 통과!` : null);
+        applyRewardResponse(r, r.first_clear ? `${cur.f.name} 설명 통과!` : null);
         const item = body.querySelector(`[data-fx="${S.idx}"]`);
         if (item) { item.classList.add("done"); item.querySelector(".fx-check").textContent = "✓"; }
         body.querySelector(".fx-eyebrow").textContent = `PROJECT MAP · ${P.explained.length} / ${funcs.length}`;
-        if (P.explained.length === funcs.length) showToast("🗺️ 모든 함수를 내 말로 설명했어요! 큰 그림이 완성됐어요.", "badge", 4500);
+        if (P.explained.length === funcs.length) showToast("모든 함수를 내 말로 설명했어요! 큰 그림이 완성됐어요.", "badge", 4500);
       } else if (r.user) {
         STATE.user = r.user; renderUserWidget(r.user);
       }
@@ -1988,7 +2083,7 @@ function stopFxMic() {
   if (!m) return;
   LEARN.fxMic = null;
   try { m.rec.stop(); } catch (e) { /* 이미 멈춤 */ }
-  m.btn.textContent = "🎤 말로 설명하기";
+  m.btn.textContent = "말로 설명하기";
   m.btn.classList.remove("listening");
 }
 
@@ -2031,7 +2126,7 @@ function renderProjectTasks(body, P, view) {
       if (P.tasks.every(x => x.cleared)) {
         if (!P.steps_done.includes("tasks")) P.steps_done = TD_STEPS.map(s => s[0]).filter(s => s === "tasks" || P.steps_done.includes(s));
         P.next_step = TD_STEPS.map(s => s[0]).find(s => !P.steps_done.includes(s)) || null;
-        showToast("🎉 과제를 모두 통과했어요! ⑥ 완성 실행에서 내 코드가 합쳐진 프로그램을 돌려보세요.", "badge", 5000);
+        showToast("과제를 모두 통과했어요! ⑥ 완성 실행에서 내 코드가 합쳐진 프로그램을 돌려보세요.", "badge", 5000);
       }
       renderTopdownBar(P);
     }
@@ -2050,11 +2145,11 @@ async function renderProjectFinal(body, P) {
   }
   body.innerHTML = `
     <div class="final-head ${F.all_done ? "done" : ""}">
-      <div class="room-card-title">${F.all_done ? "🏁 완성된 프로젝트" : "🧩 조립 중인 프로젝트"} · ${F.emoji} ${escapeHtml(F.title)}</div>
+      <div class="room-card-title">${F.all_done ? "완성된 프로젝트" : "조립 중인 프로젝트"} · ${escapeHtml(F.title)}</div>
       <p class="room-note">${F.all_done
         ? "과제를 모두 통과했어요! 원래 프로그램에 내가 만든 기능을 전부 합친 완성본이에요. ▶ 실행해서 최종 결과를 확인하세요."
         : `과제 ${F.included} / ${F.total}개가 합쳐졌어요. 아직 통과하지 않은 과제는 빠진 채로 실행돼요.`}</p>
-      <div class="final-parts">${F.parts.map(p => `<span class="final-part ${p.included ? "on" : ""}">${p.included ? "✅" : "⬜"} 과제 ${p.no}. ${escapeHtml(p.title)}</span>`).join("")}</div>
+      <div class="final-parts">${F.parts.map(p => `<span class="final-part ${p.included ? "on" : ""}">${p.included ? "✓" : "·"} 과제 ${p.no}. ${escapeHtml(p.title)}</span>`).join("")}</div>
       ${F.all_done ? "" : '<button class="btn btn-run" type="button" data-act="to-tasks">남은 과제 하러 가기 ▶</button>'}
     </div>
     <div data-role="runner"></div>`;
@@ -2086,19 +2181,19 @@ const COURSE_ID_PREFIX = "bk:";
 const COURSE_QUIZ_LABEL = { choice: "객관식", blank: "빈칸 채우기", order: "순서 맞추기", function: "함수 만들기" };
 
 function courseShelfHtml(courses, placementDone) {
-  const title = `<div class="room-card-title project-shelf-title">📚 내 학습 프로젝트 <small class="text-dim">레벨 테스트로 배정된 프로젝트예요 · 진도가 서버에 저장돼요</small></div>`;
+  const title = `<div class="room-card-title project-shelf-title">내 학습 프로젝트</div>`;
   if (!courses.length) {
     return `${title}<div class="room-note">${placementDone === false
-      ? '레벨 테스트를 보면 수준에 맞는 프로젝트가 배정돼요. <button class="btn btn-secondary btn-sm" type="button" data-act="placement">🎯 레벨 테스트 보기</button>'
+      ? '레벨 테스트를 보면 수준에 맞는 프로젝트가 배정돼요. <button class="btn btn-secondary btn-sm" type="button" data-act="placement">레벨 테스트 보기</button>'
       : "아직 배정된 프로젝트가 없어요."}</div>`;
   }
   return `${title}<div class="project-grid">${courses.map(c => {
     const pr = c.progress;
-    const state = !pr ? "" : c.completed ? "🏁 모든 단계 완료" : `단계 ${pr.completed} / ${pr.total} 완료`;
+    const state = !pr ? "" : c.completed ? "모든 단계 완료" : `단계 ${pr.completed} / ${pr.total} 완료`;
     return `
     <div class="card project-card ${c.completed ? "completed" : ""} ${c.current ? "recommended" : ""}">
-      ${c.current ? '<span class="project-fit">📌 지금 배정된 프로젝트</span>' : ""}
-      <div class="project-card-top"><span class="project-emoji">📘</span><span class="concept-pill">${c.is_sample ? "샘플" : c.current ? "배정" : "지난 프로젝트"}</span></div>
+      ${c.current ? '<span class="project-fit">지금 배정된 프로젝트</span>' : ""}
+      <div class="project-card-top"><span class="concept-pill">${c.is_sample ? "샘플" : c.current ? "배정" : "지난 프로젝트"}</span></div>
       <div class="note-title">${escapeHtml(c.title)}</div>
       ${c.overview ? `<p class="rec-desc">${escapeHtml(c.overview)}</p>` : ""}
       ${pr ? `<div class="td-progress"><i style="width:${Math.round(pr.completed / pr.total * 100)}%"></i><span>${state}</span></div>` : ""}
@@ -2138,9 +2233,9 @@ function renderCourse() {
     <button class="btn-clear project-back" type="button" data-act="back">◀ 프로젝트 목록</button>
     <div class="game-hud lesson-hud">
       <div>
-        <span class="hud-stage-title">📘 ${escapeHtml(C.title)}</span>
+        <span class="hud-stage-title">${escapeHtml(C.title)}</span>
         <span class="concept-pill">${C.isSample ? "샘플 프로젝트" : "배정 프로젝트"}</span>
-        ${allDone ? '<span class="cleared-tag">🏁 모든 단계 완료</span>' : ""}
+        ${allDone ? '<span class="cleared-tag">모든 단계 완료</span>' : ""}
         ${C.overview ? `<div class="hud-stage-desc">${escapeHtml(C.overview)}</div>` : ""}
       </div>
     </div>
@@ -2149,16 +2244,16 @@ function renderCourse() {
       <div class="room-card-title">${C.stepNumber}단계 · ${escapeHtml(C.step.title)}</div>
       ${codeBlock(C.step.code)}
       <div class="card room-card">
-        <div class="room-card-title">📖 개념</div>
+        <div class="room-card-title">개념</div>
         <p>${fmt(C.step.concept)}</p>
-        ${word ? `<div class="uses-row"><span class="game-item-chip">📇 ${escapeHtml(word.term)}</span>
+        ${word ? `<div class="uses-row"><span class="game-item-chip">${escapeHtml(word.term)}</span>
           ${word.saved
             ? '<span class="room-note">✓ 단어장에 있어요</span>'
             : '<button class="btn btn-secondary btn-sm" type="button" data-act="save-word">단어장에 담기</button>'}</div>
           <p class="room-note">${escapeHtml(word.definition)}</p>` : ""}
       </div>
-      <details class="card room-card course-hint"><summary>💡 힌트 보기</summary><p>${fmt(C.step.hint)}</p>
-        ${window.BackendFeatures ? `<button class="btn btn-secondary btn-sm" type="button" data-act="ai-hint">🤖 AI 힌트 받기</button>
+      <details class="card room-card course-hint"><summary>힌트 보기</summary><p>${fmt(C.step.hint)}</p>
+        ${window.BackendFeatures ? `<button class="btn btn-secondary btn-sm" type="button" data-act="ai-hint">AI 힌트 받기</button>
         <div data-role="ai-hint"></div>` : ""}</details>
       <div data-role="quiz"></div>
       ${C.explanation && window.BackendFeatures ? '<div class="card room-card" data-role="explain"></div>' : ""}
@@ -2182,9 +2277,18 @@ function renderCourse() {
     }
   });
   renderCourseQuiz(view.querySelector('[data-role="quiz"]'), C);
+  markBlanks(view);
   if (window.BackendFeatures) BackendFeatures.mountCourse(view, C);
   const scroller = view.closest(".app-window-body");
   if (scroller) scroller.scrollTop = 0;
+}
+
+// 빈칸 문제의 '___'를 눈에 띄는 칸으로 (문제 문장 · 단계 코드 둘 다)
+function markBlanks(root) {
+  root.querySelectorAll("pre, .tracer-question-banner").forEach(el => {
+    if (!/_{3,}/.test(el.textContent)) return;
+    el.innerHTML = el.innerHTML.replace(/_{3,}/g, '<span class="blank-slot" title="빈칸">？</span>');
+  });
 }
 
 function renderCourseQuiz(box, C) {
@@ -2221,24 +2325,24 @@ function renderCourseQuiz(box, C) {
       const res = await api(`/api/projects/${encodeURIComponent(C.id)}/quiz`, { method: "POST", body: { questionId: q.id, answer } });
       C.progress = res.progress;
       const finished = res.progress.completed >= res.progress.total;
-      result.style.display = "block";
-      result.classList.toggle("is-wrong", !res.correct);
-      result.innerHTML = res.correct
-        ? `<div class="exp-title">✅ 정답이에요!</div>
-           <div class="exp-body">${finished ? "🏁 이 프로젝트의 모든 단계를 끝냈어요!" : `진도 ${res.progress.completed} / ${res.progress.total}`}</div>
-           <div class="exp-actions">${finished
-             ? '<button class="btn btn-secondary" type="button" data-act="home">프로젝트 목록으로</button>'
-             : '<button class="btn btn-run" type="button" data-act="next">다음 단계 ▶</button>'}</div>`
-        : `<div class="exp-title">❌ 아쉬워요! 다시 도전해보세요.</div>
-           <div class="exp-body">위의 💡 힌트를 열어보세요. 틀린 답은 오답 노트와 ❗ 틀린 개념에 모여요.</div>`;
+      // 정답이면 다음으로 가는 버튼만, 오답이면 닫기 전까지 남는 메모지 (아래 해설 칸 없음)
+      result.style.display = res.correct ? "block" : "none";
+      result.className = "course-next";
+      result.innerHTML = res.correct ? (finished
+        ? '<button class="btn btn-secondary" type="button" data-act="home">모든 단계 완료 · 프로젝트 목록으로</button>'
+        : '<button class="btn btn-run" type="button" data-act="next">다음 단계 ▶</button>') : "";
       if (res.correct) {
-        if (window.CcleCcleUI && CcleCcleUI.fx) CcleCcleUI.fx.nice(box, "정답!");
+        const old = box.querySelector(".miss-note");
+        if (old) old.remove();
         const next = result.querySelector('[data-act="next"]');
         if (next) next.addEventListener("click", () => openCourse(C.id));
         const home = result.querySelector('[data-act="home"]');
         if (home) home.addEventListener("click", async () => { LEARN.project = null; await loadProjects(); });
       } else {
-        if (window.CcleCcleUI && CcleCcleUI.fx) CcleCcleUI.fx.bad(box, "힌트를 보세요");
+        if (window.CcleCcleUI && CcleCcleUI.fx) CcleCcleUI.fx.miss(box, {
+          title: "아쉬워요! 다시 도전해보세요",
+          html: '<p>위의 힌트를 열어보세요.</p><p class="miss-sub">틀린 답은 오답 노트와 틀린 개념에 모아뒀어요.</p>'
+        });
         controls.forEach(c => { c.disabled = false; });
         loadWrongNotes();
         LEARN.vocab = null;

@@ -71,6 +71,9 @@ async function loadHome() {
     console.error("Failed to load home", err);
   }
   if (window.CcleCcleUI && CcleCcleUI.refreshDesktop) CcleCcleUI.refreshDesktop();
+  // 바탕화면 '하다 만 학습' 줄은 문제를 풀 때마다 바로 부르지 않고 잠시 모아서 갱신한다
+  clearTimeout(loadHome.ufTimer);
+  if (STATE.user && STATE.home) loadHome.ufTimer = setTimeout(() => renderUnfinished(STATE.home), 1500);
   return STATE.home;
 }
 
@@ -126,7 +129,7 @@ async function api(path, { method = "GET", body } = {}) {
     err.status = res.status;
     throw err;
   }
-  // 학습 결과(오답 · 과제 실패 · 출석 인정 등)를 깡교수님 멘토(mentor.js)가 듣고 도와준다
+  // 학습 결과(정답 · 오답 · 과제 실패 등)를 깡교수님 표정(kkang-face.js) 등이 듣는다
   try { window.dispatchEvent(new CustomEvent("kkang:api", { detail: { path, method, body, data } })); } catch (e) { /* 무시 */ }
   return data;
 }
@@ -195,9 +198,9 @@ function setupAuthUI() {
       document.getElementById("auth-modal").classList.remove("open");
       form.reset();
       if (data.password_initialized) {
-        showToast("🔐 기존 계정에 방금 입력한 비밀번호가 등록되었어요.", "info");
+        showToast("기존 계정에 방금 입력한 비밀번호가 등록되었어요.", "info");
       }
-      showToast(`👋 ${escapeHtml(data.user.nickname)}님, 코드깡에 온 걸 환영해요!`, "success");
+      showToast(`${escapeHtml(data.user.nickname)}님, 코드깡에 온 걸 환영해요!`, "success");
       STATE.justRegistered = authMode === "register";
       startApp();
     } catch (err) {
@@ -282,6 +285,10 @@ function setupEventListeners() {
   });
 
   // 오늘의 학습 창의 추천 버튼: 추천 내용에 따라 여는 창이 달라진다
+  document.getElementById("w-unfinished").addEventListener("click", () => {
+    populateAndOpenDailyDashboard();
+    setTimeout(() => { const s = document.getElementById("daily-unfinished-section"), b = document.getElementById("daily-modal-body"); if (s && b) b.scrollTo({ top: s.offsetTop - b.offsetTop - 8, behavior: "smooth" }); }, 150);
+  });
   document.getElementById("btn-start-daily-rec").addEventListener("click", () => {
     closeDailyDashboard();
     openPane(STATE.recommendedTab || "tab-nav-daily");
@@ -338,7 +345,6 @@ function renderUserWidget(user) {
       ? `EXP ${user.exp} / ${user.next_level_exp} (다음 레벨까지 ${user.next_level_exp - user.exp})`
       : `EXP ${user.exp} (최고 레벨 달성!)`;
   }
-  document.getElementById("user-hint-display").textContent = user.consumables?.hint ?? 0;
   document.getElementById("btn-admin-page").style.display = user.is_admin ? "" : "none";
   renderAvatar(document.getElementById("header-avatar-btn"), user);
   // 바탕화면 '내 계정' 줄: 닉네임 · 급수 · 내 수준
@@ -417,7 +423,7 @@ function formatRewards(rewards) {
   if (!rewards) return "";
   const parts = [];
   if (rewards.exp) parts.push(`+${rewards.exp} EXP`);
-  if (rewards.hint) parts.push(`💡 힌트권 +${rewards.hint}`);
+  if (rewards.streak_freeze) parts.push(`출석 방어권 +${rewards.streak_freeze}`);
   return parts.join(" · ");
 }
 
@@ -437,7 +443,7 @@ function applyRewardResponse(res, title) {
     showToast(`<span class="toast-badge">${b.emoji}</span><strong>새 호칭 획득: ${escapeHtml(b.name)}</strong><br>${escapeHtml(b.desc)}<br>${formatRewards(b.reward)}`, "badge", 5000);
   });
   if (res.user && prevLevel && res.user.level > prevLevel) {
-    showToast(`🎉 <strong>레벨 업!</strong><br>${escapeHtml(res.user.tier_name)} 달성! 이 기세로 다음 레벨까지 가봐요.`, "badge", 5500);
+    showToast(`<strong>레벨 업!</strong><br>${escapeHtml(res.user.tier_name)} 달성! 이 기세로 다음 레벨까지 가봐요.`, "badge", 5500);
   }
   if (document.getElementById("pane-room").classList.contains("active")) {
     loadRoom();
@@ -485,9 +491,9 @@ function populateAndOpenDailyDashboard() {
 
   const user = STATE.user || {};
   document.getElementById("daily-user-name").textContent = user.nickname || "코딩탐험가";
-  document.getElementById("daily-streak-text").textContent = user.attended_today
-    ? `${user.streak || 0}일 연속 출석 중!`
-    : (user.streak ? `오늘 학습 하나만 하면 ${user.streak + 1}일 연속 출석!` : "오늘 학습 하나만 하면 첫 출석이에요!");
+  document.getElementById("daily-streak-text").textContent = user.streak_done_today
+    ? `${user.streak || 0}일 연속 학습 중!`
+    : (user.streak ? `퀘스트를 모두 끝내면 ${user.streak + 1}일째 연속 학습일로 인정!` : "퀘스트를 모두 끝내면 연속 학습일 1일로 인정!");
   document.getElementById("daily-tier-val").textContent = user.tier_name || "새싹 탐험가 (Lv.1)";
   document.getElementById("daily-exp-val").textContent = user.next_level_exp
     ? `EXP: ${user.exp || 0} / ${user.next_level_exp}`
@@ -499,19 +505,20 @@ function populateAndOpenDailyDashboard() {
   document.getElementById("daily-wrong-count-val").textContent = `${wrongCount}개`;
 
   // 진행 현황과 추천은 최신 값으로 다시 불러와 채운다 (창은 먼저 띄움)
-  loadHome().then(home => { if (home) fillDailyRecommendations(home); });
+  loadHome().then(home => { if (home) { fillDailyRecommendations(home); renderUnfinished(home); } });
   modal.classList.add("open");
 }
 
 function fillDailyRecommendations(home) {
-  const lessonDone = home.algo.cleared + home.ds.cleared;
-  const lessonTotal = home.algo.total + home.ds.total;
-  const done = lessonDone + home.design.passed + home.projects.completed;
-  const total = lessonTotal + home.design.total + home.projects.total;
-  const pct = total ? Math.round((done / total) * 100) : 0;
-  document.getElementById("daily-progress-val").textContent =
-    `레슨 ${lessonDone}/${lessonTotal} · 설계 ${home.design.passed}/${home.design.total} · 단어 ${home.vocab.mastered}/${home.vocab.total}`;
+  // 오늘의 학습 진도 = 오늘의 퀘스트 3개(출석 · 하루 3제 완주 · 설계 채점) 중 끝낸 수. 모두 끝내면 연속 학습일 +1
+  const qs = (home.quests && home.quests.quests) || [];
+  const qDone = qs.filter(q => q.done).length;
+  const pct = qs.length ? Math.round(qDone / qs.length * 100) : 0;
+  document.getElementById("daily-progress-val").textContent = qs.length ? `${qDone} / ${qs.length} 완료 (${pct}%)` : "-";
   document.getElementById("daily-progress-bar-fill").style.width = `${pct}%`;
+  document.getElementById("daily-progress-sub").textContent = qs.length
+    ? (qDone === qs.length ? "오늘 할 일 끝! 연속 학습일이 1일 늘었어요." : `남은 것: ${qs.filter(q => !q.done).map(q => q.title.replace(/ 하기$|하기$/, "")).join(" · ")}`)
+    : "";
 
   // 추천 1순위: 하루 3제 → 복습할 단어 → 알고리즘 모드
   const set = (id, text) => { document.getElementById(id).textContent = text; };
@@ -546,6 +553,69 @@ function fillDailyRecommendations(home) {
     : "완성된 프로그램의 큰 그림부터 보고, 필요한 개념을 거꾸로 채워가요.");
 }
 
+/* 하다 만 학습: 시작 리포트의 '이어서 하기' 목록 + 바탕화면 오늘의 학습 위젯의 한 줄 */
+async function collectUnfinished(home) {
+  const items = [];
+  const user = STATE.user || {};
+  const d = home && home.daily;
+  if (d && !d.completed && d.answered > 0) {
+    items.push({ icon: "", title: "하루 3제", sub: `${d.answered} / ${d.total} 풀었어요 · ${d.total - d.answered}문제 남음`, go: () => openPane("tab-nav-daily") });
+  }
+  if (user.placement_done === false && !user.skill_level) {
+    items.push({ icon: "", title: "레벨 테스트", sub: "아직 보지 않았어요 · 약 3분이면 맞춤 난이도를 정해요", go: () => openPlacement(true) });
+  }
+  const safe = (p) => p.catch(() => null);
+  const [projects, studio, cw] = await Promise.all([
+    safe(api("/api/projects")),
+    window.BackendFeatures ? safe(api("/api/studio/round")) : null,
+    window.BackendFeatures ? safe(api("/api/coursework/current")) : null
+  ]);
+  (projects && projects.courses || []).filter(c => c.progress && !c.completed && c.progress.completed > 0).forEach(c => {
+    items.push({ icon: "", title: `배정 프로젝트 · ${c.title}`, sub: `${c.progress.completed} / ${c.progress.total} 단계 · 다음 단계부터`,
+      go: () => openTarget({ kind: "project", id: c.id }) });
+  });
+  const cur = projects && projects.current;
+  if (cur && cur.steps_done && cur.steps_done.length && cur.next_step) {
+    items.push({ title: `체험 프로젝트 · ${cur.title}`, sub: `${cur.steps_done.length} / 6 단계`, go: () => openTarget({ kind: "project", id: cur.id, step: cur.next_step }) });
+  }
+  (studio && studio.projects || []).filter(p => p.status === "active").forEach(p => {
+    items.push({ icon: "", title: `AI 맞춤 프로젝트 · ${p.title}`, sub: `${p.completedSteps} / ${p.steps.length} 단계`,
+      go: () => { LEARN.project = null; LEARN.projTab = "ai"; openPane("tab-nav-project"); } });
+  });
+  const a = cw && cw.assignment;
+  if (a && a.status !== "graded") {
+    items.push({ icon: "", title: `개념 연습 과제 · ${a.title}`, sub: a.status === "grading" ? "채점 중이에요" : a.status === "retryable" ? "채점하지 못했어요 · 다시 제출" : "아직 제출하지 않았어요",
+      go: () => { LEARN.project = null; LEARN.projTab = "practice"; openPane("tab-nav-project"); } });
+  }
+  const again = typeof vocabAgainIds === "function" ? vocabAgainIds().length : 0;
+  if (again) {
+    items.push({ icon: "", title: "개념 단어장 · 다시 볼 단어", sub: `다시보기로 모아 둔 단어 ${again}개`, go: () => { LEARN.vocabFilter = "again"; LEARN.vocabMode = "card"; LEARN.vocabIdx = 0; openPane("tab-nav-vocab"); } });
+  }
+  return items;
+}
+
+async function renderUnfinished(home) {
+  const items = await collectUnfinished(home);
+  STATE.unfinished = items;
+  const box = document.getElementById("daily-unfinished-list");
+  if (box) {
+    box.innerHTML = items.length ? items.map((it, i) => `
+      <button class="unfinished-item" type="button" data-uf="${i}">
+        <span class="uf-text"><strong>${escapeHtml(it.title)}</strong><small>${escapeHtml(it.sub)}</small></span>
+        <span class="uf-go">이어서 ▶</span>
+      </button>`).join("") : '<div class="room-note">하다 만 학습이 없어요. 오늘의 추천부터 시작해봐요!</div>';
+    box.querySelectorAll("[data-uf]").forEach(b => b.addEventListener("click", () => {
+      closeDailyDashboard();
+      items[Number(b.dataset.uf)].go();
+    }));
+  }
+  const w = document.getElementById("w-unfinished");
+  if (w) {
+    w.hidden = !items.length;
+    document.getElementById("w-unfinished-count").textContent = items.length;
+  }
+}
+
 function closeDailyDashboard() {
   // 이 창은 시작 버튼으로만 열리므로 '오늘 하루 다시 열지 않기' 설정은 필요 없다
   const modal = document.getElementById("daily-dashboard-modal");
@@ -571,9 +641,9 @@ async function loadWrongNotes() {
 }
 
 const NOTE_KIND = {
-  quiz: { icon: "❓", label: "퀴즈" },
-  task: { icon: "🐍", label: "코드 과제" },
-  design: { icon: "📐", label: "설계" }
+  quiz: { icon: "", label: "퀴즈" },
+  task: { icon: "", label: "코드 과제" },
+  design: { icon: "", label: "설계" }
 };
 
 function noteDate(iso) {
@@ -590,7 +660,7 @@ function renderWrongNotes() {
   const count = (k) => notes.filter(n => (k === "all" || n.kind === k) && (!STATE.notesOpenOnly || !n.is_resolved)).length;
 
   toolbar.innerHTML = notes.length ? `
-    <div class="stage-nav-bar">${[["all", "전체"], ["quiz", "❓ 퀴즈"], ["task", "🐍 코드 과제"], ["design", "📐 설계"]].map(([k, label]) =>
+    <div class="stage-nav-bar">${[["all", "전체"], ["quiz", "퀴즈"], ["task", "코드 과제"], ["design", "설계"]].map(([k, label]) =>
       `<button class="stage-pill-btn ${STATE.notesKind === k ? "active" : ""}" type="button" data-kind="${k}">${label} <small>${count(k)}</small></button>`).join("")}</div>
     <label class="notes-open-only"><input type="checkbox" ${STATE.notesOpenOnly ? "checked" : ""}> 아직 해결 안 한 것만</label>` : "";
   toolbar.querySelectorAll("[data-kind]").forEach(b => b.addEventListener("click", () => { STATE.notesKind = b.dataset.kind; renderWrongNotes(); }));
@@ -608,19 +678,18 @@ function renderWrongNotes() {
   }
   const shown = notes.filter(n => (STATE.notesKind === "all" || n.kind === STATE.notesKind) && (!STATE.notesOpenOnly || !n.is_resolved));
   if (!shown.length) {
-    container.innerHTML = '<div class="notes-empty"><p>이 조건에 맞는 오답이 없어요. 👍</p></div>';
+    container.innerHTML = '<div class="notes-empty"><p>이 조건에 맞는 오답이 없어요.</p></div>';
     return;
   }
 
   shown.forEach((note, i) => {
-    const kind = NOTE_KIND[note.kind] || { icon: "📝", label: "문제" };
+    const kind = NOTE_KIND[note.kind] || { icon: "", label: "문제" };
     const card = document.createElement("details");
     card.className = `note-card note-${note.kind} ${note.is_resolved ? "resolved" : ""}`;
     // 해결 안 한 오답 중 위의 3개는 펼쳐서 보여준다
     card.open = !note.is_resolved && i < 3;
     card.innerHTML = `
       <summary class="note-summary">
-        <span class="note-kind" title="${kind.label}">${kind.icon}</span>
         <span class="note-head">
           <span class="note-title">${escapeHtml(note.problem_title)}</span>
           <span class="note-meta">
@@ -629,12 +698,12 @@ function renderWrongNotes() {
             ${noteDate(note.updated_at) ? `<span>${noteDate(note.updated_at)}</span>` : ""}
           </span>
         </span>
-        <span class="note-status ${note.is_resolved ? "ok" : ""}">${note.is_resolved ? "✅ 해결" : "복습 필요"}</span>
+        <span class="note-status ${note.is_resolved ? "ok" : ""}">${note.is_resolved ? "해결" : "복습 필요"}</span>
       </summary>
       <div class="note-body">
         ${renderNoteDetail(note)}
         <div class="note-memo">
-          <label class="form-label">✏️ 나만의 복습 메모</label>
+          <label class="form-label">나만의 복습 메모</label>
           <textarea class="note-memo-area" maxlength="2000" placeholder="헷갈렸던 이유나 다음에 기억할 한 줄을 적어보세요.">${escapeHtml(note.memo || "")}</textarea>
         </div>
         <div class="note-actions">
@@ -686,22 +755,22 @@ function renderNoteDetail(note) {
     return `
       <div class="note-q">${escapeHtml(d.question)}</div>
       <div class="ans-compare"><div class="ans-row mine"><span class="ans-tag">✗ 내 답</span><span>${escapeHtml(d.picked)}</span></div></div>
-      ${d.recovered ? '<div class="room-note">✅ 이후에 같은 문제를 맞혔어요.</div>' : ""}
-      <div class="note-why"><strong>💡 힌트</strong><p>${fmt(d.hint || "")}</p></div>
-      <div class="note-explain"><strong>📖 개념 · ${escapeHtml(d.concept || "")}</strong><p>${fmt(d.definition || "")}</p></div>`;
+      ${d.recovered ? '<div class="room-note">이후에 같은 문제를 맞혔어요.</div>' : ""}
+      <div class="note-why"><strong>힌트</strong><p>${fmt(d.hint || "")}</p></div>
+      <div class="note-explain"><strong>개념 · ${escapeHtml(d.concept || "")}</strong><p>${fmt(d.definition || "")}</p></div>`;
   }
   if (d.kind === "quiz") {
     return `
       <div class="note-q">${escapeHtml(d.question)}</div>
       ${d.code ? `<pre class="note-code-preview">${escapeHtml(d.code)}</pre>` : ""}
       ${answerCompare(d.picked, d.answer)}
-      ${d.wrong_why ? `<div class="note-why"><strong>🤔 왜 틀렸을까?</strong><p>${escapeHtml(d.wrong_why)}</p></div>` : ""}
-      <div class="note-explain"><strong>📖 해설</strong><p>${fmt(d.why)}</p></div>`;
+      ${d.wrong_why ? `<div class="note-why"><strong>왜 틀렸을까?</strong><p>${escapeHtml(d.wrong_why)}</p></div>` : ""}
+      <div class="note-explain"><strong>해설</strong><p>${fmt(d.why)}</p></div>`;
   }
   if (d.kind === "task") {
     return `
       <div class="note-q">${fmt((d.task_desc || "").split("\n")[0])}</div>
-      <div class="note-why"><strong>🤔 왜 틀렸을까?</strong><p>${escapeHtml(d.why || d.message)}</p></div>
+      <div class="note-why"><strong>왜 틀렸을까?</strong><p>${escapeHtml(d.why || d.message)}</p></div>
       ${d.failed && d.failed.length ? `<table class="note-tests"><thead><tr><th>테스트</th><th>기대값</th><th>내 결과</th></tr></thead><tbody>
         ${d.failed.map(f => `<tr><td><code>${escapeHtml(f.call)}</code></td><td><code>${escapeHtml(f.expected)}</code></td><td class="bad"><code>${escapeHtml(f.got)}</code></td></tr>`).join("")}
       </tbody></table>` : ""}
@@ -717,8 +786,8 @@ function renderNoteDetail(note) {
           <div class="note-design-main">
             <div class="note-q">${escapeHtml(it.question)}</div>
             ${answerCompare(it.picked, it.answer)}
-            ${it.wrong_why ? `<div class="note-why"><strong>🤔 왜 틀렸을까?</strong><p>${escapeHtml(it.wrong_why)}</p></div>` : ""}
-            <div class="note-explain"><strong>📖 해설</strong><p>${fmt(it.why)}</p></div>
+            ${it.wrong_why ? `<div class="note-why"><strong>왜 틀렸을까?</strong><p>${escapeHtml(it.wrong_why)}</p></div>` : ""}
+            <div class="note-explain"><strong>해설</strong><p>${fmt(it.why)}</p></div>
           </div>
           ${it.concept && typeof conceptCard === "function" ? conceptCard(it.concept) : ""}
         </div>`).join("")}
@@ -733,7 +802,7 @@ function renderNoteDetail(note) {
           </div>
           ${d.flow.concept && typeof conceptCard === "function" ? conceptCard(d.flow.concept) : ""}
         </div>` : ""}
-      ${d.takeaway ? `<div class="note-explain"><strong>💡 이번 설계의 핵심</strong><p>${escapeHtml(d.takeaway)}</p></div>` : ""}`;
+      ${d.takeaway ? `<div class="note-explain"><strong>이번 설계의 핵심</strong><p>${escapeHtml(d.takeaway)}</p></div>` : ""}`;
   }
   return `<pre class="note-code-preview">${escapeHtml(note.failed_code)}</pre>`;
 }
@@ -839,29 +908,11 @@ function setupProfileUI() {
         }
       });
       e.target.reset();
-      showToast("🔐 비밀번호를 바꿨어요.", "success");
+      showToast("비밀번호를 바꿨어요.", "success");
     } catch (err) {
       showAccountError(err.message);
     }
   });
-
-  document.getElementById("profile-avatar-file").addEventListener("change", async (e) => {
-    const file = e.target.files && e.target.files[0];
-    e.target.value = "";
-    if (!file) return;
-    showError("");
-    try {
-      const dataUrl = await resizeImageToDataUrl(file, 256);
-      const user = await api("/api/user/avatar", { method: "POST", body: { image_data: dataUrl } });
-      STATE.user = user;
-      renderUserWidget(user);
-      refreshProfilePreview();
-      showToast("📸 프로필 사진을 바꿨어요!", "success");
-    } catch (err) {
-      showError(err.message);
-    }
-  });
-
 
   const logout = async () => {
     try { await api("/api/auth/logout", { method: "POST" }); } catch (err) { /* 이미 만료된 토큰이어도 로그아웃 진행 */ }
@@ -913,7 +964,28 @@ function openProfileModal() {
   if (!user) return;
   document.getElementById("profile-error").textContent = "";
   refreshProfilePreview();
+  renderProfileTier();
   document.getElementById("profile-modal").classList.add("open");
+}
+
+// 프로필 설정: 사진 바꾸기 자리에 등급 별칭(새싹 탐험가 등) · 레벨 · 다음 레벨까지 EXP · 호칭
+function renderProfileTier() {
+  const box = document.getElementById("profile-tier");
+  const user = STATE.user;
+  if (!box || !user) return;
+  const raw = user.tier_name || "새싹 탐험가 (Lv.1)";
+  const name = raw.replace(/\s*\(Lv\.\d+\)\s*$/, "");
+  const lv = user.level || Number((raw.match(/Lv\.(\d+)/) || [])[1]) || 1;
+  const cur = user.curr_level_exp || 0;
+  const next = user.next_level_exp;
+  const exp = user.exp || 0;
+  const pct = next ? Math.max(0, Math.min(100, Math.round(((exp - cur) / Math.max(1, next - cur)) * 100))) : 100;
+  box.innerHTML = `
+    <small class="profile-tier-label">내 등급</small>
+    <strong class="profile-tier-name">${escapeHtml(name)}</strong>
+    <span class="profile-tier-lv">Lv.${lv}${user.title ? ` · ${escapeHtml(user.title.emoji || "")} ${escapeHtml(user.title.name)}` : ""}</span>
+    <div class="profile-tier-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>
+    <small class="text-dim">${next ? `다음 레벨까지 ${Math.max(0, next - exp)} EXP` : "최고 레벨이에요!"}</small>`;
 }
 
 function openAccountModal() {
@@ -930,49 +1002,21 @@ function openAccountModal() {
   document.getElementById("account-modal").classList.add("open");
 }
 
-// 업로드 전에 브라우저에서 가운데를 정사각형으로 잘라 size×size로 축소
-function resizeImageToDataUrl(file, size) {
-  return new Promise((resolve, reject) => {
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
-      reject(new Error("PNG, JPG, WEBP 이미지만 올릴 수 있어요."));
-      return;
-    }
-    if (file.size > 15 * 1024 * 1024) {
-      reject(new Error("15MB 이하의 이미지를 골라주세요."));
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () => {
-      const side = Math.min(img.width, img.height);
-      const canvas = document.createElement("canvas");
-      canvas.width = size;
-      canvas.height = size;
-      canvas.getContext("2d").drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
-      URL.revokeObjectURL(url);
-      let data = canvas.toDataURL("image/webp", 0.85);
-      if (!data.startsWith("data:image/webp")) data = canvas.toDataURL("image/jpeg", 0.85);
-      resolve(data);
-    };
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("이미지를 읽을 수 없어요."));
-    };
-    img.src = url;
-  });
-}
 
 /* ========================================================
-   11. MY ROOM (출석 · 퀘스트 · 아바타 · 리그)
+   11. MY ROOM (출석 · 퀘스트 · 아바타 · 텃밭 · 리그)
    ======================================================== */
 function setupRoomUI() {
   document.getElementById("btn-claim-chest").addEventListener("click", () => claimQuestChest());
   document.getElementById("btn-room-edit-profile").addEventListener("click", () => openProfileModal());
-  document.getElementById("btn-room-account").addEventListener("click", () => openAccountModal());
+  // 관심사는 마이 룸에서도 바꿀 수 있다 (정보 변경 · 깡냥이 색은 프로필 설정과 겹쳐서 마이 룸에서 뺐다)
+  document.getElementById("btn-room-interest").addEventListener("click", () => {
+    if (typeof openInterestPicker === "function") openInterestPicker({ onDone: () => { if (typeof loadRoom === "function") loadRoom(); } });
+  });
 }
 
 // 급수: 레벨 테스트 결과(하/중/상) 기준
-const GRADE_LABELS = { 0: "레벨 테스트 전", 1: "초급 (3급)", 2: "중급 (2급)", 3: "상급 (1급)" };
+const GRADE_LABELS = { 0: "레벨 테스트 전", 1: "초급 (3급)", 2: "중급 (2급)", 3: "고급 (1급)" };
 
 async function loadRoom() {
   try {
@@ -988,6 +1032,7 @@ async function loadRoom() {
 
 function renderRoom() {
   const { user, quests } = STATE.room;
+  if (typeof renderLevelBox === "function") renderLevelBox(document.getElementById("room-level"));
   renderAvatar(document.getElementById("room-avatar-preview"), user);
   document.getElementById("room-nickname").textContent =
     user.title ? `${user.title.emoji} ${user.title.name} · ${user.nickname}` : user.nickname;
@@ -995,6 +1040,7 @@ function renderRoom() {
     ? `${user.tier_name} · EXP ${user.exp}/${user.next_level_exp}`
     : `${user.tier_name} · EXP ${user.exp}`;
   document.getElementById("room-streak").textContent = user.streak;
+  document.getElementById("room-freezes").textContent = user.streak_freezes;
   document.getElementById("room-stat-attend").textContent = `${user.total_attendance || 0}일`;
   document.getElementById("room-stat-streak").textContent = `${user.streak || 0}일`;
   document.getElementById("room-stat-grade").textContent = GRADE_LABELS[user.skill_level || 0] || "-";
@@ -1005,18 +1051,30 @@ function renderRoom() {
   const dots = document.getElementById("room-week-dots");
   dots.innerHTML = "";
   const dayNames = ["일", "월", "화", "수", "목", "금", "토"];
-  (user.week_attendance || []).forEach((d, i) => {
+  // 오늘이 들어 있는 이번 주(일~토)를 오늘 날짜로 직접 만들고, 출석 기록은 날짜로 맞춘다
+  // (서버 · 임시 데이터의 week_attendance 가 다른 주를 가리켜도 요일이 어긋나지 않게)
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const now = new Date();
+  const todayStr = ymd(now);
+  const attended = new Set((user.week_attendance || []).filter(d => d.attended).map(d => d.date));
+  if (user.attended_today) attended.add(todayStr);
+  const week = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay() + i);
+    const date = ymd(d);
+    return { date, attended: attended.has(date), is_today: date === todayStr, future: date > todayStr };
+  });
+  week.forEach((d, i) => {
     const dot = document.createElement("div");
     dot.className = `week-dot ${d.attended ? "on" : ""} ${d.is_today ? "today" : ""} ${d.future ? "future" : ""} ${i === 0 ? "sun" : i === 6 ? "sat" : ""}`;
     dot.title = `${d.date}${d.attended ? " 출석" : d.future ? "" : " 결석"}`;
-    dot.innerHTML = `<span>${d.attended ? "🔥" : d.future ? "" : "·"}</span><small>${dayNames[i]}</small><em>${Number(d.date.slice(8))}</em>`;
+    dot.innerHTML = `<span>${d.attended ? FLAME_SVG : d.future ? "" : "·"}</span><small>${dayNames[i]}</small><em>${Number(d.date.slice(8))}</em>`;
     dots.appendChild(dot);
   });
 
   renderQuestList(document.getElementById("room-quest-list"), quests);
   const chestBtn = document.getElementById("btn-claim-chest");
   chestBtn.disabled = !quests.all_done || quests.claimed;
-  chestBtn.textContent = quests.claimed ? "✅ 오늘 상자를 열었어요" : (quests.all_done ? "🎁 보상 상자 열기!" : "🎁 퀘스트를 모두 완료하면 열 수 있어요");
+  chestBtn.textContent = quests.claimed ? "오늘 상자를 열었어요" : (quests.all_done ? "보상 상자 열기!" : "퀘스트를 모두 완료하면 열 수 있어요");
 
   renderBadges();
 }
@@ -1029,7 +1087,7 @@ function renderQuestList(el, quests) {
     row.className = `quest-row ${q.done ? "done" : ""}`;
     const pct = Math.round((q.progress / q.target) * 100);
     row.innerHTML = `
-      <span class="quest-check">${q.done ? "✅" : "⬜"}</span>
+      <span class="quest-check ${q.done ? "on" : ""}">${q.done ? "✓" : ""}</span>
       <div class="quest-body">
         <div class="quest-title">${escapeHtml(q.title)}</div>
         <div class="quest-bar"><div class="quest-bar-fill" style="width:${pct}%"></div></div>
@@ -1043,7 +1101,7 @@ function renderQuestList(el, quests) {
   footer.className = "quest-footer";
   footer.textContent = quests.claimed
     ? "오늘의 보상 상자를 이미 열었어요."
-    : `모두 완료하면 보상 상자: +${r.exp} EXP · 💡힌트권 ${r.hint}장`;
+    : `모두 완료하면 보상 상자 +${r.exp} EXP · 연속 학습일 +1`;
   el.appendChild(footer);
 }
 
@@ -1067,31 +1125,89 @@ window.addEventListener("kkang:api", (e) => {
   if (document.getElementById("daily-dashboard-modal").classList.contains("open")) populateAndOpenDailyDashboard();
 });
 
+// 오늘의 퀘스트를 모두 끝내 연속 학습일이 늘면(streak_update) 축하한다
+window.addEventListener("kkang:api", (e) => {
+  const { data } = e.detail || {};
+  const up = data && data.streak_update;
+  if (!up) return;
+  if (data.user) { STATE.user = data.user; renderUserWidget(data.user); }
+  // 출석 · 정답 알림 뒤에 보이도록 조금 늦게
+  setTimeout(() => {
+    showToast(`<strong>${escapeHtml(up.message)}</strong>`, "badge", 5000);
+    if (up.streak > (up.previous_streak || 0) || up.streak === 1) celebrateStreak(up.streak);
+  }, 600);
+  if (document.getElementById("pane-room").classList.contains("active")) loadRoom();
+});
+
+// 출석한 날 · 연속 학습 축하창에 쓰는 픽셀 불꽃
+const FLAME_SVG = `<svg class="px-flame" viewBox="0 0 8 10" width="16" height="20" aria-hidden="true" shape-rendering="crispEdges">
+  <path fill="#e8590c" d="M3 0h1v1h1v1h1v1h1v2h1v3h-1v1h-1v1h-4v-1h-1v-1h-1v-3h1v-1h1v-2h1z"/>
+  <path fill="#fab005" d="M3 4h1v1h1v1h1v2h-1v1h-2v-1h-1v-2h1z"/>
+  <path fill="#fff3bf" d="M3 7h2v1h-2z"/></svg>`;
+
+// 보상 상자를 열면: 오늘이 연속 학습일로 인정됐다는 축하창
+function showStreakChestCelebration(n, exp) {
+  document.querySelectorAll(".streak-pop").forEach(e => e.remove());
+  const pop = document.createElement("div");
+  pop.className = "streak-pop";
+  pop.setAttribute("role", "dialog");
+  pop.setAttribute("aria-modal", "true");
+  pop.setAttribute("aria-labelledby", "streak-pop-title");
+  pop.innerHTML = `
+    <div class="streak-pop-card">
+      <div class="streak-pop-flame">${FLAME_SVG}</div>
+      <h3 id="streak-pop-title">${n}일 연속 학습!</h3>
+      <p>오늘의 퀘스트를 모두 끝내서 오늘이 <strong>연속 학습일</strong>로 인정됐어요.</p>
+      <p class="streak-pop-reward">보상 상자 +${exp} EXP</p>
+      <p class="streak-pop-next">내일도 퀘스트를 모두 끝내면 <strong>${n + 1}일 연속</strong>이에요.</p>
+      <button class="btn btn-submit" type="button" data-act="ok">좋아요</button>
+    </div>`;
+  const close = () => { pop.remove(); document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape" || e.key === "Enter") close(); };
+  pop.addEventListener("click", (e) => { if (e.target === pop || e.target.closest('[data-act="ok"]')) close(); });
+  document.addEventListener("keydown", onKey);
+  document.body.appendChild(pop);
+  pop.querySelector('[data-act="ok"]').focus();
+  if (window.CcleCcleUI && CcleCcleUI.fx) CcleCcleUI.fx.good(document.body, "보상 상자 개봉!", `${n}일 연속!`);
+  if (window.KkangFace) setTimeout(() => KkangFace.react("wow", `${n}일 연속 학습! 축하해요`), 80);
+}
+
+// 연속 학습 축하: 화면 가운데 폭죽 + 'N일 연속!' + 깡교수님이 기뻐한다
+function celebrateStreak(n) {
+  if (window.CcleCcleUI && CcleCcleUI.fx) CcleCcleUI.fx.good(document.body, n >= 2 ? "오늘의 퀘스트 완료! 대단해요" : "오늘의 퀘스트 완료! 연속 학습일 인정", `${n}일 연속!`);
+  // 정답 · 오답 표정(kkang-face.js)보다 뒤에 보여주려고 살짝 늦게
+  setTimeout(() => { if (window.KkangFace) KkangFace.react("wow", n >= 2 ? `${n}일 연속 학습! 축하해요` : "연속 학습일 1일 인정! 내일도 퀘스트를 끝내봐요"); }, 80);
+}
+
 async function claimQuestChest() {
   try {
     const res = await api("/api/quests/claim", { method: "POST" });
-    applyRewardResponse(res, "🎁 보상 상자 개봉!");
-    showToast(escapeHtml(res.message), "badge", 5000);
+    applyRewardResponse(res, null);
+    const streak = (res.user && res.user.streak) || (STATE.user && STATE.user.streak) || 1;
+    showStreakChestCelebration(streak, (res.rewards && res.rewards.exp) || 20);
   } catch (err) {
     showToast(escapeHtml(err.message), "error");
   }
 }
 
 // 호칭: 획득한 호칭을 누르면 닉네임 옆에 달거나 뗄 수 있다
+const HIDDEN_BADGES = new Set(["collector_8", "self_solver"]);
+
 function renderBadges() {
   const { user, catalog } = STATE.room;
   const grid = document.getElementById("room-badge-grid");
   grid.innerHTML = "";
-  const entries = Object.entries(catalog.badges);
-  const earned = entries.filter(([id]) => user.badges.includes(id)).length;
-  document.getElementById("room-badge-count").textContent = `(${earned}/${entries.length})`;
+  // 호칭은 12개만 보여준다: 상점이 없어져 얻을 수 없는 '수집가', '첫 과제 통과'와 겹치는 '자력 해결사'는 뺀다
+  const entries = Object.entries(catalog.badges).filter(([id]) => !HIDDEN_BADGES.has(id)).slice(0, 12);
+  const ownedCount = entries.filter(([id]) => user.badges.includes(id)).length;
+  document.getElementById("room-badge-count").textContent = `(${ownedCount}/${entries.length})`;
   entries.forEach(([id, b]) => {
     const owned = user.badges.includes(id);
     const worn = user.title && user.title.id === id;
     const el = document.createElement(owned ? "button" : "div");
     el.className = `badge-tile ${owned ? "owned" : "locked"} ${worn ? "worn" : ""}`;
     el.title = owned ? (worn ? "눌러서 호칭 떼기" : "눌러서 닉네임 옆에 달기") : `획득 조건: ${b.desc}`;
-    el.innerHTML = `<span class="badge-emoji">${owned ? b.emoji : "🔒"}</span><span class="badge-name">${escapeHtml(b.name)}</span><small>${worn ? "✅ 장착 중" : escapeHtml(b.desc)}</small>`;
+    el.innerHTML = `<span class="badge-emoji">${owned ? b.emoji : "🔒"}</span><span class="badge-name">${escapeHtml(b.name)}</span><small>${worn ? "장착 중" : escapeHtml(b.desc)}</small>`;
     if (owned) {
       el.type = "button";
       el.addEventListener("click", () => setTitle(worn ? "" : id));
@@ -1122,7 +1238,7 @@ async function loadLeague() {
       list.innerHTML = `<div class="room-note">이번 주에는 아직 아무도 EXP를 얻지 않았어요. 첫 번째 주인공이 되어보세요!</div>`;
       return;
     }
-    const medals = ["🥇", "🥈", "🥉"];
+    const medals = ["", "", ""];
     data.ranking.forEach(r => {
       const row = document.createElement("div");
       row.className = `league-row ${r.is_me ? "me" : ""}`;

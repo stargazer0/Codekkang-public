@@ -198,15 +198,39 @@ body {
   position: fixed; inset: 0 0 calc(40px + env(safe-area-inset-bottom, 0px)) 0;
   max-width: none; margin: 0; padding: 0; pointer-events: none; z-index: 50;
 }
+/* 창이 하나라도 보이면 뒤 바탕화면(아이콘 · 위젯 · 구름 · 언덕)을 흐리게 — 클릭은 그대로 통과
+   backdrop-filter 는 하드웨어 가속이 꺼진 브라우저에서 안 보일 수 있어 요소에 직접 filter 를 건다 */
+body.has-visible-windows:not(.blur-off) .desktop,
+body.has-visible-windows:not(.blur-off)::before { filter: blur(7px) saturate(.85); }
+.main-content.window-layer::before {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: rgba(12, 36, 96, 0.18);
+  opacity: 0; visibility: hidden; transition: opacity .18s, visibility .18s;
+}
+body.has-visible-windows:not(.blur-off) .main-content.window-layer::before { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: reduce) { .main-content.window-layer::before { transition: none; } }
 .app-window {
   position: absolute; display: none; flex-direction: column; pointer-events: auto;
   min-width: 360px; min-height: 260px; max-width: 100%; max-height: 100%;
   background: var(--xp-face);
   border: 3px solid var(--xp-blue-deep); border-radius: 8px 8px 3px 3px;
   box-shadow: 5px 7px 0 rgba(10, 40, 110, 0.35);
-  resize: both; overflow: hidden;
+  overflow: hidden;
   container-type: inline-size;
 }
+/* 가장자리 · 모서리를 끌어 크기 조절 (xp-ui.js enableResize) */
+.win-rs { position: absolute; z-index: 5; }
+.win-rs-n, .win-rs-s { left: 10px; right: 10px; height: 7px; cursor: ns-resize; }
+.win-rs-n { top: -3px; } .win-rs-s { bottom: -3px; }
+.win-rs-e, .win-rs-w { top: 10px; bottom: 10px; width: 7px; cursor: ew-resize; }
+.win-rs-e { right: -3px; } .win-rs-w { left: -3px; }
+.win-rs-ne, .win-rs-nw, .win-rs-se, .win-rs-sw { width: 14px; height: 14px; }
+.win-rs-ne { top: -3px; right: -3px; cursor: nesw-resize; }
+.win-rs-sw { bottom: -3px; left: -3px; cursor: nesw-resize; }
+.win-rs-nw { top: -3px; left: -3px; cursor: nwse-resize; }
+.win-rs-se { bottom: -3px; right: -3px; cursor: nwse-resize; }
+.app-window.maximized .win-rs { display: none; }
+.app-window.resizing, .app-window.resizing * { user-select: none; }
 .app-window.open { display: flex; }
 .app-window.minimized { display: none; }
 .app-window.maximized { inset: 0 !important; width: auto !important; height: auto !important; border-radius: 0; resize: none; }
@@ -324,6 +348,7 @@ body {
   .desk-coach { padding-left: 0; }
   .desk-coach-bubble { margin-bottom: 40px; }
   .desk-coach-bot svg { width: 80px; height: 80px; }
+  .win-rs { display: none; }
   .app-window, .app-window.maximized { inset: 4px !important; width: auto !important; height: auto !important; resize: none; min-width: 0; border-radius: 6px 6px 0 0; }
   .app-window [data-win="max"] { display: none; }
   .xp-tray .user-widget, .xp-tray .editor-theme-toggle { display: none !important; }

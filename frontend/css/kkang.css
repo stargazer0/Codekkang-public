@@ -116,7 +116,10 @@ body[data-theme="night"] .avatar[data-buddy] { filter: brightness(0.92); }
 .week-dot.today::after { content: "오늘"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); padding: 0 4px; font-size: 10px; font-weight: 800; color: #fff; background: var(--xp-blue); white-space: nowrap; line-height: 1.4; }
 .week-dot.future { opacity: 0.45; }
 
-/* 호칭: 옆으로 넘겨 보기 */
+/* 아이템 상점: 칸 크기 통일 (설명 길이와 상관없이 같은 높이 · 버튼은 맨 아래) */
+
+/* 호칭: 화면 아래 가로 한 줄 · 옆으로 넘겨 보기 */
+.room-badges { grid-column: 1 / -1; }
 .room-badges .room-card-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .room-badges-help { margin-left: auto; font-weight: 400; }
 .badge-grid.badge-row {
@@ -623,3 +626,7 @@ body[data-theme="night"] .mic-btn svg { background: #dde4f3; }
   .axis-row { grid-template-columns: 80px minmax(0, 1fr) 56px; }
   .note-summary { flex-wrap: wrap; }
 }
+
+/* 흐름도 블록을 놓을 때: 그림자가 줄면서 제자리에 내려앉는다 */
+.flow-item.settling { position: relative; z-index: 4; box-shadow: 3px 3px 0 var(--xp-blue-deep); outline: 3px solid transparent; transition: box-shadow .18s, outline-color .18s; }
+.flow-item.dragging:not(.settling) { transition: box-shadow .12s; }

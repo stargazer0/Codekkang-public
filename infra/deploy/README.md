@@ -42,3 +42,30 @@ sudo -n /usr/bin/docker compose --env-file /home/deploy/CcleCcle/.env -f infra/l
 ```
 
 시연 계정으로 로그인해 단어장의 공용 사전에서 검수된 개념이 표시되는지 확인한다. 개인 카드가 없는 계정은 같은 항목을 코딩 과제의 개념 선택 목록에서 볼 수 있다. 복귀하려면 환경 값을 `0`으로 바꿔 같은 명령으로 웹을 다시 적용한다. 복귀 후 공용 사전과 빈 단어장의 과제 선택 목록은 기존 개념표를 읽는다.
+
+
+## 새 코딩 과제의 격리 실행기
+
+Docker에 검증한 gVisor 런타임을 `runsc`로 등록한다. 실행기 서비스는 미리 내려받아 검증한 CPython 3.12 이미지의 로컬 이미지 ID로만 시작한다. Docker 데몬과 구성은 호스트 관리자가 설정하고, 웹에는 실행기 Unix 소켓 디렉터리만 읽기 전용으로 마운트한다. [Docker 런타임 설정](https://gvisor.dev/docs/user_guide/quick_start/docker/)
+
+호스트의 `/opt/ccleccle-runner/`에 `infra/runner/broker.py`와 `infra/runner/worker.py`를 관리자 소유 읽기 전용 파일로 설치한다. `infra/runner/ccleccle-runner.service`를 시스템 unit으로 등록하고 `/etc/ccleccle/coursework-runner.env`에 `COURSEWORK_RUNNER_IMAGE_ID=sha256:...`를 설정한다. 이미지는 Docker Hub 공식 CPython 이미지의 검증된 로컬 이미지 ID를 사용한다. 서비스를 시작한 후 URL 포트 공개 없이 소켓으로 합성 함수 한 건을 확인한다.
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl start ccleccle-runner
+sudo curl --unix-socket /run/ccleccle-runner/runner.sock \
+  -fsS -H 'Content-Type: application/json' \
+  --data '{"code":"def f(x): return x","function":"f","cases":[["3"]]}' http://localhost/run
+```
+
+웹 Compose 환경에 다음 값을 넣고 웹을 재생성한다. 시험 채점이 끝날 때까지 검증용 웹을 루프백에만 둔다.
+
+```dotenv
+COURSEWORK_RUNNER_SOURCE=/run/ccleccle-runner
+COURSEWORK_RUNNER_UDS=/run/ccleccle-runner/runner.sock
+COURSEWORK_RUNNER_ENABLED=1
+```
+
+`COURSEWORK_RUNNER_ENABLED`는 새 과제의 실행기를 선택한다. 이미 발행된 과제는 저장된 버전을 쓰며, 버전 필드가 없는 과제는 기존 방식으로 채점한다. 새 출제를 되돌릴 때는 값을 `0`으로 바꾼다. 이미 발행된 새 버전의 제출을 위해 실행기 소켓은 유지한다. 브로커가 중단되거나 포화하면 제출은 재시도 가능 상태가 되고, AI 채점 요청은 실행 증거가 확보된 뒤에만 전송된다.
+
+실제 학과 서버가 준비된 뒤 `python3 infra/deploy/verify-coursework.py --expect-runner cpython-v1`로 새 과제의 제출, 채점 ID, 저장된 실행 결과와 점수, 같은 답안 재제출 및 재로그인을 확인한다. 기존 실행 경로만 사용하는 검증용 웹에서는 `--expect-runner legacy`로 같은 검사를 실행한다.

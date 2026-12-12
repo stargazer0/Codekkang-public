@@ -46,8 +46,11 @@ services:
       COURSEWORK_AI_ENDPOINT: ${COURSEWORK_AI_ENDPOINT:-}
       COURSEWORK_AI_API_KEY: ${COURSEWORK_AI_API_KEY:-}
       COURSEWORK_AI_UDS: ${COURSEWORK_AI_UDS:-}
+      COURSEWORK_RUNNER_ENABLED: ${COURSEWORK_RUNNER_ENABLED:-0}
+      COURSEWORK_RUNNER_UDS: ${COURSEWORK_RUNNER_UDS:-}
     volumes:
       - "${COURSEWORK_TUNNEL_SOURCE:-coursework-tunnel}:/run/ccleccle-coursework:ro"
+      - "${COURSEWORK_RUNNER_SOURCE:-coursework-runner}:/run/ccleccle-runner:ro"
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:
@@ -64,3 +67,4 @@ services:
 volumes:
   db-data:
   coursework-tunnel:
+  coursework-runner:

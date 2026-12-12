@@ -24,18 +24,20 @@ def department_ready():
         return False
 
 
-def verify_assignment(web, account, selected, titles, model):
+def verify_assignment(web, account, selected, titles, model, expected_runner):
     from backend.app.database import transaction
 
     def post(path, data):
         return web.post("/api/" + path, json=data).raise_for_status()
 
-    assignment = post("coursework/generate", {"concept": selected}).json()["assignment"]
+    generated = post("coursework/generate", {"concept": selected})
+    assignment = generated.json()["assignment"]
     concept = assignment["concept"]
     assert concept in titles and (selected == "auto" or concept == selected)
     key = str(UUID(assignment["id"]))
     # An independently authored constant submission exercises the grader at any score.
-    submission = {"code": assignment["signature"] + "\n    return 0"}
+    constant = "{'probe': 0}.get('probe')" if expected_runner == "cpython-v1" else "0"
+    submission = {"code": assignment["signature"] + f"\n    return {constant}"}
     path = f"coursework/{key}/submit"
     result = post(path, submission).json()["assignment"]
     assert result["status"] == "graded" and isinstance(result["grade"]["score"], int)
@@ -49,8 +51,24 @@ def verify_assignment(web, account, selected, titles, model):
             JOIN users u ON u.id=a.user_id JOIN coursework_submissions s ON s.assignment_id=a.id
             WHERE u.username=%s AND a.id=%s""", (account["username"], key))
         rows = cursor.fetchall()
+        if generated.headers.get("X-Coursework-Source") == "codegang-v1.2":
+            cursor.execute("""SELECT t.status,t.score,t.test_result,t.grading_detail
+                FROM cw_design_submissions m JOIN codegang.problem_attempts t ON t.attempt_id=m.attempt_id
+                WHERE m.assignment_id=%s""", (key,))
+            canonical = cursor.fetchall()
+        else:
+            canonical = None
     assert len(rows) == 1
     snapshot, grade = (json.loads(field) for field in rows[0])
+    runner_version = snapshot.get("runner_version", "legacy")
+    if expected_runner is not None:
+        assert runner_version == expected_runner
+    if canonical is not None:
+        assert len(canonical) == 1
+        status, score, evidence, detail = canonical[0]
+        assert (status, score) == ("GRADED", grade["score"])
+        assert json.loads(evidence)["passed"] == grade["run_result"]["passed"]
+        assert json.loads(detail)["metadata"]["request_id"] == grade["metadata"]["request_id"]
     assert grade["score"] == result["grade"]["score"] and snapshot["problem"]["concept"] == concept
     metadata = {**snapshot["metadata"], "grade": grade["metadata"]}
     assert set(metadata) == {"generate", "rubric", "grade"}
@@ -61,10 +79,11 @@ def verify_assignment(web, account, selected, titles, model):
                       "selection": selected, "concept": concept, "score": grade["score"], "verdict": grade["verdict"],
                       "model": grade["metadata"]["model"], "upstream_requests": ids,
                       "test_counts": [grade["run_result"]["passed"], grade["run_result"]["total"]],
-                      "stored_rows": len(rows), "relogin_verified": True}, ensure_ascii=False))
+                      "stored_rows": len(rows), "runner_version": runner_version,
+                      "canonical_db_verified": canonical is not None, "relogin_verified": True}, ensure_ascii=False))
 
 
-def verify_learner():
+def verify_learner(expected_runner):
     import httpx
 
     uds = "/run/ccleccle-coursework/ai.sock"
@@ -80,16 +99,17 @@ def verify_learner():
         web.post("/api/auth/register", json=account).raise_for_status()
         titles = web.get("/api/coursework/concepts").raise_for_status().json()["concepts"]
         for selection in ("auto", titles[0]):
-            verify_assignment(web, account, selection, titles, state["model"])
+            verify_assignment(web, account, selection, titles, state["model"], expected_runner)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wait", action="store_true", help="wait for the real SSH-forwarded coursework service")
+    parser.add_argument("--expect-runner", choices=("legacy", "cpython-v1"))
     parser.add_argument("--in-container", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.in_container:
-        verify_learner()
+        verify_learner(args.expect_runner)
     else:
         if not department_ready():
             if not args.wait:
@@ -97,6 +117,8 @@ if __name__ == "__main__":
             print("Waiting for the real department coursework API.", flush=True)
             while not department_ready():
                 sleep(60)
-        subprocess.run(["sudo", "-n", "/usr/bin/docker", "exec", "-i", "codekkang-web-1",
-                        "python", "-u", "-", "--in-container"],
-                       input=Path(__file__).read_bytes(), check=True)
+        command = ["sudo", "-n", "/usr/bin/docker", "exec", "-i", "codekkang-web-1",
+                   "python", "-u", "-", "--in-container"]
+        if args.expect_runner:
+            command.extend(("--expect-runner", args.expect_runner))
+        subprocess.run(command, input=Path(__file__).read_bytes(), check=True)

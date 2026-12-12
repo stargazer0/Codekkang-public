@@ -18,6 +18,7 @@ import httpx
 
 from ..coursework_store import enabled as _live_enabled
 from .department_ai import _object
+from . import coursework_cpython as cpython
 from . import coursework_runner as runner
 
 
@@ -289,7 +290,21 @@ def _generation(result, step):
         raise CourseworkError(f"{step}: invalid_response")
 
 
-def _prepare_exercise(result, concepts):
+def _reference_tests(code, tests, function):
+    cases = [cpython.parse_case(test) for test in tests]
+    if any(case.function != function for case in cases) or len({case.arguments for case in cases}) < 3:
+        raise RejectedExercise("Provide distinct literal inputs in at least 3 valid tests for the declared function.")
+    proof = cpython.run_tests(code, tests)
+    if proof["failures"]:
+        first = proof["failures"][0]
+        raise RejectedExercise(
+            f"{proof['passed']}/{proof['total']} passed. {first['test']}: {first['error']}. "
+            "Check the reference solution and expected return values."
+        )
+    return tests
+
+
+def _prepare_exercise(result, concepts, *, use_cpython=False):
     # The full function, original tests and rubric are private task state. Build
     # the starter from the declaration so an upstream implementation accidentally
     # included in the signature field cannot become initial learner code.
@@ -303,13 +318,17 @@ def _prepare_exercise(result, concepts):
     if any(result["solution"].strip() in result[k] for k in ("title", "story", "intent")):
         raise RejectedExercise("Keep the reference solution out of the title, story and intent.", "invalid_response")
     try:
-        fn = runner.function(result["solution"])
-        sig = runner.signature(fn)
-        # Signature may be followed by a generated docstring. Its function and
-        # parameters must describe the reference that actually passed the tests.
+        fn = None if use_cpython else runner.function(result["solution"])
+        # A generated declaration may include its docstring.
         declared = runner.parse(result["signature"].strip() + "\n    pass", runner.MAX_SOURCE).body
-        if (len(declared) != 1 or not isinstance(declared[0], ast.FunctionDef) or declared[0].name != fn.name
-                or [a.arg for a in declared[0].args.args] != [a.arg for a in fn.args.args]):
+        if len(declared) != 1 or not isinstance(declared[0], ast.FunctionDef):
+            raise RejectedExercise("Use the same function name and parameters in signature, solution and tests.")
+        if use_cpython:
+            fn = cpython.reference_function(result["solution"], declared[0].name)
+        sig = runner.signature(fn)
+        if (declared[0].name != fn.name
+                or [a.arg for a in declared[0].args.args] != [a.arg for a in fn.args.args]
+                or use_cpython and runner.signature(declared[0]) != sig):
             raise RejectedExercise("Use the same function name and parameters in signature, solution and tests.")
         blank_line = result.get("blank_line")
         if type(blank_line) is not int or not any(
@@ -317,22 +336,25 @@ def _prepare_exercise(result, concepts):
             and not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))
             and n.lineno == blank_line for n in ast.walk(fn)):
             raise RejectedExercise("blank_line must point to the first line of an executable statement inside solution, counting from 1.")
-        cases = {}
-        for source in result["tests"]:
-            try:
-                name, args, _ = runner.test_case(source)
-                if name == fn.name:
-                    cases[source] = repr(args)
-            except (runner.UnsupportedProgram, SyntaxError):
-                continue
-        if len(set(cases.values())) < 3:
-            raise RejectedExercise("Provide distinct literal inputs in at least 3 valid tests: assert your_function(...) == literal.")
-        proof = runner.run_tests(result["solution"], list(cases))
-        failed = {f["test"] for f in proof["failures"]}
-        tests_by_input = {args: test for test, args in cases.items() if test not in failed}
-        tests = list(tests_by_input.values())
-        if len(tests) < 3:
-            raise RejectedExercise(f"Only {len(tests)} distinct inputs passed. Recalculate the expected values against the solution.")
+        if use_cpython:
+            tests = _reference_tests(result["solution"], result["tests"], fn.name)
+        else:
+            cases = {}
+            for source in result["tests"]:
+                try:
+                    name, args, _ = runner.test_case(source)
+                    if name == fn.name:
+                        cases[source] = repr(args)
+                except (runner.UnsupportedProgram, SyntaxError):
+                    continue
+            if len(set(cases.values())) < 3:
+                raise RejectedExercise("Provide distinct literal inputs in at least 3 valid tests: assert your_function(...) == literal.")
+            proof = runner.run_tests(result["solution"], list(cases))
+            failed = {f["test"] for f in proof["failures"]}
+            tests_by_input = {args: test for test, args in cases.items() if test not in failed}
+            tests = list(tests_by_input.values())
+            if len(tests) < 3:
+                raise RejectedExercise(f"Only {len(tests)} distinct inputs passed. Recalculate the expected values against the solution.")
     except runner.UnsupportedProgram as error:
         raise RejectedRunnerSyntax(str(error) or "Simplify the solution and inputs to fit the runner's size and execution limits.") from None
     except SyntaxError:
@@ -347,9 +369,12 @@ def _prepare_exercise(result, concepts):
                 raise RejectedExercise(f"Keep {field} within {limit} characters.", "invalid_response")
         if len(problem["story"].encode("utf-8")) > TEXT_BYTES:
             raise RejectedExercise("Shorten the story to fit the exercise description.", "invalid_response")
-    return {"level": "중급", "form": "function", "concept_list": list(concepts),
-            "problem": problem, "starter_code": sig + "\n    pass", "tests": tests,
-            "solution": result["solution"], "generation": result}
+    snapshot = {"level": "중급", "form": "function", "concept_list": list(concepts),
+                "problem": problem, "starter_code": sig + "\n    pass", "tests": tests,
+                "solution": result["solution"], "generation": result}
+    if use_cpython:
+        snapshot["runner_version"] = cpython.VERSION
+    return snapshot
 
 
 def _problem_request(snapshot):
@@ -379,12 +404,17 @@ async def _generate_exercise(client, payload):
     instructions = RUNNER_INSTRUCTIONS
     if payload["interest"]:
         instructions = f"학습자 관심 주제: {payload['interest']}\n\n{instructions}"
-    prompt = instructions
+    use_cpython = cpython.enabled()
+    request = payload if use_cpython else {**payload, "interest": instructions}
     for attempt in (1, 2):
         try:
-            result, meta = await client.request("generate", {**payload, "interest": prompt})
-            snapshot = await asyncio.to_thread(_prepare_exercise, result, payload["concept_list"])
+            result, meta = await client.request("generate", request)
+            snapshot = await asyncio.to_thread(
+                _prepare_exercise, result, payload["concept_list"], use_cpython=use_cpython,
+            )
             return snapshot, {**meta, "runner_attempts": attempt}
+        except cpython.RunnerUnavailable:
+            raise CourseworkError("generate: runner_unavailable") from None
         except CourseworkError as error:
             if attempt == 2:
                 raise
@@ -399,7 +429,11 @@ async def _generate_exercise(client, payload):
                 }.get(str(error))
                 if feedback is None:
                     raise
-            prompt = f"{instructions}\n\n이전 생성 결과의 검증 실패 사유: {feedback}\n{REPAIR_EXAMPLE}"
+            if use_cpython:
+                request = {**payload, "repair_feedback": feedback[:700]}
+            else:
+                prompt = f"{instructions}\n\n이전 생성 결과의 검증 실패 사유: {feedback}\n{REPAIR_EXAMPLE}"
+                request = {**payload, "interest": prompt}
 
 
 async def generate_coursework(*, concept, concept_list, interest=None, recent_wrong_concepts=(), recent_practiced_concepts=()):
@@ -450,10 +484,20 @@ async def _request_grade(client, snapshot, code, evidence):
                 "반환 직전 항목 개수와 이름, 각 max를 기준표와 대조하고 모든 earned의 합과 score가 같은지 검산하세요.")
 
 
+def _execute_tests(snapshot, code):
+    if "runner_version" not in snapshot:
+        return runner.run_tests(code, snapshot["tests"])
+    if snapshot["runner_version"] == cpython.VERSION:
+        return cpython.run_tests(code, snapshot["tests"])
+    raise cpython.RunnerUnavailable()
+
+
 async def grade_coursework(snapshot, code, *, save_evidence=None):
     client = configured_client() if save_evidence is None else None
     try:
-        evidence = await asyncio.to_thread(runner.run_tests, code, snapshot["tests"])
+        evidence = await asyncio.to_thread(_execute_tests, snapshot, code)
+    except cpython.RunnerUnavailable:
+        raise CourseworkError("grade: runner_unavailable") from None
     except (runner.UnsupportedProgram, RecursionError):
         raise CourseworkError("grade: unsupported_submission") from None
     if save_evidence is not None:
@@ -468,10 +512,10 @@ async def grade_coursework(snapshot, code, *, save_evidence=None):
     graded["fixed_code"] = ""
     if result["fixed_code"].strip():
         try:
-            fixed = await asyncio.to_thread(runner.run_tests, result["fixed_code"], snapshot["tests"])
+            fixed = await asyncio.to_thread(_execute_tests, snapshot, result["fixed_code"])
             if fixed["passed"] == fixed["total"]:
                 graded["fixed_code"] = result["fixed_code"]
-        except (runner.UnsupportedProgram, RecursionError):
+        except (runner.UnsupportedProgram, RecursionError, cpython.RunnerUnavailable):
             pass
     return {**graded, "run_result": evidence, "metadata": meta}
 

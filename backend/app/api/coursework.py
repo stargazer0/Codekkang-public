@@ -18,7 +18,7 @@ from .. import coursework_store
 from ..coursework_store import enabled as _live_enabled
 from ..concept_catalog import coursework_concept_names
 from ..database import DatabaseUnavailable, transaction
-from ..integrations import coursework_ai
+from ..integrations import coursework_ai, coursework_cpython
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
 
 
@@ -30,6 +30,9 @@ BUSY = {409: {"description": "Another request is in progress"}}
 GENERATION_LEASE_SECONDS = 390
 # Two department requests of up to 120s, plus time to run tests and commit the grade.
 GRADING_LEASE_SECONDS = 270
+# The host runner can add two bounded requests to either path.
+CPYTHON_GENERATION_LEASE_SECONDS = 450
+CPYTHON_GRADING_LEASE_SECONDS = 335
 log = logging.getLogger("uvicorn.error")
 
 
@@ -40,6 +43,7 @@ def _log_failure(error):
     safe_reasons = coursework_ai.UPSTREAM_ERRORS | {
         "invalid_request", "invalid_response", "network_error", "unconfigured",
         "unusable_tests", "unsupported_submission", "fake_provider", "concept_mismatch", "unknown_concept",
+        "runner_unavailable",
     }
     if reason not in safe_reasons and not re.fullmatch(r"http_[345][0-9]{2}", reason):
         reason = "unknown_error"
@@ -281,18 +285,20 @@ def _reserve_generation(digest, lease, concept):
             raise HTTPException(409, "Assignment generation in progress.")
         if not concepts:
             raise HTTPException(503, "No coursework concepts are available.")
+        lease_seconds = (CPYTHON_GENERATION_LEASE_SECONDS if coursework_cpython.enabled()
+                         else GENERATION_LEASE_SECONDS)
         if latest and latest.snapshot is None:
             key = latest.id
             cursor.execute("""
                 UPDATE coursework_assignments SET generation_token=%s,
                     lease_until=TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)) WHERE id=%s
-            """, (lease, GENERATION_LEASE_SECONDS, key))
+            """, (lease, lease_seconds, key))
         else:
             key = str(uuid4())
             cursor.execute("""
                 INSERT INTO coursework_assignments(id,user_id,generation_token,lease_until)
                 VALUES (%s,%s,%s,TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)))
-            """, (key, user.id, lease, GENERATION_LEASE_SECONDS))
+            """, (key, user.id, lease, lease_seconds))
         if _live_enabled():
             coursework_store.ensure_owner(cursor, user.id)
         return None, (user.id, key, _generation_context(cursor, user.id, concept, concepts))
@@ -371,16 +377,18 @@ def _reserve_grade(digest, key, code, code_hash, lease):
             if _live_enabled():
                 coursework_store.sync_progress(cursor, user.id, key)
             return _read(cursor, user.id, key=key).public(), None
+        lease_seconds = (CPYTHON_GRADING_LEASE_SECONDS if "runner_version" in assignment.snapshot
+                         else GRADING_LEASE_SECONDS)
         if existing:
             cursor.execute("""
                 UPDATE coursework_submissions SET grading_token=%s, lease_until=TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6))
                 WHERE assignment_id=%s AND code_hash=%s
-            """, (lease, GRADING_LEASE_SECONDS, key, code_hash))
+            """, (lease, lease_seconds, key, code_hash))
         else:
             cursor.execute("""
                 INSERT INTO coursework_submissions(assignment_id,code_hash,code,grading_token,lease_until)
                 VALUES (%s,%s,%s,%s,TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)))
-            """, (key, code_hash, code, lease, GRADING_LEASE_SECONDS))
+            """, (key, code_hash, code, lease, lease_seconds))
         if _live_enabled():
             coursework_store.sync_submission(cursor, user.id, key, code_hash)
         return None, (user.id, assignment.snapshot)

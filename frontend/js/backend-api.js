@@ -157,8 +157,7 @@
           attribution: q.attribution || null
         })),
         experience: EXPERIENCE,
-        done: !!me.data.projectSlug,
-        allow_skip: false                    // 백엔드는 모든 문항에 보기 하나를 골라야 채점한다
+        done: !!me.data.projectSlug
       });
     },
 
@@ -168,7 +167,10 @@
       const answers = {};
       for (const [i, q] of form.questions.entries()) {
         const pick = Array.isArray(b.answers) ? b.answers[i] : undefined;
-        if (!Number.isInteger(pick) || pick < 0) return fail(400, "모든 문항에 답을 골라주세요.");
+        // -1은 '모르겠어요'를 직접 고른 경우다. 미응답은 제출하지 않는다.
+        if (!Number.isInteger(pick) || pick < -1 || pick >= q.choices.length) {
+          return fail(400, "모든 문항에 답을 골라주세요.");
+        }
         answers[q.id] = pick;
       }
       // 같은 제출을 다시 보내면(네트워크 재시도) 백엔드가 같은 결과를 돌려주도록 키를 유지한다

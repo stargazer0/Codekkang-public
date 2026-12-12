@@ -125,6 +125,8 @@ def run():
         public = client.request("GET", "/api/placement")
         assert public["version"] == form["version"] and all("correctIndex" not in q for q in public["questions"])
         body = submit_body(form, score)
+        if score == 0:
+            body["answers"] = dict.fromkeys(body["answers"], -1)
         other = Client(port)
         other.request("POST", "/api/auth/login", credentials)
         result = submit_race([client, other], body, same_key=score != max_score)

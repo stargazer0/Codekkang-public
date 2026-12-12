@@ -1193,9 +1193,10 @@
         "properties": {
           "answers": {
             "additionalProperties": {
-              "minimum": 0.0,
+              "minimum": -1.0,
               "type": "integer"
             },
+            "description": "One answer per question ID. Use a zero-based choice index or -1 for 'I don't know' (zero points).",
             "maxProperties": 100,
             "minProperties": 1,
             "propertyNames": {

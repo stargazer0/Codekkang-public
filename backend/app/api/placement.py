@@ -15,6 +15,7 @@ from .auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_
 router = APIRouter(prefix="/api/placement", responses={
     **UNAUTHORIZED, 503: {"description": "Database unavailable"},
 })
+UNKNOWN_ANSWER = -1
 
 
 class PlacementQuestion(BaseModel):
@@ -37,8 +38,9 @@ class PlacementSubmission(BaseModel):
     version: StrictInt = Field(ge=1, le=4294967295)
     answers: dict[
         Annotated[str, Field(min_length=1, max_length=64)],
-        Annotated[StrictInt, Field(ge=0)],
-    ] = Field(min_length=1, max_length=100)
+        Annotated[StrictInt, Field(ge=UNKNOWN_ANSWER)],
+    ] = Field(min_length=1, max_length=100,
+              description="One answer per question ID. Use a zero-based choice index or -1 for 'I don't know' (zero points).")
     submissionKey: UUID
 
 
@@ -100,7 +102,9 @@ def _grade(form: dict, answers: dict[str, int], active_form: dict | None = None)
     score = 0
     for question in questions:
         index = answers[question["id"]]
-        if index >= len(question["choices"]):
+        if index == UNKNOWN_ANSWER:
+            continue
+        if not 0 <= index < len(question["choices"]):
             raise HTTPException(422, "Choice index is out of range.")
         score += int(index == question["correctIndex"])
     band = max(

@@ -173,6 +173,8 @@ def test_assigned_learner_can_read_active_form_without_creating_a_draft(signed_i
 
 
 @pytest.mark.parametrize(("answers", "score", "level", "slug", "project_version"), [
+    ({"a": -1, "b": -1}, 0, "beginner", "easy", 3),
+    ({"a": -1, "b": 2}, 1, "basic", "medium", 2),
     ({"a": 0, "b": 0}, 0, "beginner", "easy", 3),
     ({"a": 0, "b": 2}, 1, "basic", "medium", 2),
     ({"a": 1, "b": 2}, 2, "intermediate", "hard", 8),
@@ -221,6 +223,19 @@ def test_recorded_result_replays_only_for_identical_intent(signed_in, cursor, pa
         }
 
 
+@pytest.mark.parametrize(("first", "status"), [(-1, 200), (0, 409)])
+def test_replay_distinguishes_unknown_from_an_incorrect_choice(signed_in, cursor, first, status):
+    cursor.fetchone.side_effect = [
+        (*UNASSIGNED[:2], "medium", 2), (5, 1, "basic", "medium", 2, BODY["submissionKey"], '{"a":-1,"b":2}', None),
+    ]
+    body = {**BODY, "answers": {"a": first, "b": 2}}
+    response = signed_in.post("/api/placement/attempts", json=body, headers=HEADERS)
+    assert response.status_code == status
+    if status == 200:
+        assert (response.json()["score"], response.json()["maxScore"]) == (1, 2)
+    assert cursor.execute.call_count == 3
+
+
 def test_assigned_legacy_account_cannot_replace_assignment(signed_in, cursor):
     cursor.fetchone.side_effect = [(*UNASSIGNED[:2], "demo", 1), None]
     assert signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).status_code == 409
@@ -229,7 +244,8 @@ def test_assigned_legacy_account_cannot_replace_assignment(signed_in, cursor):
 
 @pytest.mark.parametrize("patch", [
     {"answers": {"a": 0}}, {"answers": {"a": 0, "c": 1}}, {"answers": {"a": 2, "b": 0}},
-    {"answers": {"a": 0, "b": -1}}, {"answers": {"a": True, "b": 0}}, {"answers": {"a": "0", "b": 0}},
+    {"answers": {"a": 0, "b": -2}}, {"answers": {"a": True, "b": 0}}, {"answers": {"a": "0", "b": 0}},
+    {"answers": {"a": -1, "b": None}}, {"answers": {"a": "-1", "b": 0}},
     {"answers": {}}, {"version": True}, {"version": 0}, {"submissionKey": "bad"}, {"userId": 33},
 ])
 def test_invalid_answers_or_spoofed_identity_cannot_assign(signed_in, cursor, patch):

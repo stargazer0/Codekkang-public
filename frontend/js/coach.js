@@ -169,9 +169,7 @@ function renderPlacementStep(body) {
   if (PLACE.idx === -1) {
     body.innerHTML = `
       <div class="placement-intro">
-        <p>안녕하세요, 저는 <strong>깡교수님</strong>이에요! 먼저 지금 실력을 살짝 볼게요. 틀려도 괜찮아요 — ${PLACE.data.allow_skip === false
-          ? "<strong>헷갈리면 가장 그럴듯한 답</strong>을 골라 주세요."
-          : "<strong>모르면 '모르겠어요'</strong>를 누르는 게 더 정확해요."}</p>
+        <p>안녕하세요, 저는 <strong>깡교수님</strong>이에요! 모르는 문제는 <strong>‘모르겠어요’</strong>를 골라 주세요. 그 문항은 0점으로 계산해요.</p>
         <div class="room-card-title">코딩 경험이 어느 정도예요?</div>
         <div class="tracer-options-grid placement-exp">${PLACE.data.experience.map((e, i) =>
           `<button class="tracer-option-card ${PLACE.experience === i ? "picked" : ""}" type="button" data-exp="${i}"><span class="opt-no">${i + 1}.</span><span>${escapeHtml(e)}</span></button>`).join("")}</div>
@@ -185,18 +183,20 @@ function renderPlacementStep(body) {
     return;
   }
   const q = qs[PLACE.idx];
+  const options = q.options.map((label, value) => ({ label, value }));
+  options.push({ label: "모르겠어요", value: -1 });
   body.innerHTML = `
     <div class="placement-progress"><i style="width:${Math.round(PLACE.idx / qs.length * 100)}%"></i></div>
     <div class="placement-q">
       <div class="quiz-card-head"><span class="code-mission-badge">${PLACE.idx + 1} / ${qs.length}</span>${q.level ? levelBadge({ 하: 1, 중: 2, 상: 3 }[q.level]) : ""}</div>
       <div class="tracer-question-banner">${escapeHtml(q.question)}</div>
       ${q.code ? codeBlock(q.code) : ""}
-      <div class="tracer-options-grid">${q.options.map((o, i) =>
-        `<button class="tracer-option-card" type="button" data-pick="${i}"><span class="opt-no">${i + 1}.</span><span>${escapeHtml(o)}</span></button>`).join("")}</div>
-      <div class="placement-nav">
-        ${PLACE.idx > 0 ? '<button class="btn btn-secondary" type="button" data-act="back">◀ 이전</button>' : "<span></span>"}
-        ${PLACE.data.allow_skip === false ? "" : '<button class="btn-clear" type="button" data-pick="-1">모르겠어요 →</button>'}
-      </div>
+      <div class="tracer-options-grid">${options.map(({ label, value }) => {
+        const picked = PLACE.answers[PLACE.idx] === value;
+        return `<button class="tracer-option-card${picked ? " picked" : ""}" type="button" data-pick="${value}" aria-pressed="${picked}">
+          <span class="opt-no" aria-hidden="true">${value === -1 ? "?" : value + 1 + "."}</span><span>${escapeHtml(label)}</span></button>`;
+      }).join("")}</div>
+      ${PLACE.idx > 0 ? '<div class="placement-nav"><button class="btn btn-secondary" type="button" data-act="back">◀ 이전</button></div>' : ""}
       ${q.attribution ? placementSourceHtml(q.attribution) : ""}
     </div>`;
   body.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => {
@@ -224,12 +224,13 @@ async function submitPlacement(body) {
     renderUserWidget(res.user);
     if (window.CcleCcleUI) CcleCcleUI.refreshDesktop();
     const M = res.recommend.method;
+    const unknownCount = PLACE.answers.filter(answer => answer === -1).length;
     body.innerHTML = `
       <div class="placement-result">
         <div class="coach-level-badge lv-${res.level}"><small>내 수준</small><strong>${escapeHtml(res.level_label)}</strong></div>
         <div>
           <div class="coach-level-title">${res.score} / ${res.max}점 · 난이도 '${escapeHtml(res.level_label)}'부터 시작해요</div>
-          <div class="room-note">${Object.entries(res.per_level).map(([k, v]) => `${k} ${v.correct}/${v.total}`).join(" · ")}</div>
+          <div class="room-note">${Object.entries(res.per_level).map(([k, v]) => `${k} ${v.correct}/${v.total}`).join(" · ")}${unknownCount ? ` · 모르겠어요 ${unknownCount}문항` : ""}</div>
         </div>
       </div>
       <div class="coach-method">

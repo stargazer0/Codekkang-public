@@ -1,0 +1,245 @@
+[
+  {
+    "id": "sp_stack",
+    "title": "스택",
+    "level": "하",
+    "level_num": 1,
+    "prompt": "스택이 무엇이고 언제 쓰는지 친구에게 설명하듯 말해보세요.",
+    "kind": "concept",
+    "checklist": [
+      "나중에 넣은 것이 먼저 나온다 (LIFO)",
+      "넣기 / 꺼내기 동작",
+      "입구가 한 곳 (맨 위)",
+      "실생활·프로그램 예시"
+    ],
+    "model_answer": "스택은 마지막에 넣은 항목을 먼저 꺼내는 후입선출(LIFO) 구조예요. 맨 위에 push로 추가하고 pop으로 꺼내요. 예를 들어 편집기의 실행 취소는 가장 최근 작업부터 되돌려요.",
+    "patterns": [
+      "후입선출|lifo|(?:나중|마지막|최근).{0,18}먼저",
+      "(?:추가|넣|push|append|삽입|쌓).{0,20}(?:꺼|pop|제거|삭제)",
+      "맨위|꼭대기|top|한쪽|한곳",
+      "취소|브라우저|뒤로가기|접시|예를들|괄호"
+    ]
+  },
+  {
+    "id": "sp_queue",
+    "title": "큐",
+    "level": "하",
+    "level_num": 1,
+    "prompt": "큐가 무엇이고 스택과 무엇이 다른지 말해보세요.",
+    "kind": "concept",
+    "checklist": [
+      "먼저 들어온 것이 먼저 나간다 (FIFO)",
+      "뒤로 들어와 앞으로 나감",
+      "파이썬 도구 deque",
+      "실생활·프로그램 예시"
+    ],
+    "model_answer": "큐는 먼저 들어온 것이 먼저 나가는 선입선출(FIFO) 구조로 뒤에 넣고 앞에서 꺼내요. 스택은 반대로 마지막에 넣은 것을 먼저 꺼내요. 예를 들어 대기 줄을 파이썬 deque의 append와 popleft로 구현할 수 있어요.",
+    "patterns": [
+      "선입선출|fifo|먼저.{0,12}먼저",
+      "뒤.{0,15}앞|앞.{0,15}뒤|append.{0,15}popleft",
+      "deque|덱",
+      "줄|예약|예를들|주문|대기"
+    ]
+  },
+  {
+    "id": "sp_dict",
+    "title": "딕셔너리",
+    "level": "하",
+    "level_num": 1,
+    "prompt": "딕셔너리가 무엇이고 리스트보다 좋은 점이 무엇인지 말해보세요.",
+    "kind": "concept",
+    "checklist": [
+      "키와 값의 쌍",
+      "키로 바로 찾는다",
+      "중괄호·꺼내는 방법",
+      "실생활·프로그램 예시"
+    ],
+    "model_answer": "딕셔너리는 키와 값을 쌍으로 저장해요. 예를 들어 scores = {'민수': 90}이면 scores['민수']로 바로 점수를 찾아요. 리스트에서 이름을 순서대로 찾는 것보다 보통 빠릅니다.",
+    "patterns": [
+      "키.{0,10}값|key.{0,10}value",
+      "바로|곧바로|빠르|o\\(1\\)|검색",
+      "중괄호|\\[|\\{|get\\(",
+      "예를들|점수|주소록|전화번호"
+    ]
+  },
+  {
+    "id": "sp_return",
+    "title": "print와 return의 차이",
+    "level": "하",
+    "level_num": 1,
+    "prompt": "함수에서 print와 return이 어떻게 다른지 말해보세요.",
+    "kind": "concept",
+    "checklist": [
+      "print는 화면에 보여주기만",
+      "return은 값을 돌려준다",
+      "return 값은 다시 쓸 수 있다",
+      "return을 만나면 함수가 끝난다"
+    ],
+    "model_answer": "print는 값을 화면에 출력하고 return은 함수 호출을 끝내고 결과를 돌려줘요. 예를 들어 return 3으로 받은 값을 변수에 저장해 다음 연산에 다시 쓸 수 있어요.",
+    "patterns": [
+      "print.{0,12}(출력|표시|화면|보여)",
+      "return.{0,25}(반환|돌려|결과)|반환값",
+      "재사용|저장|연산|다시",
+      "종료|끝|멈"
+    ]
+  },
+  {
+    "id": "sp_binary",
+    "title": "이진 탐색",
+    "level": "중",
+    "level_num": 2,
+    "prompt": "이진 탐색이 어떻게 동작하고 왜 빠른지 말해보세요.",
+    "kind": "concept",
+    "checklist": [
+      "정렬된 데이터가 필요",
+      "가운데와 비교",
+      "범위를 반으로 줄인다",
+      "시간 복잡도 O(log n)"
+    ],
+    "model_answer": "이진 탐색은 정렬된 배열의 가운데 값과 목표를 비교해요. 작거나 큰 쪽 절반을 제외하며 탐색 범위를 반으로 줄여서 시간 복잡도는 O(log n)이에요.",
+    "patterns": [
+      "정렬",
+      "가운데|중간|중앙|mid",
+      "절반|반씩|반으로|이등분",
+      "log|로그"
+    ]
+  },
+  {
+    "id": "sp_recursion",
+    "title": "재귀",
+    "level": "상",
+    "level_num": 3,
+    "prompt": "재귀 함수가 무엇이고 꼭 필요한 것이 무엇인지 말해보세요.",
+    "kind": "concept",
+    "checklist": [
+      "함수가 자기 자신을 부른다",
+      "멈추는 조건 (base case)",
+      "문제를 더 작게 만든다",
+      "호출 스택에 쌓인다"
+    ],
+    "model_answer": "재귀는 함수가 자기 자신을 호출해 더 작은 문제를 해결하는 방식이에요. 각 호출은 스택에 쌓여요. 종료 조건을 만나면 호출을 끝내고 결과를 차례로 돌려줘요.",
+    "patterns": [
+      "(자기|자신|스스로).{0,12}(호출|부르|불러)",
+      "종료|멈|기저|탈출|basecase",
+      "작[게은아]|줄|감소",
+      "스택|stack"
+    ]
+  },
+  {
+    "id": "sp_bfs",
+    "title": "너비 우선 탐색 (BFS)",
+    "level": "상",
+    "level_num": 3,
+    "prompt": "BFS로 미로의 최단 거리를 찾는 방법을 말해보세요.",
+    "kind": "concept",
+    "checklist": [
+      "가까운 곳부터 퍼져나간다",
+      "큐를 쓴다",
+      "방문 기록",
+      "걸음 수 = 최단 거리"
+    ],
+    "model_answer": "BFS는 시작점과 가까운 칸부터 큐에 넣어요. 처음 방문한 칸을 표시하고 거리를 1씩 늘려요. 한 칸의 비용이 같다면 도착점에 처음 닿았을 때의 걸음 수가 최단 거리예요.",
+    "patterns": [
+      "가까|인접|넓|한칸씩|레벨",
+      "큐|deque",
+      "방문|visited",
+      "최단|최소거리"
+    ]
+  },
+  {
+    "id": "sp_proj_grades",
+    "title": "우리 반 성적 리포트 설명하기",
+    "level": "하",
+    "level_num": 1,
+    "prompt": "의뢰인에게 내 프로그램을 소개하듯, 어떤 데이터를 어떤 그릇에 담았고 함수마다 무슨 일을 하는지 말해보세요.",
+    "kind": "project",
+    "checklist": [
+      "scores : 딕셔너리 {이름: [점수, ...]}",
+      "average(nums) 의 역할",
+      "grade(avg) 의 역할",
+      "top_student(scores) 의 역할",
+      "report(scores) 의 역할",
+      "프로그램의 목적"
+    ],
+    "model_answer": "성적 리포트는 scores 딕셔너리에 이름별 점수 리스트를 담아요. average는 평균, grade는 등급, top_student는 최고 점수를 받은 학생을 구해요. report는 이 결과를 한눈에 정리해요.",
+    "patterns": [
+      "scores|점수리스트",
+      "average|평균",
+      "grade|등급",
+      "top_student|최고|일등",
+      "report|정리",
+      "성적|리포트"
+    ]
+  },
+  {
+    "id": "sp_proj_todo",
+    "title": "실행 취소가 되는 할 일 앱 설명하기",
+    "level": "중",
+    "level_num": 2,
+    "prompt": "의뢰인에게 내 프로그램을 소개하듯, 어떤 데이터를 어떤 그릇에 담았고 함수마다 무슨 일을 하는지 말해보세요.",
+    "kind": "project",
+    "checklist": [
+      "tasks : 리스트 [할일, ...]",
+      "history : 스택 (리스트)",
+      "run_todo(commands) 의 역할",
+      "프로그램의 목적"
+    ],
+    "model_answer": "할 일 목록은 tasks 리스트에 할 일을 담아요. history 스택에 이전 상태를 저장해요. run_todo가 추가와 실행 취소 명령을 순서대로 처리하고 결과를 보여줘요.",
+    "patterns": [
+      "tasks|리스트",
+      "history|스택",
+      "run_todo|명령",
+      "취소|되돌"
+    ]
+  },
+  {
+    "id": "sp_proj_cafe",
+    "title": "카페 주문 대기열 시뮬레이터 설명하기",
+    "level": "중",
+    "level_num": 2,
+    "prompt": "의뢰인에게 내 프로그램을 소개하듯, 어떤 데이터를 어떤 그릇에 담았고 함수마다 무슨 일을 하는지 말해보세요.",
+    "kind": "project",
+    "checklist": [
+      "menu : 딕셔너리 {메뉴: 가격}",
+      "make_time : 딕셔너리 {메뉴: 분}",
+      "q : 큐 (deque)",
+      "order_total(items) 의 역할",
+      "finish_times(orders) 의 역할",
+      "프로그램의 목적"
+    ],
+    "model_answer": "카페의 주문 대기 시간을 계산하려고 menu와 make_time 딕셔너리에 메뉴별 가격과 제조 시간을 넣어요. 주문은 큐로 관리해요. order_total이 총액을 구하고 finish_times가 완료 시간을 계산해요.",
+    "patterns": [
+      "menu|가격",
+      "make_time|제조시간",
+      "큐|deque",
+      "order_total|총액",
+      "finish_times|완료시간",
+      "카페|주문대기"
+    ]
+  },
+  {
+    "id": "sp_proj_maze",
+    "title": "미로 최단 거리 내비게이션 설명하기",
+    "level": "상",
+    "level_num": 3,
+    "prompt": "의뢰인에게 내 프로그램을 소개하듯, 어떤 데이터를 어떤 그릇에 담았고 함수마다 무슨 일을 하는지 말해보세요.",
+    "kind": "project",
+    "checklist": [
+      "maze : 문자열 리스트 (2차원 격자)",
+      "q : 큐 (deque)",
+      "visited : 집합 {(행, 열)}",
+      "find(grid, ch) 의 역할",
+      "shortest_path(grid) 의 역할",
+      "프로그램의 목적"
+    ],
+    "model_answer": "미로에서 최단 거리를 찾으려고 maze에 격자를 담고 큐를 사용해요. visited 집합에 방문 좌표를 표시해요. find는 출발점과 도착점을 찾고 shortest_path는 BFS로 거리를 계산해요.",
+    "patterns": [
+      "maze|격자|2차원",
+      "큐|deque",
+      "visited|방문",
+      "find|출발",
+      "shortest_path|bfs",
+      "최단|미로"
+    ]
+  }
+]

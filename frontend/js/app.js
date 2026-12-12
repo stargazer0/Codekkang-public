@@ -923,9 +923,8 @@ function setupProfileUI() {
   document.getElementById("btn-logout").addEventListener("click", logout);
   // 바탕화면 '내 계정' 줄에서도 바로 프로필 · 로그아웃
   document.getElementById("w-btn-profile").addEventListener("click", () => openProfileModal());
-  document.getElementById("w-btn-logout").addEventListener("click", () => {
-    if (confirm("로그아웃할까요?")) logout();
-  });
+  // 브라우저 기본 확인창(confirm)은 환경에 따라 보이지 않을 수 있어 화면 안 확인창을 쓴다
+  document.getElementById("w-btn-logout").addEventListener("click", () => openLogoutConfirm(logout));
 }
 
 function refreshProfilePreview() {
@@ -1296,3 +1295,31 @@ async function loadLeague() {
   }
 }
 
+
+// 로그아웃 확인창 (XP 스타일, 끄기 창과 같은 모양)
+function openLogoutConfirm(onYes) {
+  let box = document.getElementById("kkang-logout");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "kkang-logout";
+    box.className = "kkang-shutdown";
+    document.body.appendChild(box);
+  }
+  box.innerHTML = `
+    <div class="kkang-off-dialog" role="dialog" aria-modal="true" aria-labelledby="kkang-logout-title">
+      <div class="kkang-off-head"><span id="kkang-logout-title">로그아웃</span></div>
+      <div class="kkang-off-body kkang-confirm-body"><p>로그아웃할까요?<br><small>학습 기록은 계정에 그대로 저장돼요.</small></p></div>
+      <div class="kkang-off-foot">
+        <button type="button" class="btn btn-secondary" data-act="no">취소</button>
+        <button type="button" class="btn btn-submit" data-act="yes">로그아웃</button>
+      </div>
+    </div>`;
+  box.hidden = false;
+  const close = () => { box.hidden = true; document.removeEventListener("keydown", onKey); };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  box.addEventListener("click", (e) => { if (e.target === box) close(); }, { once: true });
+  box.querySelector('[data-act="no"]').addEventListener("click", close);
+  box.querySelector('[data-act="yes"]').addEventListener("click", () => { close(); onYes(); });
+  box.querySelector('[data-act="yes"]').focus();
+}

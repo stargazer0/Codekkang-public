@@ -58,7 +58,7 @@ async function renderPlan() {
   view.innerHTML = `
     <div class="coach-plan">
       <section class="coach-level card">
-        <div class="coach-level-badge lv-${lv}"><small>내 수준</small><strong>${escapeHtml(R.level)}</strong></div>
+        <div class="coach-level-badge lv-${lv || 0}${String(R.level || "").length > 2 ? " is-text" : ""}"><small>내 수준</small><strong>${escapeHtml(R.level)}</strong></div>
         <div class="coach-level-info">
           <div class="coach-level-title">${R.overall === null ? "아직 판단할 기록이 없어요" : `종합 점수 ${R.overall}점`}</div>
           <div class="room-note">판단 근거: ${escapeHtml(R.level_source)}${R.weakest ? ` · 가장 보완할 부분: <strong>${escapeHtml(R.weakest)}</strong>` : ""}</div>

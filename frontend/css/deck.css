@@ -679,7 +679,7 @@ body[data-theme="night"] .recommend-card .rec-desc { color: var(--text-muted); }
 .tutorial-modal-content { height: min(580px, calc(100vh - 32px)); height: min(580px, calc(100dvh - 32px)); overflow: hidden; }
 .tutorial-modal-content .tutorial-body { flex: 1; min-height: 0; overflow-y: auto; }
 .tutorial-modal-content .tutorial-dots, .tutorial-modal-content .tutorial-nav { flex: none; }
-.tutorial-nav [data-act="next"] { min-width: 118px; justify-content: center; }
+.tutorial-nav [data-act="prev"], .tutorial-nav [data-act="next"] { min-width: 108px; justify-content: center; }
 .tut-slide { animation-name: tutFade; }
 @keyframes tutFade { from { opacity: 0; } }
 
@@ -1010,3 +1010,12 @@ body[data-theme="night"] .freeze-count { color: #8fb4ff; }
 
 /* 튜토리얼: 아이콘이 없는 줄은 앞 빈자리를 없앤다 */
 .tut-ic:empty { display: none; }
+
+/* 깡교수 코치: 레벨 테스트 전처럼 긴 글자는 작게 */
+.coach-level-badge.lv-0 { color: var(--muted, #5b6170); background: var(--card); }
+.coach-level-badge.is-text strong { font-size: 18px; line-height: 1.25; text-align: center; word-break: keep-all; padding: 0 4px; }
+
+/* 로그아웃 확인창 */
+.kkang-confirm-body p { margin: 0; color: #fff; font: 800 17px var(--font-sans, inherit); text-align: center; line-height: 1.6; }
+.kkang-confirm-body small { font-weight: 600; font-size: 13px; opacity: .9; }
+.kkang-off-foot { gap: 8px; }

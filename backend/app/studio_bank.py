@@ -71,22 +71,31 @@ def save_public(level, card):
         return offer(cursor, level, card)
 
 
+def _valid_step(step):
+    return (isinstance(step, dict) and set(step) == _STEP
+            and all(isinstance(step[k], str) and step[k].strip() for k in _STEP - {"cases"})
+            and isinstance(step["cases"], list) and bool(step["cases"])
+            and all(isinstance(c, dict) and set(c) == {"args", "output"} and isinstance(c["args"], list)
+                    for c in step["cases"]))
+
+
 def _eligible(card):
     if not isinstance(card, dict) or set(card) != _CARD or card["version"] != 3 or card["kind"] != "progressive":
         return False
-    if (not isinstance(card["themeInterest"], str) or card["themeInterest"] not in TOPICS
-            or not isinstance(card["reason"], str) or "최근 복습한" in card["reason"]):
+    if not all(isinstance(card[k], str) and card[k].strip() for k in ("title", "summary", "themeInterest", "reason")):
+        return False
+    if card["themeInterest"] not in TOPICS or "최근 복습한" in card["reason"]:
         return False
     meta = card.get("generation")
-    if not isinstance(meta, dict) or set(meta) - _META or not meta.get("operationKey"):
+    if (not isinstance(meta, dict) or set(meta) - _META
+            or not isinstance(meta.get("operationKey"), str) or not 1 <= len(meta["operationKey"]) <= 64):
         return False
     try:
         ids = {UUID(meta[key]) for key in ("request_id", "titleReviewId", "reviewId")}
-        return (len(ids) == 3 and len(card["steps"]) == 3 and len(card["steps"][-1]["cases"]) >= 3
-                and all(set(s) == _STEP and s["cases"] and all(set(c) == {"args", "output"} for c in s["cases"])
-                        for s in card["steps"])
-                and len(card["scenarios"]) == 1 and set(card["scenarios"][0]) == {"input", "output"}
-                and bool(card["title"]))
+        return (len(ids) == 3 and isinstance(card["steps"], list) and len(card["steps"]) == 3
+                and all(_valid_step(s) for s in card["steps"]) and len(card["steps"][-1]["cases"]) >= 3
+                and isinstance(card["scenarios"], list) and len(card["scenarios"]) == 1
+                and isinstance(card["scenarios"][0], dict) and set(card["scenarios"][0]) == {"input", "output"})
     except (AttributeError, KeyError, TypeError, ValueError):
         return False
 

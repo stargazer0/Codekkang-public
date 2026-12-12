@@ -371,4 +371,8 @@ async def worker():
                 continue
         except DatabaseUnavailable:
             pass  # Web readiness and the durable queue recover independently.
+        except Exception as error:
+            # One failed job must not permanently stop either queue. The lease
+            # or topic cooldown allows recovery, and cancellation still exits.
+            log.warning("Studio worker will retry error=%s", type(error).__name__)
         await asyncio.sleep(3)

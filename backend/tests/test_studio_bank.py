@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from backend.app import studio_bank, studio_candidate_pool as pool, studio_content
 from backend.app.main import app
-from backend.tests.test_studio_ai_supply import SIX, backlog, queued
+from backend.tests.test_studio_ai_supply import SIX, SORTED, backlog, queued
 from backend.tests.test_studio_candidate_round import HEADERS, SESSION, ROUND, revealed_cards
 from backend.tests.test_studio_content import provider
 from backend.tests.test_studio_live_api import cursor, studio_db
@@ -52,12 +52,14 @@ def test_bank_available_on_first_saved_round_and_reroll_with_live_refill(queued,
         first = client.post(ROUND, json={}).raise_for_status().json()["round"]
         with queued.connection:
             queued.execute("UPDATE studio_candidate_pools SET queued_at='2000-01-01' WHERE user_id=31")
-        provider(monkeypatch, SIX.copy())
+        # The first three random local cards can already include a list sum.
+        # Sorting cannot collide with those initial operations.
+        provider(monkeypatch, [SORTED])
         assert asyncio.run(pool._prepare_next())
         assert client.get(ROUND).json()["round"] == first
         path = "/api/studio/" + first["candidates"][0]["id"] + "/reroll"
         new = client.post(path, json={}).raise_for_status().json()["round"]
-        assert new["candidates"][0]["title"] == SIX[0]["title"]
+        assert new["candidates"][0]["title"] == SORTED["title"]
         assert client.post(path, json={}).json()["round"] == new
         assert queued.execute("SELECT COUNT(*) FROM studio_ai_seen").fetchone() == (1,)
 
@@ -170,3 +172,39 @@ def test_no_unexpected_learner_fields_can_be_shared(queued, monkeypatch):
         assert not studio_bank.offer(queued, "BEGINNER", {**card, "progress": ["private"]})
         card["steps"][0]["code"] = "private"
         assert not studio_bank.offer(queued, "BEGINNER", card)
+
+
+@pytest.mark.parametrize("field,value", [("title", 42), ("steps", []), ("scenarios", [{}])])
+def test_malformed_shared_entry_does_not_hide_valid_neighbors(queued, monkeypatch, field, value):
+    prepare_six(queued, monkeypatch)
+    raw, = queued.execute("SELECT snapshot_json FROM studio_ai_bank WHERE id=1").fetchone()
+    card = json.loads(raw)
+    with queued.connection:
+        queued.execute("UPDATE studio_ai_bank SET snapshot_json=%s WHERE id=1", (json.dumps(card | {field: value}),))
+    with TestClient(app, cookies=OTHER, headers=HEADERS) as client:
+        cards = revealed_cards(client, {"interest": "음악"}, 3)
+    assert {q["title"] for q in SIX[1:]} <= {c["title"] for c in cards}
+
+
+def test_worker_recovers_from_unexpected_bank_error_and_remains_cancellable(monkeypatch):
+    attempts = []
+
+    async def no_pending():
+        return False
+
+    async def fail_then_cancel():
+        attempts.append(True)
+        if len(attempts) == 1:
+            raise ValueError("unexpected upstream data")
+        raise asyncio.CancelledError
+
+    async def pause(seconds):
+        assert seconds > 0
+
+    monkeypatch.setattr(pool, "configured_client", lambda: object())
+    monkeypatch.setattr(pool, "_prepare_next", no_pending)
+    monkeypatch.setattr(pool, "_prepare_bank", fail_then_cancel)
+    monkeypatch.setattr(asyncio, "sleep", pause)
+    with pytest.raises(asyncio.CancelledError):
+        asyncio.run(pool.worker())
+    assert len(attempts) == 2

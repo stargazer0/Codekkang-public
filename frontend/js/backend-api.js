@@ -250,7 +250,7 @@
     return ok(res.data);
   }
 
-  // 배정 프로젝트 단계의 AI 힌트 (AI 서버가 없으면 백엔드가 기본 힌트를 준다)
+  // 이전 클라이언트용 배정 프로젝트 힌트 조회 (저장된 내용만 반환)
   async function courseHint(id, b) {
     const c = parseCourse(id);
     if (!c) return fail(404, "프로젝트를 찾을 수 없어요.");

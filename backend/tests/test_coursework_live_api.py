@@ -29,6 +29,8 @@ def test_live_generate_grade_retry_and_replay(monkeypatch, cursor):
         step = payload["step"]
         calls.append(step)
         envelope = provider_response(step, payload).json()
+        if step == "generate":
+            envelope["result"]["hints"] = ["합계를 보관할 변수를 떠올리세요."]
         if step == "grade":
             row = cursor.execute("""SELECT status, test_result FROM codegang.problem_attempts
                 WHERE submitted_answer=%s""", (payload["submission"],)).fetchone()
@@ -58,6 +60,9 @@ def test_live_generate_grade_retry_and_replay(monkeypatch, cursor):
         assert generated.status_code == 200 and generated.headers["X-Coursework-Source"] == "codegang-v1.2"
         assignment = generated.json()["assignment"]
         key = assignment["id"]
+        assert assignment["hints"] == ["합계를 보관할 변수를 떠올리세요."]
+        assert client.get("/api/coursework/current").json()["assignment"]["hints"] == assignment["hints"]
+        assert calls == ["generate", "rubric"]
         assert assignment["status"] == "ready" and "tests" not in assignment
         assert client.post(generate, json={"concept": "함수"}).json() == generated.json()
         submit = f"/api/coursework/{key}/submit"

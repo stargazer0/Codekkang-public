@@ -42,7 +42,7 @@ def stored(monkeypatch):
               "preview": {"input": ["별", "별"], "output": 2},
               "steps": [{"title": f"단계 {n}", "instructions": "변환 함수를 작성하세요.",
                          "starterCode": "def transform(data):\n    pass",
-                         "examples": [{"input": [["별"]], "output": 1}]} for n in (1, 2)]}
+                         "hints": ["항목을 세어 보세요."], "examples": [{"input": [["별"]], "output": 1}]} for n in (1, 2)]}
     monkeypatch.setattr(studio.studio_content, "public_project", lambda snapshot: public)
     return studio.StoredProject(KEY, "음악", "candidate", {"model_answer": "private"}, [], None)
 

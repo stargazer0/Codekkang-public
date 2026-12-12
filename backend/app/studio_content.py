@@ -12,6 +12,7 @@ from time import monotonic
 from uuid import uuid4
 
 from .integrations import coursework_runner as runner
+from .learning_hints import safe_hints
 from .studio_rules import grading_rules
 from .studio_interest import candidate_topics
 from .studio_review import check_meaning, review_candidate
@@ -262,6 +263,7 @@ def _analysis(result, concept_list):
         instructions += f"\n계산 규칙\n{rule}"
     return {
         "title": problem["title"], "story": problem["story"], "intent": instructions,
+        "hints": safe_hints(result.get("hints"), solution=exercise["solution"]),
         "concept": problem["concept"], "starter": exercise["starter_code"], "functionName": fn.name, "cases": cases,
     }
 
@@ -571,7 +573,7 @@ def _learning_project(core, interest, weak, meta):
     inputs = dict(zip((a.arg for a in runner.function(core["starter"]).args.args), preview["args"]))
     return {"version": 3, "kind": "progressive", "title": core["title"], "summary": core["story"],
             "themeInterest": interest, "reason": f"관심사 ‘{interest}’에서 사용하는 문제입니다. {reason}",
-            "steps": stages,
+            "steps": stages, "hints": core["hints"],
             "scenarios": [{"input": inputs, "output": preview["output"]}], "generation": meta}
 
 
@@ -579,6 +581,13 @@ def public_project(snapshot):
     steps = []
     for step in snapshot["steps"]:
         public = {key: step[key] for key in ("title", "instructions", "starterCode")}
+        # Older beginner snapshots embedded a local hint in every instruction.
+        legacy = re.search(r"(?m)^힌트 · ([^\n]+)\n?", public["instructions"])
+        hints = step.get("hints", snapshot.get("hints"))
+        if legacy:
+            public["instructions"] = public["instructions"].replace(legacy.group(), "").rstrip()
+            hints = hints or [legacy[1]]
+        public["hints"] = safe_hints(hints)
         public["examples"] = [{"input": c["args"], "output": c["output"]} for c in step["cases"][:2]]
         steps.append(public)
     return {key: snapshot[key] for key in ("title", "summary", "reason")} | {

@@ -19,6 +19,7 @@ from ..coursework_store import enabled as _live_enabled
 from ..concept_catalog import coursework_concept_names
 from ..database import DatabaseUnavailable, transaction
 from ..integrations import coursework_ai, coursework_cpython
+from ..learning_hints import assignment_hints
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_learner, mutation, require_token
 
 
@@ -131,6 +132,7 @@ class CourseworkAssignment(BaseModel):
     intent: str
     signature: str
     starter_code: str
+    hints: list[str]
     status: Literal["ready", "grading", "retryable", "graded"]
     submission_code: str | None
     grade: CourseworkGrade | None
@@ -159,7 +161,7 @@ class StoredAssignment:
         return CourseworkCurrent(assignment=CourseworkAssignment(
             id=self.id, concept=problem["concept"], title=problem["title"], story=problem["story"], intent=problem["intent"],
             signature=problem["signature"], starter_code=self.snapshot["starter_code"],
-            status=status, submission_code=self.code,
+            hints=assignment_hints(self.snapshot), status=status, submission_code=self.code,
             grade=CourseworkGrade.public(self.grade) if self.grade is not None else None,
         ))
 
@@ -209,7 +211,7 @@ def _archived_assignment(digest, key=None, replay=None):
                    p.function_signature, p.code_template, a.submitted_answer,
                    CASE WHEN a.status='GRADING' AND COALESCE(s.lease_until > UTC_TIMESTAMP(6),0)=0
                         THEN 'FAILED' ELSE a.status END,
-                   a.score, a.verdict, a.feedback
+                   a.score, a.verdict, a.feedback, j.prompt_input
             FROM coursework_rehearsal.migration_assignments m
             JOIN coursework_rehearsal.migration_users u ON u.legacy_user_id=m.legacy_user_id
             JOIN codegang.projects j ON j.project_id=m.project_id AND j.created_for=u.user_id
@@ -237,7 +239,7 @@ def _archived_assignment(digest, key=None, replay=None):
         if key is not None:
             raise HTTPException(404, "Assignment not found.")
         return CourseworkCurrent(assignment=None)
-    assignment_id, concept, title, story, intent, signature, starter, code, status, score, verdict, feedback = row
+    assignment_id, concept, title, story, intent, signature, starter, code, status, score, verdict, feedback, raw = row
     if earlier:
         code, score, verdict, feedback = earlier
         status = "GRADED"
@@ -249,8 +251,8 @@ def _archived_assignment(digest, key=None, replay=None):
         raise HTTPException(409, "Only a previously graded answer can be replayed in this frozen rehearsal.")
     return CourseworkCurrent(assignment=CourseworkAssignment(
         id=assignment_id, concept=concept, title=title, story=story, intent=intent, signature=signature,
-        starter_code=starter, status={None: "ready", "GRADING": "grading", "FAILED": "retryable",
-                                      "GRADED": "graded"}[status],
+        starter_code=starter, hints=assignment_hints(json.loads(raw) if raw else {}),
+        status={None: "ready", "GRADING": "grading", "FAILED": "retryable", "GRADED": "graded"}[status],
         submission_code=code, grade=grade,
     ))
 
@@ -380,6 +382,7 @@ async def generate(token: SessionToken, body: GenerateRequest, response: Respons
     user_id, key, context = work
     try:
         snapshot = await coursework_ai.generate_coursework(**context)
+        snapshot["problem"]["hints"] = assignment_hints(snapshot)
     except coursework_ai.CourseworkError as error:
         _log_failure(error)
         await run_in_threadpool(_finish_generation, user_id, key, lease, None)

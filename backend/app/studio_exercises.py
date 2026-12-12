@@ -137,12 +137,10 @@ def alternatives(topic, level):
         scenario = scenarios[exercise.scenario]
         signature = exercise.solution.splitlines()[0]
         instruction = f"입력 자료는 {scenario.measure} 기록입니다. {exercise.task}"
-        if level == "BEGINNER":
-            instruction += f"\n힌트 · {exercise.hint}"
         core = {
             "title": f"{scenario.title} · {exercise.title}",
             "story": f"‘{topic}’ 프로젝트. {scenario.measure} 기록을 분석합니다. {exercise.task}",
-            "intent": instruction,
+            "intent": instruction, "hints": [exercise.hint],
             "concept": exercise.concept,
             "starter": signature + "\n    pass",
             "functionName": signature[4:signature.index("(")],

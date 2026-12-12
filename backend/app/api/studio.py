@@ -54,6 +54,7 @@ class StudioStep(BaseModel):
     instruction: str
     starterCode: str
     examples: list[Example]
+    hints: list[str]
     code: str | None
     passed: bool
     feedback: str | None
@@ -114,7 +115,7 @@ class StoredProject:
             steps.append(StudioStep(
                 number=index + 1, title=item["title"], instruction=item["instructions"],
                 starterCode=item["starterCode"], code=attempt.get("code"), feedback=attempt.get("feedback"),
-                passed=attempt.get("passed", False), examples=examples,
+                passed=attempt.get("passed", False), examples=examples, hints=item["hints"],
             ))
             if (self.snapshot.get("kind") == "progressive" and not attempt and 0 < index <= len(self.progress)
                     and self.progress[index - 1]["passed"]):

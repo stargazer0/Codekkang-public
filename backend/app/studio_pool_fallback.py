@@ -138,12 +138,10 @@ def _snapshot(topic, level, scenario, exercise):
     signature = exercise.scaffold.splitlines()[0]
     examples = [test_case(source) for source in exercise.tests]
     title, overview, instruction, hint = _copy(scenario, exercise)
-    if level == "BEGINNER":
-        instruction += f"\n힌트 · {hint}"
     core = {
         "title": f"{scenario.title} · {title}",
         "story": f"‘{topic}’ 프로젝트. {overview}",
-        "intent": instruction,
+        "intent": instruction, "hints": [hint],
         "concept": _CONCEPTS[exercise.concept_id],
         "starter": signature + "\n    pass",
         "functionName": examples[0][0],

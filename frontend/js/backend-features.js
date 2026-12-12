@@ -7,7 +7,6 @@
 //      AI 맞춤 프로젝트     GET/POST /api/studio/round · /{id}/reroll · /{id}/save · /{id}/start · /{id}/steps/{n}/submit
 //      개념 연습 과제       GET /api/coursework/current · /concepts · POST /generate · /{id}/submit
 //   2) 배정 프로젝트의 단계 화면 (mountCourse)
-//      AI 힌트             POST /api/projects/bk:…/hint      → POST /api/hints
 //      내 말로 설명하기      GET/POST /api/projects/bk:…/explain → /api/explanation-attempts
 // 실제 백엔드에 연결됐을 때(백엔드 프로젝트 목록이 있을 때)만 보인다. 요청 변환은 backend-api.js 가 맡는다.
 
@@ -26,6 +25,16 @@
   };
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const errorHtml = (err) => `<div class="room-note bk-error">${escapeHtml(err.message)}</div>`;
+
+  // 출제할 때 저장한 힌트를 순서대로 연다. 폼이나 편집기를 다시 그리지 않는다.
+  function renderHints(hints) {
+    if (!Array.isArray(hints)) return "";
+    return hints.reduceRight((next, hint, index) => {
+      const label = hints.length === 1 ? "힌트 보기" : `${index + 1}단계 힌트 보기`;
+      return `<details class="bk-hint"><summary>${label}</summary>
+        <div class="game-hint-box">${fmt(hint)}</div>${next}</details>`;
+    }, "");
+  }
 
   function codeEditor(code, label) {
     return `<div class="editor-container code-mission-editor"><textarea class="code-textarea" data-role="code" spellcheck="false" aria-label="${escapeHtml(label)}">${escapeHtml(code || "")}</textarea></div>`;
@@ -320,6 +329,7 @@
         <p>${fmt(current.instruction)}</p>
         ${current.examples.length ? `<div class="card room-card"><div class="room-card-title">📋 예시</div>${current.examples.map(e =>
           `<div class="room-note">입력 <code>${escapeHtml(e.input)}</code> → 출력 <code>${escapeHtml(e.output)}</code></div>`).join("")}</div>` : ""}
+        ${renderHints(current.hints)}
         ${codeEditor(current.code || current.starterCode, `${current.number}단계 코드`)}
         <div class="code-mission-actions"><span class="spacer"></span><button class="btn btn-run" type="button" data-act="submit">채점하기 ▶</button></div>
         ${current.feedback ? `<div class="tracer-explanation is-wrong"><div class="exp-title">❌ 아직 통과하지 못했어요</div><div class="exp-body">${fmt(current.feedback)}</div></div>` : ""}
@@ -413,6 +423,7 @@
       <div class="note-title">${escapeHtml(a.title)} <span class="concept-pill">${escapeHtml(a.concept)}</span></div>
       <p>${fmt(a.story)}</p>
       <div class="room-note">만들 함수: <code>${escapeHtml(a.signature)}</code> · ${escapeHtml(a.intent)}</div>
+      ${renderHints(a.hints)}
       ${codeEditor(a.submission_code || a.starter_code, "과제 코드")}
       <div class="code-mission-actions"><span class="spacer"></span>
         <button class="btn btn-run" type="button" data-act="submit" ${grading ? "disabled" : ""}>${grading ? "채점 중..." : "제출하기 ▶"}</button></div>
@@ -445,19 +456,6 @@
   /* ---------------- 배정 프로젝트 단계 화면 ---------------- */
 
   function mountCourse(view, C) {
-    const hintBtn = view.querySelector('[data-act="ai-hint"]');
-    if (hintBtn) hintBtn.addEventListener("click", async () => {
-      hintBtn.disabled = true;
-      try {
-        const res = await api(`/api/projects/${encodeURIComponent(C.id)}/hint`, { method: "POST", body: { questionId: C.quiz.id } });
-        view.querySelector('[data-role="ai-hint"]').innerHTML =
-          `<p>${fmt(res.hint)}</p><small class="text-dim">${res.source === "ai" ? "AI가 만든 힌트" : "기본 힌트 (AI 서버가 꺼져 있어요)"}</small>`;
-      } catch (err) {
-        showToast(escapeHtml(err.message), "error");
-      } finally {
-        hintBtn.disabled = false;
-      }
-    });
     const box = view.querySelector('[data-role="explain"]');
     if (box && C.explanation) renderExplain(box, C);
   }
@@ -528,5 +526,5 @@
     }
   }
 
-  window.BackendFeatures = { mountHome, mountCourse, renderStudioShelf };
+  window.BackendFeatures = { mountHome, mountCourse, renderStudioShelf, renderHints };
 })();

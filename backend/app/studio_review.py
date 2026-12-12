@@ -13,6 +13,11 @@ from .integrations.coursework_ai import CourseworkError, RejectedExercise, Rejec
 
 CRITERIA = {"제목과 결과의 일치": 25, "지문과 풀이의 일치": 25, "주제와 입력값의 타당성": 25, "채점 예시의 일치": 25}
 PAIR_CRITERION = "두 후보 풀이의 차이"
+REVIEW_FORMAT = (
+    "\n내부 검수용 JSON입니다. 모든 기준을 개별 검증하고 항목별 reason에는 대조한 핵심 근거만 한 구절로 쓰세요. "
+    "감점 시 구체적인 반례와 수정 방법을 남기세요. feedback은 짧은 두 문장으로 요약하세요. "
+    "문체 개선은 대상이 아닙니다. 개선점이나 복습할 개념이 없으면 각각 빈 배열을 쓰세요."
+)
 
 
 def _echoes_parameter(fn, parameter):
@@ -155,7 +160,6 @@ async def review_candidate(client, interest, level, result, project, previous_fn
         "submission": ast.unparse(source),
         "run_result": {"type": "run", "status": "ok", "stdout": "\n".join(examples[:4])},
     }
-    title_id = await _require_pass(client, title_payload, title_rubric)
     evidence = {"관심사": interest, "제목": project["title"], "지문과 계산 규칙": step["instructions"],
                 "실제 함수 호출과 기대값": examples}
     rubric = CRITERIA
@@ -173,17 +177,33 @@ async def review_candidate(client, interest, level, result, project, previous_fn
                               "학교 수준의 명시적인 단순화는 허용합니다. 문체·구현 취향은 감점하지 마세요. "
                               "구체적인 모순이 있으면 해당 항목을 감점하고 reason에 반례와 수정 방법을 짧게 적으세요."},
         "criteria": [{"item": item, "points": points} for item, points in rubric.items()],
-        "submission": result["solution"],
+        # The grader echoes the submission in fixed_code. Send the executable
+        # body without the duplicate private docstring, keeping all learner text above.
+        "submission": title_payload["submission"],
         "run_result": {"type": "tests", "passed": len(step["cases"]), "total": len(step["cases"]), "failures": []},
     }
     if previous_fn is not None:
         payload["problem"]["intent"] += ("\n두 후보의 학습 목표를 각각 한 문장으로 설명해 비교하세요. "
             "변수·입력 개수·초깃값·임계값·출력 위치/값만 바꾸고 같은 계산이면 두 후보 풀이의 차이를 0점으로 주세요. "
             "반복문을 같이 쓰더라도 검색·정렬·합산 등 학생이 구현할 핵심 판단이 다르면 통과입니다.")
-    return {"titleReviewId": title_id, "reviewId": await _require_pass(client, payload, rubric)}
+    # The blind reader and full reviewer never see each other's evidence or
+    # verdicts. Only a pair of independently validated passes may be published.
+    checks = [
+        asyncio.create_task(_require_pass(client, title_payload, title_rubric)),
+        asyncio.create_task(_require_pass(client, payload, rubric)),
+    ]
+    try:
+        title_id, review_id = await asyncio.gather(*checks)
+        return {"titleReviewId": title_id, "reviewId": review_id}
+    finally:
+        # gather propagates the first failure without stopping its sibling.
+        for check in checks:
+            check.cancel()
+        await asyncio.gather(*checks, return_exceptions=True)
 
 
 async def _require_pass(client, payload, rubric):
+    payload["problem"]["intent"] += REVIEW_FORMAT
     for attempt in range(2):
         review_id = str(uuid4())
         try:

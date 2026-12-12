@@ -95,15 +95,13 @@ def test_running_worker_serves_reroll_without_replaying_consumed_cards(queued, m
         started, resume = asyncio.Event(), asyncio.Event()
 
         class Delayed:
-            generations = 0
-
-            async def request(self, step, *args, **kwargs):
-                if step == "generate":
-                    self.generations += 1
-                    if self.generations == 2:
-                        started.set()
-                        await resume.wait()
-                return await upstream.request(step, *args, **kwargs)
+            async def request(self, step, body, **kwargs):
+                # Draft 2 can now start before card 1 is published. Its reviews
+                # still wait for that commit, so pause them during the reroll.
+                if step == "grade" and "def order(" in body["submission"]:
+                    started.set()
+                    await resume.wait()
+                return await upstream.request(step, body, **kwargs)
 
         monkeypatch.setattr(studio, "configured_client", Delayed)
 
@@ -171,6 +169,9 @@ def test_ai_checks_still_reject_wrong_expected_value_and_failed_review(queued, m
         return result
 
     wrong = {**TOTAL, "tests": [*TOTAL["tests"], "assert duration([4]) == 18"]}
-    provider(monkeypatch, [wrong, LONGEST, RANGE, httpx.Response(401)], review)
+    # SORTED was drafted against a rejected predecessor. Never publish it or
+    # use it to satisfy the repair request for the original slot.
+    calls = provider(monkeypatch, [wrong, LONGEST, SORTED, RANGE, httpx.Response(401)], review)
     assert asyncio.run(pools._prepare_next())
+    assert "반환값이 제목과 다릅니다." in calls[3]["repair_feedback"]
     assert backlog(queued)[1] == [RANGE["title"]]

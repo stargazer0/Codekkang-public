@@ -231,6 +231,17 @@ def _claim():
     return PreparationJob(*row[:4], lease, json.loads(row[4]) if row[4] else [])
 
 
+def _can_prefetch(job):
+    """Do not spend another inference slot when a learner is waiting."""
+    with transaction() as cursor:
+        cursor.execute("""
+            SELECT 1 FROM studio_candidate_pools
+            WHERE user_id=%s AND pool_id=%s AND lease_token=%s AND lease_until>UTC_TIMESTAMP(6)
+            AND NOT EXISTS (SELECT 1 FROM studio_candidate_pools WHERE job_status='queued')
+        """, (job.user_id, job.pool_id, job.lease_token))
+        return cursor.fetchone() is not None
+
+
 def _append(job, card):
     """Save one reviewed card and tell the generator whether to keep this turn."""
     with transaction() as cursor:
@@ -289,10 +300,13 @@ async def _prepare_next():
         async def save(card):
             return await run_in_threadpool(_append, job, card)
 
+        async def can_prefetch():
+            return await run_in_threadpool(_can_prefetch, job)
+
         needed = POOL_SIZE - len(job.pending)
         if needed:
             snapshots = await studio_content.generate_candidates(
-                job.interest, job.level, weak, job.pool_id, count=needed, on_candidate=save,
+                job.interest, job.level, weak, job.pool_id, count=needed, on_candidate=save, can_prefetch=can_prefetch,
                 is_recent=lambda card: not studio_rotation._card_keys(card).isdisjoint(excluded),
             )
             if not snapshots:

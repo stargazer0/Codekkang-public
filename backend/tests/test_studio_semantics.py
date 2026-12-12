@@ -224,5 +224,6 @@ def test_title_only_review_cannot_borrow_the_answer_from_the_description(monkeyp
     fn = EXERCISE["signature"].split("(")[0].split()[-1]
     assert f"{fn}([" in seen[0]["run_result"]["stdout"]
     assert "[[" not in seen[0]["run_result"]["stdout"]
-    assert f"{fn}([" in seen[2]["problem"]["story"]
+    full = next(r for r in seen if r["request_id"] == first["generation"]["reviewId"])
+    assert f"{fn}([" in full["problem"]["story"]
     assert seen[0]["request_id"] not in (first["generation"]["titleReviewId"], second["generation"]["titleReviewId"])

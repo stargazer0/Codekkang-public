@@ -13,6 +13,7 @@ from uuid import uuid4
 
 from .integrations import coursework_runner as runner
 from .studio_rules import grading_rules
+from .studio_interest import candidate_topics
 from .studio_review import check_meaning, review_candidate
 from .studio_store import step_assertions
 from .integrations.coursework_ai import (
@@ -40,6 +41,12 @@ RUNNER_SYNTAX_GUIDE = (
     f"호출은 {', '.join(sorted(runner.BUILTINS))}, 메서드는 list.append만 지원합니다. "
     "while, break, continue, raise, 타입 검사, f-string, 언패킹, 컴프리헨션, 슬라이싱, dict/set은 쓰지 마세요."
 )
+POOL_CONTRACT = (
+    "단일 def, 작은 정수·1차원 정수 리스트만. 변수 하나씩 대입, 산술·비교·인덱싱, if/else, for, return, "
+    "abs, len, min, max, range, sorted, sum, list.append만 사용하세요. 슬라이싱·컴프리헨션·언패킹은 금지합니다. "
+    "서로 다른 입력 5개를 assert 함수명(입력) == 기대값 형식으로 쓰고 반환값과 자료형을 확인하세요. "
+    "짧고 명확한 함수명과 작은 예시를 쓰고 docstring은 예시 2개를 포함해 한 줄로 요약하세요."
+)
 POOL_GOALS = (
     "두 기록의 차이를 비교해 어느 쪽이 목표에 더 가까운지 판정",
     "순서대로 변하는 잔량이 처음 한도를 벗어나는 위치 찾기",
@@ -61,10 +68,10 @@ def _pool_instructions(goal):
     # unrestricted Python problem type. Send the Studio contract from attempt one.
     return (
         f"가상 프로젝트 출제 조건입니다. 관심사에 어울리는 구체적인 상황에서 다음 목표를 응용하세요. {goal}.\n"
-        f"{RUNNER_SYNTAX_GUIDE}\n"
-        "입출력은 작은 정수 또는 1차원 정수 리스트만 사용하세요. 튜플, 실수, 문자열 변환, import는 금지합니다. "
-        "경계값과 빈 입력 처리 규칙을 지문에 명시하세요. 서로 다른 입력 5개에 대해 assert 함수명(입력) == 기대값 "
-        "형식으로 테스트하고 풀이의 반환값과 자료형을 하나씩 대조하세요. 결과는 두 종류 이상이어야 합니다."
+        f"{POOL_CONTRACT}\n"
+        "while, break, continue, import, 튜플, 실수, 문자열 변환은 금지합니다. "
+        "제목에는 실제 반환 대상을 쓰고, 지문에 입력 단위·경계값과 빈 목록 처리 규칙을 빠짐없이 적으세요. "
+        "테스트에 경계값을 포함하고 결과는 두 종류 이상이어야 합니다. 중복 주석은 생략하세요."
     )
 
 
@@ -385,58 +392,91 @@ class _CandidateRepair:
                 self.context = _goal_context(result)
         self.corrections = [detail, *(prior for prior in self.corrections if prior != detail)]
 
-    def feedback(self):
+    def feedback(self, *, pool=False):
         latest, *prior = self.corrections
         # Keep the actionable reason and runtime contract ahead of lower-priority history on the 700-char wire.
-        notes = [latest[:200], RUNNER_SYNTAX_GUIDE, self.context] if self.context else [latest]
+        if pool:
+            notes = [latest[:200], POOL_CONTRACT, self.context]
+        else:
+            notes = [latest[:200], RUNNER_SYNTAX_GUIDE, self.context] if self.context else [latest]
         return "\n".join([*notes, *prior[:2]])[:700]
 
 
+@dataclass
+class _Draft:
+    selection: str
+    request_id: str
+    task: asyncio.Task
+
+    async def discard(self):
+        self.task.cancel()
+        await asyncio.gather(self.task, return_exceptions=True)
+
+
 async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, *, count=2,
-                              on_candidate=None, is_recent=None):
+                              on_candidate=None, is_recent=None, can_prefetch=None):
     weak = list(weak_concepts or ())
     concepts = list(dict.fromkeys([*CONCEPTS, *weak]))
     client = configured_client()
     payload = {"concept_list": concepts, "level": "중급" if level == "INTERMEDIATE" else "입문",
-               "interest": interest, "recent_wrong_concepts": weak, "recent_practiced_concepts": []}
+               "recent_wrong_concepts": weak, "recent_practiced_concepts": []}
     batch_id = batch_id or str(uuid4())
+    topics = candidate_topics(interest, batch_id, count)
     accepted = []
     accepted_concepts = set()
     projects = []
     streaming = on_candidate is not None
     goals = Random(batch_id).sample(POOL_GOALS, count) if streaming else []
     timeout = POOL_GENERATION_TIMEOUT_SECONDS if streaming or count > 2 else GENERATION_TIMEOUT_SECONDS
+    ahead = None
+
+    def start(slot, used, tried, repair):
+        selection = repair.concept
+        if selection is None:
+            eligible = [c for c in concepts if c not in used] or concepts
+            untried = [c for c in eligible if c not in tried] or eligible
+            selection = choice([c for c in untried if c in weak] or untried) if used or tried else "auto"
+        request_id = str(uuid4())
+        request = {**payload, "concept": selection, "interest": topics[slot - 1]}
+        if repair.corrections:
+            request["repair_feedback"] = repair.feedback(pool=streaming)
+        elif streaming:
+            request["repair_feedback"] = _pool_instructions(goals[slot - 1])
+        return _Draft(selection, request_id, asyncio.create_task(
+            client.request("generate", request, request_id=request_id)))
+
     try:
         async with asyncio.timeout(timeout):
-            for slot in range(1, count + 1):
+            for slot, topic in enumerate(topics, 1):
                 repair = _CandidateRepair()
                 tried = set()
                 previous = accepted[-1][1] if accepted else None
+                look_ahead = streaming and slot < count
                 for attempt in range(1, MAX_CANDIDATE_ATTEMPTS + 1):
-                    eligible = [c for c in concepts if c not in accepted_concepts] or concepts
-                    untried = [c for c in eligible if c not in tried] or eligible
-                    selection = repair.concept
-                    if selection is None:
-                        selection = choice([c for c in untried if c in weak] or untried) if accepted_concepts or tried else "auto"
-                    request_id = str(uuid4())
-                    request = {**payload, "concept": selection}
-                    if repair.corrections:
-                        request["repair_feedback"] = repair.feedback()
-                    elif streaming:
-                        request["repair_feedback"] = _pool_instructions(goals[slot - 1])
+                    draft = ahead or start(slot, accepted_concepts, tried, repair)
+                    ahead = None
+                    selection, request_id = draft.selection, draft.request_id
                     result = None
                     try:
-                        result, meta = await client.request("generate", request, request_id=request_id)
+                        result, meta = await draft.task
                         tried.add(result["concept"])
                         project, reference = await asyncio.to_thread(
-                            _build_candidate, result, concepts, interest, weak, {**meta, "attempts": attempt}, accepted)
+                            _build_candidate, result, concepts, topic, weak, {**meta, "attempts": attempt}, accepted)
                         if is_recent and is_recent(project):
                             error = RejectedExercise("최근에 제공했거나 대기 중인 문제와 겹칩니다.", "duplicate_project")
                             error.duplicate_reference = reference
                             raise error
+                        # Only draft the next raw response. Its duplicate checks, pair
+                        # review and publication must see this card's final approval.
+                        if look_ahead and (can_prefetch is None or await can_prefetch()):
+                            look_ahead = False
+                            ahead = start(slot + 1, accepted_concepts | {result["concept"]}, set(), _CandidateRepair())
                         project["generation"].update(await review_candidate(
-                            client, interest, payload["level"], result, project, previous[0] if previous else None))
+                            client, topic, payload["level"], result, project, previous[0] if previous else None))
                     except CourseworkError as error:
+                        if ahead:
+                            await ahead.discard()
+                            ahead = None
                         reason = str(error)
                         detail = error.feedback if isinstance(error, RejectedExercise) else GENERATION_CORRECTIONS.get(reason)
                         duplicate = getattr(error, "duplicate_reference", None)
@@ -472,6 +512,9 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
         log.warning("Studio generation deadline batch=%s slot=%s attempt=%s upstream=%s budget_seconds=%s",
                     batch_id, slot, attempt, request_id, timeout)
         raise CourseworkError("generate: timeout") from None
+    finally:
+        if ahead:
+            await ahead.discard()
     return projects
 
 

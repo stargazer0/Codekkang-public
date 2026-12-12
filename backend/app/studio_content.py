@@ -7,7 +7,7 @@ from hashlib import sha256
 import json
 import logging
 import re
-from random import choice
+from random import Random, choice
 from time import monotonic
 from uuid import uuid4
 
@@ -40,6 +40,34 @@ RUNNER_SYNTAX_GUIDE = (
     f"호출은 {', '.join(sorted(runner.BUILTINS))}, 메서드는 list.append만 지원합니다. "
     "while, break, continue, raise, 타입 검사, f-string, 언패킹, 컴프리헨션, 슬라이싱, dict/set은 쓰지 마세요."
 )
+POOL_GOALS = (
+    "두 기록의 차이를 비교해 어느 쪽이 목표에 더 가까운지 판정",
+    "순서대로 변하는 잔량이 처음 한도를 벗어나는 위치 찾기",
+    "이웃한 두 수치가 증가한 횟수 세기",
+    "조건을 연속으로 만족하는 최장 구간의 길이 계산",
+    "기준에 따라 각 항목에 서로 다른 점수를 부여해 목록 만들기",
+    "정렬한 수치에서 가운데 위치의 값 찾기",
+    "중복 기록을 제외하고 처음 등장한 순서대로 목록 만들기",
+    "두 목록의 같은 위치를 비교해 더 큰 값들로 새 목록 만들기",
+    "각 수를 작은 구간으로 분류해 구간별 횟수를 리스트로 반환",
+    "최고 기록이 갱신된 위치를 순서대로 목록에 담기",
+    "숫자 목록의 각 값에서 최솟값을 뺀 목록 만들기",
+    "정해진 간격의 배수까지 남은 양을 각 기록별로 반환",
+)
+
+
+def _pool_instructions(goal):
+    # The department endpoint forwards repair_feedback and otherwise picks an
+    # unrestricted Python problem type. Send the Studio contract from attempt one.
+    return (
+        f"가상 프로젝트 출제 조건입니다. 관심사에 어울리는 구체적인 상황에서 다음 목표를 응용하세요. {goal}.\n"
+        f"{RUNNER_SYNTAX_GUIDE}\n"
+        "입출력은 작은 정수 또는 1차원 정수 리스트만 사용하세요. 튜플, 실수, 문자열 변환, import는 금지합니다. "
+        "경계값과 빈 입력 처리 규칙을 지문에 명시하세요. 서로 다른 입력 5개에 대해 assert 함수명(입력) == 기대값 "
+        "형식으로 테스트하고 풀이의 반환값과 자료형을 하나씩 대조하세요. 결과는 두 종류 이상이어야 합니다."
+    )
+
+
 QUOTED_DATA = re.compile(r"""'[^'\n]*'|"[^"\n]*"|‘[^’\n]*’|“[^”\n]*”""")
 UNSUPPORTED_INSTRUCTION = re.compile(
     r"(?<![A-Za-z0-9_.-])`?(break|continue|while)`?(?![A-Za-z0-9_])\s*(?:구문|반복문|문)?\s*(?:을|를)?\s*"
@@ -364,7 +392,8 @@ class _CandidateRepair:
         return "\n".join([*notes, *prior[:2]])[:700]
 
 
-async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, *, count=2):
+async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, *, count=2,
+                              on_candidate=None, is_recent=None):
     weak = list(weak_concepts or ())
     concepts = list(dict.fromkeys([*CONCEPTS, *weak]))
     client = configured_client()
@@ -374,7 +403,9 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
     accepted = []
     accepted_concepts = set()
     projects = []
-    timeout = POOL_GENERATION_TIMEOUT_SECONDS if count > 2 else GENERATION_TIMEOUT_SECONDS
+    streaming = on_candidate is not None
+    goals = Random(batch_id).sample(POOL_GOALS, count) if streaming else []
+    timeout = POOL_GENERATION_TIMEOUT_SECONDS if streaming or count > 2 else GENERATION_TIMEOUT_SECONDS
     try:
         async with asyncio.timeout(timeout):
             for slot in range(1, count + 1):
@@ -391,12 +422,18 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
                     request = {**payload, "concept": selection}
                     if repair.corrections:
                         request["repair_feedback"] = repair.feedback()
+                    elif streaming:
+                        request["repair_feedback"] = _pool_instructions(goals[slot - 1])
                     result = None
                     try:
                         result, meta = await client.request("generate", request, request_id=request_id)
                         tried.add(result["concept"])
                         project, reference = await asyncio.to_thread(
                             _build_candidate, result, concepts, interest, weak, {**meta, "attempts": attempt}, accepted)
+                        if is_recent and is_recent(project):
+                            error = RejectedExercise("최근에 제공했거나 대기 중인 문제와 겹칩니다.", "duplicate_project")
+                            error.duplicate_reference = reference
+                            raise error
                         project["generation"].update(await review_candidate(
                             client, interest, payload["level"], result, project, previous[0] if previous else None))
                     except CourseworkError as error:
@@ -412,6 +449,8 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
                                     retry, reason, getattr(error, "review_criteria", detail) or "-",
                                     getattr(error, "review_id", "-"))
                         if not retry:
+                            if streaming and detail:
+                                break  # Exhausting one goal does not invalidate independent slots.
                             raise
                         if detail:
                             repair.reject(error, detail, result)
@@ -426,6 +465,8 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
                     projects.append(project)
                     log.info("Studio candidate accepted batch=%s slot=%s attempt=%s upstream=%s",
                              batch_id, slot, attempt, request_id)
+                    if streaming and not await on_candidate(project):
+                        return projects  # Yield to a waiting learner or a newer lease.
                     break
     except TimeoutError:
         log.warning("Studio generation deadline batch=%s slot=%s attempt=%s upstream=%s budget_seconds=%s",
@@ -462,7 +503,8 @@ def _learning_project(core, interest, weak, meta):
     reason = f"최근 복습한 {concept} 개념을 연습합니다." if concept in weak else f"연습할 개념은 {concept}입니다."
     inputs = dict(zip((a.arg for a in runner.function(core["starter"]).args.args), preview["args"]))
     return {"version": 3, "kind": "progressive", "title": core["title"], "summary": core["story"],
-            "reason": f"관심사 ‘{interest}’에서 사용하는 문제입니다. {reason}", "steps": stages,
+            "themeInterest": interest, "reason": f"관심사 ‘{interest}’에서 사용하는 문제입니다. {reason}",
+            "steps": stages,
             "scenarios": [{"input": inputs, "output": preview["output"]}], "generation": meta}
 
 

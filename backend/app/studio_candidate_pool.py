@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from starlette.concurrency import run_in_threadpool
 
-from . import studio_content
+from . import studio_content, studio_rotation
 from .database import DatabaseUnavailable, transaction
 from .history import load_recent_misses
 from .integrations.coursework_ai import CourseworkError, configured_client
@@ -56,17 +56,49 @@ def _queue(cursor, user_id, interest, level, existing):
     return fallback
 
 
+@dataclass
+class Preparation:
+    interest: str
+    level: str
+    fallback: list | None
+    ai: list
+    retry_due: bool
+    status: str
+
+
 def _read_preparation(cursor, user_id):
     cursor.execute("""
         SELECT interest,learner_level,fallback_json,ai_json,
-               job_status='failed' AND queued_at<=TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6))
+               job_status='failed' AND queued_at<=TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)),job_status
         FROM studio_candidate_pools WHERE user_id=%s FOR UPDATE
     """, (-FAILED_PREPARATION_COOLDOWN_SECONDS, user_id))
-    return cursor.fetchone()
+    row = cursor.fetchone()
+    if row is None:
+        return None
+    interest, level, fallback, ai, due, status = row
+    return Preparation(interest, level, json.loads(fallback) if fallback else None,
+                       json.loads(ai) if ai else [], due, status)
 
 
 def _needs_new_pool(prepared, interest, level):
-    return not prepared or prepared[:2] != (interest, level) or prepared[4]
+    if not prepared or (prepared.interest, prepared.level) != (interest, level):
+        return True
+    # Retire old unthemed snapshots without mistaking partial AI progress for corruption.
+    for cards in (prepared.fallback, prepared.ai):
+        if cards is not None and (
+            not isinstance(cards, list) or len(cards) > POOL_SIZE
+            or any(not isinstance(c, dict) or not isinstance(c.get("themeInterest"), str) for c in cards)
+        ):
+            return True
+    return prepared.fallback is not None and len(prepared.fallback) != POOL_SIZE
+
+
+def _refill(cursor, user_id):
+    # Keep unused reviewed cards while preparing only the missing ones.
+    cursor.execute("""
+        UPDATE studio_candidate_pools SET pool_id=%s,job_status='queued',queued_at=UTC_TIMESTAMP(6)
+        WHERE user_id=%s AND job_status IN ('ready','failed')
+    """, (str(uuid4()), user_id))
 
 
 def prepare_interest(cursor, user_id, interest):
@@ -78,25 +110,58 @@ def prepare_interest(cursor, user_id, interest):
     prepared = _read_preparation(cursor, user_id)
     if _needs_new_pool(prepared, interest, level):
         _queue(cursor, user_id, interest, level, prepared is not None)
+    elif prepared.retry_due:
+        _refill(cursor, user_id)
+
+
+def _take_ai(cursor, user_id, prepared, history, count):
+    cards, remaining = studio_rotation.take_fresh(prepared.ai, history, count)
+    if prepared.ai:
+        cursor.execute("UPDATE studio_candidate_pools SET ai_json=%s WHERE user_id=%s",
+                       (_json(remaining) if remaining else None, user_id))
+    if prepared.status == "ready" or prepared.retry_due:
+        _refill(cursor, user_id)
+    return cards
 
 
 def take_candidates(cursor, user_id, interest, level, batch, *, use_prepared):
-    """Consume pending snapshots only into the new round held by the learner lock."""
-    if not use_prepared:
-        return _fallback(interest, level, batch)
+    """Consume AI only for cards being revealed. Unused AI stays in the learner's pool."""
+    history = studio_rotation.recent_keys(cursor, user_id)
+    local, ai = None, []
+    if use_prepared:
+        prepared = _read_preparation(cursor, user_id)
+        if _needs_new_pool(prepared, interest, level):
+            local = _queue(cursor, user_id, interest, level, prepared is not None)
+        else:
+            local = prepared.fallback
+            ai = _take_ai(cursor, user_id, prepared, history, VISIBLE_COUNT)
+        if local is not None:
+            cursor.execute("UPDATE studio_candidate_pools SET fallback_json=NULL WHERE user_id=%s", (user_id,))
+    local = local or _fallback(interest, level, batch)
+    for card in ai:
+        # Preserve the topic mix when only part of the AI batch is ready.
+        index = next((i for i, item in enumerate(local) if item.get("themeInterest") == card["themeInterest"]), 0)
+        local.pop(index)
+    return studio_rotation.select_round(cursor, user_id, interest, level, batch, ai + local, history=history)
+
+
+def take_reroll(cursor, user_id, state):
+    """A newly reviewed card may replace a local reserve only on an explicit reroll."""
+    reserve = state.reserves.pop(0)
+    if reserve.get("generation", {}).get("reviewId"):
+        return reserve  # A private AI reserve from a round started before this release.
     prepared = _read_preparation(cursor, user_id)
-    if _needs_new_pool(prepared, interest, level):
-        candidates = _queue(cursor, user_id, interest, level, prepared is not None)
-    elif prepared[3] is not None:
-        candidates = json.loads(prepared[3])
-        _queue(cursor, user_id, interest, level, existing=True)
-        return candidates
-    elif prepared[2] is not None:
-        candidates = json.loads(prepared[2])
-    else:
-        return _fallback(interest, level, batch)
-    cursor.execute("UPDATE studio_candidate_pools SET fallback_json=NULL WHERE user_id=%s", (user_id,))
-    return candidates
+    if _needs_new_pool(prepared, state.interest, state.level):
+        return reserve
+    history = studio_rotation.recent_keys(cursor, user_id)
+    ai = _take_ai(cursor, user_id, prepared, history, 1)
+    if not ai:
+        return reserve
+    # A late AI result can share an operation with a still-hidden local reserve.
+    chosen = studio_rotation.select_round(cursor, user_id, state.interest, state.level, state.id,
+                                          ai + state.reserves, history=history)
+    state.reserves = chosen[1:]
+    return chosen[0]
 
 
 @dataclass
@@ -142,6 +207,7 @@ class PreparationJob:
     interest: str
     level: str
     lease_token: str
+    pending: list
 
 
 def _claim():
@@ -150,7 +216,7 @@ def _claim():
         cursor.execute("SET TRANSACTION ISOLATION LEVEL READ COMMITTED")
         # The worker never takes a learner-row lock while holding a pool lock.
         cursor.execute("""
-            SELECT user_id,pool_id,interest,learner_level FROM studio_candidate_pools
+            SELECT user_id,pool_id,interest,learner_level,ai_json FROM studio_candidate_pools
             WHERE job_status='queued' OR (job_status='running' AND lease_until<=UTC_TIMESTAMP(6))
             ORDER BY queued_at,user_id LIMIT 1 FOR UPDATE SKIP LOCKED
         """)
@@ -162,7 +228,29 @@ def _claim():
             SET job_status='running',lease_token=%s,lease_until=TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6))
             WHERE user_id=%s
         """, (lease, studio_content.POOL_GENERATION_TIMEOUT_SECONDS + 60, row[0]))
-    return PreparationJob(*row, lease)
+    return PreparationJob(*row[:4], lease, json.loads(row[4]) if row[4] else [])
+
+
+def _append(job, card):
+    """Save one reviewed card and tell the generator whether to keep this turn."""
+    with transaction() as cursor:
+        cursor.execute("""
+            SELECT ai_json FROM studio_candidate_pools
+            WHERE user_id=%s AND pool_id=%s AND lease_token=%s AND lease_until>UTC_TIMESTAMP(6)
+            FOR UPDATE
+        """, (job.user_id, job.pool_id, job.lease_token))
+        row = cursor.fetchone()
+        if row is None:
+            return False
+        pending = json.loads(row[0]) if row[0] else []
+        if len(pending) >= POOL_SIZE:
+            return False
+        cursor.execute("UPDATE studio_candidate_pools SET ai_json=%s WHERE user_id=%s",
+                       (_json([*pending, card]), job.user_id))
+        # Yield to other learners between cards. _finish moves us to the back
+        # of the queue if there are still empty slots.
+        cursor.execute("SELECT 1 FROM studio_candidate_pools WHERE job_status='queued' LIMIT 1")
+        return cursor.fetchone() is None
 
 
 def _finish(job, snapshots, status):
@@ -170,17 +258,25 @@ def _finish(job, snapshots, status):
         # Interest changes and new leases invalidate any result from an older job.
         cursor.execute("""
             UPDATE studio_candidate_pools
-            SET ai_json=%s,job_status=%s,lease_token=NULL,lease_until=NULL,
+            SET ai_json=COALESCE(%s,ai_json),job_status=%s,lease_token=NULL,lease_until=NULL,
                 queued_at=CASE WHEN %s='failed' THEN UTC_TIMESTAMP(6) ELSE queued_at END
             WHERE user_id=%s AND pool_id=%s AND lease_token=%s AND lease_until>UTC_TIMESTAMP(6)
         """, (_json(snapshots) if snapshots is not None else None, status, status,
               job.user_id, job.pool_id, job.lease_token))
+        if cursor.rowcount and status == "ready":
+            prepared = _read_preparation(cursor, job.user_id)
+            if len(prepared.ai) < POOL_SIZE:
+                _refill(cursor, job.user_id)
 
 
-def _weak_concepts(user_id):
+def _generation_context(job):
     with transaction() as cursor:
-        recent = load_recent_misses(cursor, user_id, 8)
-    return list(dict.fromkeys(a.concept.term for a in recent if a.concept and not a.recovered))[:2]
+        recent = load_recent_misses(cursor, job.user_id, 8)
+        excluded = set(studio_rotation.recent_keys(cursor, job.user_id))
+    for card in job.pending:
+        excluded.update(studio_rotation._card_keys(card))
+    weak = list(dict.fromkeys(a.concept.term for a in recent if a.concept and not a.recovered))[:2]
+    return weak, excluded
 
 
 async def _prepare_next():
@@ -188,13 +284,20 @@ async def _prepare_next():
     if job is None:
         return False
     try:
-        weak = await run_in_threadpool(_weak_concepts, job.user_id)
-        snapshots = await studio_content.generate_candidates(
-            job.interest, job.level, weak, job.pool_id, count=POOL_SIZE,
-        )
-        if len(snapshots) != POOL_SIZE:
-            raise CourseworkError("Studio did not produce a complete pool.")
-        await run_in_threadpool(_finish, job, snapshots, "ready")
+        weak, excluded = await run_in_threadpool(_generation_context, job)
+
+        async def save(card):
+            return await run_in_threadpool(_append, job, card)
+
+        needed = POOL_SIZE - len(job.pending)
+        if needed:
+            snapshots = await studio_content.generate_candidates(
+                job.interest, job.level, weak, job.pool_id, count=needed, on_candidate=save,
+                is_recent=lambda card: not studio_rotation._card_keys(card).isdisjoint(excluded),
+            )
+            if not snapshots:
+                raise CourseworkError("Studio produced no usable candidates.")
+        await run_in_threadpool(_finish, job, None, "ready")
     except asyncio.CancelledError:
         try:
             await run_in_threadpool(_finish, job, None, "queued")

@@ -12,7 +12,6 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import studio_candidate_pool as pool
 from .. import studio_content, studio_store
-from ..studio_rotation import select_round
 from ..database import DatabaseUnavailable, transaction
 from ..history import load_recent_misses
 from ..integrations.coursework_ai import CourseworkError
@@ -358,7 +357,6 @@ def create_round(body: GenerateStudioProjects, token: SessionToken) -> StudioRou
                                           use_prepared=interest == preference)
         if len(candidates) != pool.POOL_SIZE:
             raise DatabaseUnavailable("The prepared Studio pool is incomplete.")
-        candidates = select_round(cursor, user.id, interest, level, batch, candidates)
         visible = [_publish_candidate(cursor, user.id, batch, position, interest, snapshot, level,
                                       round_candidate=True)
                    for position, snapshot in enumerate(candidates[:pool.VISIBLE_COUNT], 1)]
@@ -381,7 +379,7 @@ def reroll(id: UUID, token: SessionToken) -> StudioRoundLibrary:
             raise HTTPException(409, "A saved or started project cannot be rerolled.")
         if not state.reserves:
             raise HTTPException(409, "There are no rerolls left in this round.")
-        snapshot = state.reserves.pop(0)
+        snapshot = pool.take_reroll(cursor, user.id, state)
         state.discarded.append(key)
         replacement = _publish_candidate(cursor, user.id, state.id, pool.VISIBLE_COUNT + len(state.discarded),
                                          state.interest, snapshot, state.level, round_candidate=True)

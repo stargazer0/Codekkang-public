@@ -32,12 +32,30 @@ def _card_keys(card):
     return _keys(card["title"], card.get("generation", {}), final["functionName"], final["cases"])
 
 
-def select_round(cursor, user_id, interest, level, batch, candidates):
-    """Keep fresh prepared cards and fill conflicts with the least recently shown work."""
+def recent_keys(cursor, user_id):
     history = {}
     for age, exercise in enumerate(studio_store.recent_exercises(cursor, user_id, HISTORY_SIZE)):
         for key in _keys(*exercise):
             history.setdefault(key, age)
+    return history
+
+
+def take_fresh(cards, history, count):
+    """Reject duplicates before allocating visible slots. Keep unseen overflow for later."""
+    seen = set(history)
+    fresh = []
+    for card in cards:
+        keys = _card_keys(card)
+        if keys.isdisjoint(seen):
+            fresh.append(card)
+            seen.update(keys)
+    return fresh[:count], fresh[count:]
+
+
+def select_round(cursor, user_id, interest, level, batch, candidates, *, history=None):
+    """Keep fresh prepared cards and fill conflicts with the least recently shown work."""
+    if history is None:
+        history = recent_keys(cursor, user_id)
 
     random = Random(batch)
     catalogs = {}

@@ -748,6 +748,33 @@
     },
     "GET /api/quests": () => ok(questsToday()),
     // 바탕화면 · 시작 리포트의 진행 현황: 하루 3제는 오늘 푼 기록으로 채운다
+    // 힌트: 문제(target_id) · 단계(level)마다 다른 힌트. 예시 데이터에 같은 문제 · 단계가 있으면 그것을 쓴다
+    "POST /api/hints/unlock": (b, f) => {
+      const level = Number(b.level) === 2 ? 2 : 1;
+      if (f && f.body && f.body.target_id === b.target_id && Number(f.body.level) === level) return ok({ ...clone(f.data), user: user() });
+      const lesson = fixtures().find(x => /^\/api\/lessons\/[a-z_]+$/.test(x.path) && x.data && x.data.task && x.data.task.id === b.target_id);
+      const t = lesson ? lesson.data.task : null;
+      const ex = t && t.examples && t.examples[0];
+      const fn = t ? ((t.starter || "").match(/def\s+(\w+)\s*\(([^)]*)\)/) || []) : [];
+      const hint = level === 1
+        ? { level, title: "1단계 힌트: 방향 잡기", message: [
+            t ? `할 일: ${t.title}` : "할 일을 한 문장으로 다시 말해 보세요.",
+            ex ? `예시를 손으로 따라가 보세요: ${ex.call} → ${ex.expected}` : "작은 예시 하나를 손으로 풀어 보세요.",
+            t && t.rules && t.rules.length ? `조건: ${t.rules.join(", ")}` : "",
+            "손으로 푼 순서(무엇을 기억하고, 무엇과 비교하고, 언제 바꾸는지)를 그대로 코드로 옮기면 돼요."
+          ].filter(Boolean).join("\n") }
+        : { level, title: "2단계 힌트: 코드 뼈대", message: [
+            `def ${fn[1] || "solve"}(${fn[2] || "..."}):`,
+            "    # 1) 결과를 담을 변수를 준비해요 (첫 값이나 빈 값으로 시작)",
+            "    # 2) for 문으로 원소를 하나씩 확인해요",
+            "    # 3) 조건에 맞으면 결과 변수를 바꿔요",
+            "    # 4) 반복이 끝나면 결과를 return 해요",
+            ex ? `\n확인: ${ex.call} 의 결과가 ${ex.expected} 이 나오면 성공이에요.` : ""
+          ].filter(Boolean).join("\n") };
+      const u = user();
+      saveState();
+      return ok({ hint, newly_unlocked: true, user: u });
+    },
     "GET /api/home": (b, f) => {
       const data = f ? clone(f.data) : {};
       const d = dailyToday(null);

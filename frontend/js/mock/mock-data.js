@@ -35,25 +35,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 0,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 0,
-    "coins": 50,
     "consumables": {
-     "hint": 3,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 3
     },
     "badges": [],
     "title": null,
@@ -138,25 +122,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 0,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 0,
-    "coins": 50,
     "consumables": {
-     "hint": 3,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 3
     },
     "badges": [],
     "title": null,
@@ -237,25 +205,9 @@ window.MOCK_FIXTURES = [
    "curr_level_exp": 0,
    "next_level_exp": 100,
    "streak": 0,
-   "streak_freezes": 0,
-   "streak_lost": 0,
    "total_attendance": 0,
-   "coins": 50,
    "consumables": {
-    "hint": 3,
-    "fifty": 0,
-    "booster": 0
-   },
-   "booster_active": false,
-   "inventory": [
-    "hat_cap",
-    "pet_robot",
-    "bg_night"
-   ],
-   "equipped_items": {
-    "hat": "hat_cap",
-    "pet": "pet_robot",
-    "background": "bg_night"
+    "hint": 3
    },
    "badges": [],
    "title": null,
@@ -334,25 +286,9 @@ window.MOCK_FIXTURES = [
    "curr_level_exp": 0,
    "next_level_exp": 100,
    "streak": 0,
-   "streak_freezes": 0,
-   "streak_lost": 0,
    "total_attendance": 0,
-   "coins": 50,
    "consumables": {
-    "hint": 3,
-    "fifty": 0,
-    "booster": 0
-   },
-   "booster_active": false,
-   "inventory": [
-    "hat_cap",
-    "pet_robot",
-    "bg_night"
-   ],
-   "equipped_items": {
-    "hat": "hat_cap",
-    "pet": "pet_robot",
-    "background": "bg_night"
+    "hint": 3
    },
    "badges": [],
    "title": null,
@@ -477,25 +413,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 0,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 0,
-    "coins": 50,
     "consumables": {
-     "hint": 3,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 3
     },
     "badges": [],
     "title": null,
@@ -585,170 +505,10 @@ window.MOCK_FIXTURES = [
     "claimed": false,
     "chest_reward": {
      "exp": 20,
-     "coins": 30,
      "hint": 2
     }
    },
    "catalog": {
-    "items": {
-     "hat_cap": {
-      "name": "코더 캡",
-      "category": "hat",
-      "emoji": "🧢",
-      "price": 0,
-      "rarity": "common"
-     },
-     "hat_ribbon": {
-      "name": "리본 머리띠",
-      "category": "hat",
-      "emoji": "🎀",
-      "price": 60,
-      "rarity": "common"
-     },
-     "hat_grad": {
-      "name": "학사모",
-      "category": "hat",
-      "emoji": "🎓",
-      "price": 120,
-      "rarity": "rare"
-     },
-     "hat_tophat": {
-      "name": "마법사 모자",
-      "category": "hat",
-      "emoji": "🎩",
-      "price": 150,
-      "rarity": "rare"
-     },
-     "hat_crown": {
-      "name": "파이썬 마스터 왕관",
-      "category": "hat",
-      "emoji": "👑",
-      "price": 300,
-      "rarity": "epic"
-     },
-     "glasses_round": {
-      "name": "동그란 안경",
-      "category": "glasses",
-      "emoji": "👓",
-      "price": 60,
-      "rarity": "common"
-     },
-     "glasses_sun": {
-      "name": "선글라스",
-      "category": "glasses",
-      "emoji": "🕶️",
-      "price": 120,
-      "rarity": "rare"
-     },
-     "glasses_lab": {
-      "name": "실험실 고글",
-      "category": "glasses",
-      "emoji": "🥽",
-      "price": 160,
-      "rarity": "rare"
-     },
-     "pet_robot": {
-      "name": "씨봇",
-      "category": "pet",
-      "emoji": "🤖",
-      "price": 0,
-      "rarity": "common"
-     },
-     "pet_cat": {
-      "name": "코딩 고양이",
-      "category": "pet",
-      "emoji": "🐱",
-      "price": 100,
-      "rarity": "common"
-     },
-     "pet_duck": {
-      "name": "러버덕 (디버깅 친구)",
-      "category": "pet",
-      "emoji": "🦆",
-      "price": 150,
-      "rarity": "rare"
-     },
-     "pet_owl": {
-      "name": "밤샘 부엉이",
-      "category": "pet",
-      "emoji": "🦉",
-      "price": 180,
-      "rarity": "rare"
-     },
-     "pet_snake": {
-      "name": "버그 잡는 뱀",
-      "category": "pet",
-      "emoji": "🐍",
-      "price": 260,
-      "rarity": "epic"
-     },
-     "bg_night": {
-      "name": "밤하늘",
-      "category": "background",
-      "emoji": "🌌",
-      "price": 0,
-      "rarity": "common"
-     },
-     "bg_forest": {
-      "name": "초록 숲",
-      "category": "background",
-      "emoji": "🌲",
-      "price": 80,
-      "rarity": "common"
-     },
-     "bg_ocean": {
-      "name": "푸른 바다",
-      "category": "background",
-      "emoji": "🌊",
-      "price": 100,
-      "rarity": "common"
-     },
-     "bg_sunset": {
-      "name": "노을",
-      "category": "background",
-      "emoji": "🌇",
-      "price": 140,
-      "rarity": "rare"
-     },
-     "bg_galaxy": {
-      "name": "은하수",
-      "category": "background",
-      "emoji": "✨",
-      "price": 250,
-      "rarity": "epic"
-     }
-    },
-    "consumables": {
-     "hint": {
-      "name": "힌트권",
-      "emoji": "💡",
-      "price": 30,
-      "desc": "코드 과제의 단계별 힌트 1개를 열어요. 한 번 연 힌트는 다시 볼 때 무료예요."
-     },
-     "fifty": {
-      "name": "반반 선택권",
-      "emoji": "✂️",
-      "price": 25,
-      "desc": "하루 3제·퀴즈에서 틀린 선택지 2개를 지워요"
-     },
-     "booster": {
-      "name": "보상 부스터",
-      "emoji": "🚀",
-      "price": 40,
-      "desc": "켜두면 다음 코드 과제 첫 통과 보상이 2배!"
-     }
-    },
-    "bundles": {
-     "hint_pack3": {
-      "name": "힌트권 3장 묶음",
-      "emoji": "💡",
-      "price": 80,
-      "gives": {
-       "hint": 3
-      },
-      "desc": "힌트권 3장을 10코인 싸게!"
-     }
-    },
     "badges": {
      "first_task": {
       "name": "첫 과제 통과",
@@ -810,11 +570,6 @@ window.MOCK_FIXTURES = [
       "emoji": "📜",
       "desc": "일일 퀘스트 보상 상자 첫 개봉"
      },
-     "collector_8": {
-      "name": "수집가",
-      "emoji": "🎒",
-      "desc": "아바타 아이템 8개 보유"
-     },
      "comeback": {
       "name": "오답 극복",
       "emoji": "💪",
@@ -822,15 +577,7 @@ window.MOCK_FIXTURES = [
      }
     },
     "badge_reward": {
-     "coins": 30,
      "hint": 1
-    },
-    "streak_freeze": {
-     "price": 50,
-     "max": 2
-    },
-    "streak_restore": {
-     "price": 120
     }
    }
   }
@@ -869,7 +616,6 @@ window.MOCK_FIXTURES = [
    "claimed": false,
    "chest_reward": {
     "exp": 20,
-    "coins": 30,
     "hint": 2
    }
   }
@@ -2333,25 +2079,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 70,
     "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 4
     },
     "badges": [],
     "title": null,
@@ -2416,7 +2146,6 @@ window.MOCK_FIXTURES = [
     "message": "📚 오늘 학습으로 출석 인정! 1일 연속 학습 중이에요.",
     "rewards": {
      "exp": 25,
-     "coins": 20,
      "hint": 1
     },
     "new_badges": [],
@@ -2438,8 +2167,7 @@ window.MOCK_FIXTURES = [
    "explain": "모든 값을 한 번씩 보므로 데이터 수에 비례해요. 그래서 시간 복잡도는 O(n)이에요.",
    "first_clear": true,
    "rewards": {
-    "exp": 5,
-    "coins": 2
+    "exp": 5
    },
    "new_badges": [
     {
@@ -2448,7 +2176,6 @@ window.MOCK_FIXTURES = [
      "emoji": "💪",
      "desc": "오답 노트 문제를 다시 풀어 해결",
      "reward": {
-      "coins": 30,
       "hint": 1
      }
     }
@@ -2465,25 +2192,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 5,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 5
     },
     "badges": [
      "comeback"
@@ -2595,7 +2306,6 @@ window.MOCK_FIXTURES = [
    "concept": null,
    "first_clear": false,
    "rewards": {},
-   "boosted": false,
    "project_completed": false,
    "project_rewards": {},
    "new_badges": [],
@@ -2611,25 +2321,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 5,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 5
     },
     "badges": [
      "comeback"
@@ -2722,25 +2416,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 4
     },
     "badges": [
      "comeback"
@@ -3346,25 +3024,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 4
     },
     "badges": [
      "comeback"
@@ -4087,25 +3749,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 4
     },
     "badges": [
      "comeback"
@@ -5257,25 +4903,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 4
     },
     "badges": [
      "comeback"
@@ -5684,25 +5314,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 4
     },
     "badges": [
      "comeback"
@@ -6117,25 +5731,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 4
     },
     "badges": [
      "comeback"
@@ -6265,7 +5863,6 @@ window.MOCK_FIXTURES = [
    ],
    "reward": {
     "exp": 30,
-    "coins": 20,
     "hint": 1
    },
    "completed": false
@@ -6303,25 +5900,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 4
     },
     "badges": [
      "comeback"
@@ -6440,25 +6021,9 @@ window.MOCK_FIXTURES = [
     "curr_level_exp": 0,
     "next_level_exp": 100,
     "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
     "total_attendance": 1,
-    "coins": 102,
     "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
+     "hint": 4
     },
     "badges": [
      "comeback"
@@ -6550,170 +6115,10 @@ window.MOCK_FIXTURES = [
     "claimed": false,
     "chest_reward": {
      "exp": 20,
-     "coins": 30,
      "hint": 2
     }
    },
    "catalog": {
-    "items": {
-     "hat_cap": {
-      "name": "코더 캡",
-      "category": "hat",
-      "emoji": "🧢",
-      "price": 0,
-      "rarity": "common"
-     },
-     "hat_ribbon": {
-      "name": "리본 머리띠",
-      "category": "hat",
-      "emoji": "🎀",
-      "price": 60,
-      "rarity": "common"
-     },
-     "hat_grad": {
-      "name": "학사모",
-      "category": "hat",
-      "emoji": "🎓",
-      "price": 120,
-      "rarity": "rare"
-     },
-     "hat_tophat": {
-      "name": "마법사 모자",
-      "category": "hat",
-      "emoji": "🎩",
-      "price": 150,
-      "rarity": "rare"
-     },
-     "hat_crown": {
-      "name": "파이썬 마스터 왕관",
-      "category": "hat",
-      "emoji": "👑",
-      "price": 300,
-      "rarity": "epic"
-     },
-     "glasses_round": {
-      "name": "동그란 안경",
-      "category": "glasses",
-      "emoji": "👓",
-      "price": 60,
-      "rarity": "common"
-     },
-     "glasses_sun": {
-      "name": "선글라스",
-      "category": "glasses",
-      "emoji": "🕶️",
-      "price": 120,
-      "rarity": "rare"
-     },
-     "glasses_lab": {
-      "name": "실험실 고글",
-      "category": "glasses",
-      "emoji": "🥽",
-      "price": 160,
-      "rarity": "rare"
-     },
-     "pet_robot": {
-      "name": "씨봇",
-      "category": "pet",
-      "emoji": "🤖",
-      "price": 0,
-      "rarity": "common"
-     },
-     "pet_cat": {
-      "name": "코딩 고양이",
-      "category": "pet",
-      "emoji": "🐱",
-      "price": 100,
-      "rarity": "common"
-     },
-     "pet_duck": {
-      "name": "러버덕 (디버깅 친구)",
-      "category": "pet",
-      "emoji": "🦆",
-      "price": 150,
-      "rarity": "rare"
-     },
-     "pet_owl": {
-      "name": "밤샘 부엉이",
-      "category": "pet",
-      "emoji": "🦉",
-      "price": 180,
-      "rarity": "rare"
-     },
-     "pet_snake": {
-      "name": "버그 잡는 뱀",
-      "category": "pet",
-      "emoji": "🐍",
-      "price": 260,
-      "rarity": "epic"
-     },
-     "bg_night": {
-      "name": "밤하늘",
-      "category": "background",
-      "emoji": "🌌",
-      "price": 0,
-      "rarity": "common"
-     },
-     "bg_forest": {
-      "name": "초록 숲",
-      "category": "background",
-      "emoji": "🌲",
-      "price": 80,
-      "rarity": "common"
-     },
-     "bg_ocean": {
-      "name": "푸른 바다",
-      "category": "background",
-      "emoji": "🌊",
-      "price": 100,
-      "rarity": "common"
-     },
-     "bg_sunset": {
-      "name": "노을",
-      "category": "background",
-      "emoji": "🌇",
-      "price": 140,
-      "rarity": "rare"
-     },
-     "bg_galaxy": {
-      "name": "은하수",
-      "category": "background",
-      "emoji": "✨",
-      "price": 250,
-      "rarity": "epic"
-     }
-    },
-    "consumables": {
-     "hint": {
-      "name": "힌트권",
-      "emoji": "💡",
-      "price": 30,
-      "desc": "코드 과제의 단계별 힌트 1개를 열어요. 한 번 연 힌트는 다시 볼 때 무료예요."
-     },
-     "fifty": {
-      "name": "반반 선택권",
-      "emoji": "✂️",
-      "price": 25,
-      "desc": "하루 3제·퀴즈에서 틀린 선택지 2개를 지워요"
-     },
-     "booster": {
-      "name": "보상 부스터",
-      "emoji": "🚀",
-      "price": 40,
-      "desc": "켜두면 다음 코드 과제 첫 통과 보상이 2배!"
-     }
-    },
-    "bundles": {
-     "hint_pack3": {
-      "name": "힌트권 3장 묶음",
-      "emoji": "💡",
-      "price": 80,
-      "gives": {
-       "hint": 3
-      },
-      "desc": "힌트권 3장을 10코인 싸게!"
-     }
-    },
     "badges": {
      "first_task": {
       "name": "첫 과제 통과",
@@ -6775,11 +6180,6 @@ window.MOCK_FIXTURES = [
       "emoji": "📜",
       "desc": "일일 퀘스트 보상 상자 첫 개봉"
      },
-     "collector_8": {
-      "name": "수집가",
-      "emoji": "🎒",
-      "desc": "아바타 아이템 8개 보유"
-     },
      "comeback": {
       "name": "오답 극복",
       "emoji": "💪",
@@ -6787,234 +6187,9 @@ window.MOCK_FIXTURES = [
      }
     },
     "badge_reward": {
-     "coins": 30,
      "hint": 1
-    },
-    "streak_freeze": {
-     "price": 50,
-     "max": 2
-    },
-    "streak_restore": {
-     "price": 120
     }
    }
-  }
- },
- {
-  "method": "POST",
-  "path": "/api/shop/buy",
-  "body": {
-   "item_id": "fifty"
-  },
-  "status": 200,
-  "data": {
-   "success": true,
-   "message": "✂️ [반반 선택권] 구매 완료!",
-   "rewards": {},
-   "new_badges": [],
-   "user": {
-    "id": 1,
-    "username": "demo",
-    "nickname": "데모학생",
-    "avatar_url": "",
-    "exp": 30,
-    "level": 1,
-    "tier_name": "새싹 탐험가 (Lv.1)",
-    "tier_level": 1,
-    "curr_level_exp": 0,
-    "next_level_exp": 100,
-    "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
-    "total_attendance": 1,
-    "coins": 77,
-    "consumables": {
-     "hint": 4,
-     "fifty": 1,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
-    },
-    "badges": [
-     "comeback"
-    ],
-    "title": null,
-    "attended_today": true,
-    "quest_done": false,
-    "quest_claimed": false,
-    "solved_count": 0,
-    "solved_task_ids": [],
-    "vocab_mastered": 0,
-    "daily_done_today": false,
-    "is_admin": true,
-    "skill_level": 1,
-    "buddy_color": "",
-    "week_attendance": [
-     {
-      "date": "2026-11-29",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-11-30",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-01",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-02",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-03",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-04",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-05",
-      "attended": true,
-      "is_today": true,
-      "future": false
-     }
-    ],
-    "placement_done": true,
-    "created_at": "2026-12-05T19:41:43"
-   }
-  }
- },
- {
-  "method": "POST",
-  "path": "/api/items/use",
-  "body": {
-   "item": "fifty",
-   "stage_id": "lesson:algo_max:0"
-  },
-  "status": 200,
-  "data": {
-   "success": true,
-   "item": "fifty",
-   "user": {
-    "id": 1,
-    "username": "demo",
-    "nickname": "데모학생",
-    "avatar_url": "",
-    "exp": 30,
-    "level": 1,
-    "tier_name": "새싹 탐험가 (Lv.1)",
-    "tier_level": 1,
-    "curr_level_exp": 0,
-    "next_level_exp": 100,
-    "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
-    "total_attendance": 1,
-    "coins": 77,
-    "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
-    },
-    "badges": [
-     "comeback"
-    ],
-    "title": null,
-    "attended_today": true,
-    "quest_done": false,
-    "quest_claimed": false,
-    "solved_count": 0,
-    "solved_task_ids": [],
-    "vocab_mastered": 0,
-    "daily_done_today": false,
-    "is_admin": true,
-    "skill_level": 1,
-    "buddy_color": "",
-    "week_attendance": [
-     {
-      "date": "2026-11-29",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-11-30",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-01",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-02",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-03",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-04",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-05",
-      "attended": true,
-      "is_today": true,
-      "future": false
-     }
-    ],
-    "placement_done": true,
-    "created_at": "2026-12-05T19:41:43"
-   },
-   "removed_options": [
-    0,
-    2
-   ]
   }
  },
  {
@@ -7036,25 +6211,9 @@ window.MOCK_FIXTURES = [
    "curr_level_exp": 0,
    "next_level_exp": 100,
    "streak": 1,
-   "streak_freezes": 0,
-   "streak_lost": 0,
    "total_attendance": 1,
-   "coins": 77,
    "consumables": {
-    "hint": 4,
-    "fifty": 0,
-    "booster": 0
-   },
-   "booster_active": false,
-   "inventory": [
-    "hat_cap",
-    "pet_robot",
-    "bg_night"
-   ],
-   "equipped_items": {
-    "hat": "hat_cap",
-    "pet": "pet_robot",
-    "background": "bg_night"
+    "hint": 4
    },
    "badges": [
     "comeback"
@@ -7120,114 +6279,6 @@ window.MOCK_FIXTURES = [
  },
  {
   "method": "POST",
-  "path": "/api/user/equip",
-  "body": {
-   "category": "hat",
-   "item_id": "hat_cap"
-  },
-  "status": 200,
-  "data": {
-   "success": true,
-   "message": "장착 완료!",
-   "rewards": {},
-   "new_badges": [],
-   "user": {
-    "id": 1,
-    "username": "demo",
-    "nickname": "데모학생",
-    "avatar_url": "",
-    "exp": 30,
-    "level": 1,
-    "tier_name": "새싹 탐험가 (Lv.1)",
-    "tier_level": 1,
-    "curr_level_exp": 0,
-    "next_level_exp": 100,
-    "streak": 1,
-    "streak_freezes": 0,
-    "streak_lost": 0,
-    "total_attendance": 1,
-    "coins": 77,
-    "consumables": {
-     "hint": 4,
-     "fifty": 0,
-     "booster": 0
-    },
-    "booster_active": false,
-    "inventory": [
-     "hat_cap",
-     "pet_robot",
-     "bg_night"
-    ],
-    "equipped_items": {
-     "hat": "hat_cap",
-     "pet": "pet_robot",
-     "background": "bg_night"
-    },
-    "badges": [
-     "comeback"
-    ],
-    "title": null,
-    "attended_today": true,
-    "quest_done": false,
-    "quest_claimed": false,
-    "solved_count": 0,
-    "solved_task_ids": [],
-    "vocab_mastered": 0,
-    "daily_done_today": false,
-    "is_admin": true,
-    "skill_level": 1,
-    "buddy_color": "",
-    "week_attendance": [
-     {
-      "date": "2026-11-29",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-11-30",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-01",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-02",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-03",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-04",
-      "attended": false,
-      "is_today": false,
-      "future": false
-     },
-     {
-      "date": "2026-12-05",
-      "attended": true,
-      "is_today": true,
-      "future": false
-     }
-    ],
-    "placement_done": true,
-    "created_at": "2026-12-05T19:41:43"
-   }
-  }
- },
- {
-  "method": "POST",
   "path": "/api/user/buddy",
   "body": {
    "color": "mint"
@@ -7245,25 +6296,9 @@ window.MOCK_FIXTURES = [
    "curr_level_exp": 0,
    "next_level_exp": 100,
    "streak": 1,
-   "streak_freezes": 0,
-   "streak_lost": 0,
    "total_attendance": 1,
-   "coins": 77,
    "consumables": {
-    "hint": 4,
-    "fifty": 0,
-    "booster": 0
-   },
-   "booster_active": false,
-   "inventory": [
-    "hat_cap",
-    "pet_robot",
-    "bg_night"
-   ],
-   "equipped_items": {
-    "hat": "hat_cap",
-    "pet": "pet_robot",
-    "background": "bg_night"
+    "hint": 4
    },
    "badges": [
     "comeback"
@@ -7346,25 +6381,9 @@ window.MOCK_FIXTURES = [
    "curr_level_exp": 0,
    "next_level_exp": 100,
    "streak": 1,
-   "streak_freezes": 0,
-   "streak_lost": 0,
    "total_attendance": 1,
-   "coins": 77,
    "consumables": {
-    "hint": 4,
-    "fifty": 0,
-    "booster": 0
-   },
-   "booster_active": false,
-   "inventory": [
-    "hat_cap",
-    "pet_robot",
-    "bg_night"
-   ],
-   "equipped_items": {
-    "hat": "hat_cap",
-    "pet": "pet_robot",
-    "background": "bg_night"
+    "hint": 4
    },
    "badges": [
     "comeback"
@@ -7457,25 +6476,9 @@ window.MOCK_FIXTURES = [
    "curr_level_exp": 0,
    "next_level_exp": 100,
    "streak": 1,
-   "streak_freezes": 0,
-   "streak_lost": 0,
    "total_attendance": 1,
-   "coins": 77,
    "consumables": {
-    "hint": 4,
-    "fifty": 0,
-    "booster": 0
-   },
-   "booster_active": false,
-   "inventory": [
-    "hat_cap",
-    "pet_robot",
-    "bg_night"
-   ],
-   "equipped_items": {
-    "hat": "hat_cap",
-    "pet": "pet_robot",
-    "background": "bg_night"
+    "hint": 4
    },
    "badges": [
     "comeback"
@@ -7550,7 +6553,6 @@ window.MOCK_FIXTURES = [
     "username": "demo",
     "nickname": "데모학생",
     "exp": 30,
-    "coins": 77,
     "streak": 1,
     "created_at": "2026-12-05T19:41:43",
     "last_active_date": "2026-12-05",
@@ -7566,7 +6568,6 @@ window.MOCK_FIXTURES = [
     "username": "friend1",
     "nickname": "친구1",
     "exp": 0,
-    "coins": 50,
     "streak": 0,
     "created_at": "2026-12-05T19:41:43",
     "last_active_date": "2026-12-05",

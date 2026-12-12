@@ -155,7 +155,6 @@ body {
 .w-chips { display: flex; gap: 8px; flex-wrap: wrap; }
 .w-chip { padding: 4px 9px; font-weight: 800; font-size: 13px; background: #fff; border: 2px solid var(--ink); box-shadow: 2px 2px 0 var(--ink); white-space: nowrap; }
 .w-chip.streak { background: var(--xp-green-soft); }
-.w-chip.coin { background: var(--xp-yellow-soft); }
 .w-chip.hint { background: var(--xp-blue-soft); }
 .w-level { font-weight: 700; font-size: 13px; }
 .w-exp { height: 12px; background: #fff; border: 2px solid var(--ink); }
@@ -285,7 +284,7 @@ body {
 .xp-tray-btn:hover { border-color: rgba(255, 255, 255, 0.5); }
 .xp-clock { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-/* 작업 표시줄로 옮긴 사용자 정보 (코인 · 힌트권 · 프로필 · 오늘의 학습) */
+/* 작업 표시줄로 옮긴 사용자 정보 (힌트권 · 프로필 · 오늘의 학습) */
 .xp-tray .user-widget { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; }
 .xp-tray .streak-badge, .xp-tray .tier-info { display: none !important; }
 .xp-tray .currency-pills { display: flex; gap: 4px; }
@@ -385,7 +384,6 @@ body {
 }
 .streak-badge { background: var(--xp-green-soft); }
 .streak-badge svg { color: #e06a00; }
-.currency-pill.coin { background: var(--xp-yellow-soft); }
 .currency-pill.hint { background: var(--xp-blue-soft); }
 .tier-profile { padding: 0.25rem 0.6rem; }
 .tier-name { color: var(--xp-blue-deep); font-weight: 800; }
@@ -620,10 +618,7 @@ body[data-editor="dark"] .diff-line-after { color: #9ff07f; }
 /* ========================================================
    미니게임
    ======================================================== */
-.game-item-bar { background: var(--xp-face-2); border: 1px solid var(--xp-line); border-radius: 3px; }
-.game-item-bar-title { color: var(--ink); font-weight: 800; }
 .game-item-chip { background: #fff; color: var(--ink); border: 2px solid var(--ink); border-radius: 0; box-shadow: 2px 2px 0 var(--ink); }
-.booster-on { color: var(--xp-yellow-deep); font-weight: 800; }
 .games-subnav { gap: 4px; }
 .game-subtab-btn { background: linear-gradient(#fff, #e6e3d3); color: var(--ink); border: 1px solid var(--xp-line); border-radius: 3px; font-weight: 700; }
 .game-subtab-btn:hover { background: #fff; color: var(--xp-blue-deep); }
@@ -761,7 +756,6 @@ body[data-editor="dark"] .diff-line-after { color: #9ff07f; }
 .room-note, .room-tier { color: var(--text-muted); }
 .room-nickname { color: var(--ink); }
 .streak-big { color: #e06a00; font-weight: 800; }
-.streak-freeze { color: var(--xp-blue-deep); }
 .week-dot { background: #fff; border: 2px solid var(--ink); border-radius: 0; color: var(--ink); }
 .week-dot.on { background: var(--xp-yellow); }
 .quest-row { background: #fff; border: 1px solid var(--xp-line); border-radius: 2px; }
@@ -769,14 +763,10 @@ body[data-editor="dark"] .diff-line-after { color: #9ff07f; }
 .quest-bar { background: #fff; border: 2px solid var(--ink); border-radius: 0; }
 .quest-bar-fill { background: repeating-linear-gradient(90deg, var(--xp-green) 0 6px, #59bd45 6px 8px); border-radius: 0; }
 .quest-bar-fill.water { background: repeating-linear-gradient(90deg, var(--xp-blue) 0 6px, #5d97ff 6px 8px); }
-.badge-tile, .shop-card, .league-row { background: #fff; color: var(--ink); border: 1px solid var(--xp-line); border-radius: 2px; }
+.badge-tile, .league-row { background: #fff; color: var(--ink); border: 1px solid var(--xp-line); border-radius: 2px; }
 .badge-tile.owned { border: 2px solid var(--ink); background: var(--xp-yellow-soft); }
 .badge-tile.worn { background: var(--xp-green-soft); border-color: var(--xp-green-deep); }
 .badge-tile.locked { opacity: 0.55; }
-.shop-card.equipped { border: 2px solid var(--xp-blue); box-shadow: inset 0 -4px 0 var(--xp-blue); }
-.shop-card.rarity-rare .rarity-label { color: var(--xp-blue-deep); }
-.shop-card.rarity-epic .rarity-label { color: var(--xp-yellow-deep); }
-.item-card .item-owned { color: var(--xp-yellow-deep); }
 .league-row.me { background: var(--xp-blue-soft); border-color: var(--xp-blue); }
 .avatar, .avatar-bg-none { background: var(--xp-blue-soft); border-radius: 0; }
 .avatar-bg-bg_night { background: linear-gradient(#24326b, #3b4e9c); }
@@ -806,9 +796,7 @@ body[data-editor="dark"] .diff-line-after { color: #9ff07f; }
    학습 메뉴: 하루 3제 · 개념 단어장 · 레슨(알고리즘/자료구조) · 설계 시뮬레이터 · 가상 프로젝트
    (기존 XP 토큰과 컴포넌트를 그대로 쓰고, 새 부품의 배치만 정의)
    ======================================================== */
-.js-booster-btn[hidden], .js-booster-on[hidden], .flashcard-back[hidden] { display: none !important; }
-.compact-bag { padding: 6px 8px; margin: 0; display: inline-flex; gap: 6px; flex-wrap: wrap; }
-.compact-bag .game-item-chip { white-space: nowrap; }
+.flashcard-back[hidden] { display: none !important; }
 /* 예전 다크 테마(style.css)의 연한 글자색이 노란/초록 배경 위에서 안 보이던 문제 */
 .code-mission-result.success, .code-mission-result.error { color: var(--ink); }
 .learn-code { white-space: pre; overflow-x: auto; }
@@ -826,7 +814,6 @@ button.tracer-option-card { width: 100%; text-align: left; font: inherit; font-w
 button.tracer-option-card:disabled { cursor: default; }
 .tracer-option-card .opt-no { color: var(--xp-blue); font-weight: 800; flex: none; }
 .tracer-option-card.picked { background: var(--xp-blue-soft); border-color: var(--xp-blue-deep); box-shadow: inset 0 0 0 2px var(--xp-blue), 2px 2px 0 var(--ink); }
-.quiz-tools { display: flex; gap: 8px; flex-wrap: wrap; }
 .quiz-card .tracer-explanation { margin-top: 0; }
 .quiz-open-link { margin-top: 6px; color: var(--xp-blue-deep); }
 

@@ -17,7 +17,7 @@
 // 프론트에는 로그인 여부 표시용 값(SESSION_TOKEN)만 저장한다. 같은 주소(127.0.0.1:8000)에서 열어야 쿠키가 붙는다.
 // 값을 바꾸는 요청(POST/PUT)에는 백엔드가 요구하는 X-Codekkang-Request: 1 과 JSON Content-Type 을 붙인다.
 //
-// User 객체 중 백엔드에 없는 값(닉네임 · 코인 · 경험치 · 스트릭 · 아이템 등)은 mock 사용자에 저장된 임시 값을 쓴다.
+// User 객체 중 백엔드에 없는 값(닉네임 · 경험치 · 스트릭 · 힌트권 등)은 mock 사용자에 저장된 임시 값을 쓴다.
 
 (function () {
   const SESSION_TOKEN = "cookie-session";
@@ -348,15 +348,6 @@
       first_clear: false, rewards: {}, new_badges: [], user: MockApi.patchUser({}) });
   }
 
-  // 반반 선택권: 소모품 개수는 임시 값에서 줄이고, 지울 보기는 실제 정답을 피해서 고른다
-  async function useFifty(b) {
-    const q = vocabQuiz.get(b.ref);
-    const res = await MockApi.request("/api/items/use", { method: "POST", body: b });
-    if (res.status >= 400) return res;
-    const wrong = [0, 1, 2, 3].filter(i => i !== q.answer).sort(() => Math.random() - 0.5).slice(0, 2);
-    return ok({ ...res.data, removed_options: wrong });
-  }
-
   /* ---- 오답 노트 ---- */
   const MEMO_KEY = "backend_note_memos_v1";
   const memos = () => { try { return JSON.parse(localStorage.getItem(MEMO_KEY)) || {}; } catch (e) { return {}; } };
@@ -578,7 +569,6 @@
     ["GET", /^\/api\/vocab\/([^/]+)\/quiz$/, (m) => wordQuiz(decodeURIComponent(m[1])), (m) => realWords.has(decodeURIComponent(m[1]))],
     ["PUT", /^\/api\/vocab\/([^/]+)$/, async (m) => { const r = await saveWord(decodeURIComponent(m[1])); return r.error || ok(r.data); }],
     ["POST", /^\/api\/quiz\/check$/, (m, b) => checkWordQuiz(b), (m, b) => vocabQuiz.has(b && b.ref)],
-    ["POST", /^\/api\/items\/use$/, (m, b) => useFifty(b), (m, b) => b && b.item === "fifty" && vocabQuiz.has(b.ref)],
     ["GET", /^\/api\/wrong-notes$/, () => wrongNotes()],
     ["POST", /^\/api\/wrong-notes\/(bk-[a-z0-9]+)\/memo$/, (m, b) => saveMemo(m[1], b)],
     ["GET", /^\/api\/projects$/, () => projectList()],

@@ -233,20 +233,13 @@ small, .form-hint, .room-note, .auth-help, .text-dim { font-size: max(13px, 0.85
 
 /* 마이 룸: 버튼 두 개 · 내 기록 한눈에 */
 .room-profile-btns { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-.room-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 14px; }
+.room-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .room-stat {
   display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px;
   background: var(--card, #fff); border: 2px solid var(--ink); box-shadow: 3px 3px 0 rgba(24, 52, 140, .35);
 }
 .room-stat span { font-size: 12.5px; color: var(--text-muted, #555); font-weight: 700; }
-.room-stat strong { font-size: 16px; white-space: nowrap; }
-@media (max-width: 520px) { .room-stats { grid-template-columns: repeat(2, 1fr); } }
-.streak-restore {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-  margin: 8px 0; padding: 8px 10px; background: #ffe3d6; border: 2px dashed #d0541f; font-size: 14px;
-}
-.streak-restore[hidden] { display: none; }
-body[data-theme="night"] .streak-restore { background: #4a2416; color: #ffd9c7; }
+.room-stat strong { font-size: 16px; text-align: center; word-break: keep-all; }
 
 /* 바탕화면 오답 메모지 · 깡교수님: 끌어서 옮기기 */
 .desk-movable { touch-action: none; }
@@ -475,7 +468,6 @@ body.app-mode:not(.app-min) .app-shell-task { background: linear-gradient(#1f62e
 .app-shell-chips { display: flex; gap: 6px; flex: none; }
 .app-chip { padding: 4px 10px; border: 2px solid var(--ink); font: 700 13px var(--font-sans, inherit); white-space: nowrap; background: #fff; color: var(--ink); }
 .app-chip.streak { background: #e3f6dc; }
-.app-chip.coin { background: #fff3b0; }
 .app-chip.grade { background: #e8eefc; }
 body.app-mode .app-window.open {
   top: var(--shell-h, 88px) !important; left: 3px !important; right: 3px !important; bottom: 3px !important;

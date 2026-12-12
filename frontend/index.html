@@ -15,13 +15,13 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Press+Start+2P&family=Nanum+Gothic+Coding:wght@400;700&display=swap">
   <!-- 발표자료와 같은 픽셀 한글 글꼴 (제목용, SIL OFL) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
-  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/style.css?v=room-learning">
   <!-- XP 픽셀 테마: 이 줄을 지우면 예전 다크 화면으로 돌아가요 -->
-  <link rel="stylesheet" href="css/theme-xp.css">
+  <link rel="stylesheet" href="css/theme-xp.css?v=room-learning">
   <!-- 코드깡 추가 화면(깡교수님 코치 · 레벨 테스트 · 밤 테마) -->
-  <link rel="stylesheet" href="css/kkang.css">
+  <link rel="stylesheet" href="css/kkang.css?v=room-learning">
   <!-- 기획 발표자료 디자인 + 가독성 개선 (맨 마지막에 덮어쓰기) -->
-  <link rel="stylesheet" href="css/deck.css">
+  <link rel="stylesheet" href="css/deck.css?v=room-learning">
 </head>
 
 <body data-editor="light" data-theme="day">
@@ -258,7 +258,6 @@
           </div>
           <div class="w-chips">
             <span class="w-chip streak">🔥 <span id="w-streak">0일 연속</span></span>
-            <span class="w-chip coin">🪙 <span id="w-coins">0</span></span>
             <span class="w-chip hint">💡 <span id="w-hints">0</span></span>
           </div>
           <div class="w-level" id="w-level">새싹 탐험가 Lv.1</div>
@@ -366,7 +365,6 @@
       </div>
 
       <div class="currency-pills">
-        <span class="currency-pill coin" title="코인: 마이 룸 상점에서 힌트권·학습 아이템 구매">🪙 <span id="user-coins-display">0</span></span>
         <span class="currency-pill hint" title="힌트권: 코드 과제 힌트를 1개 열 때 1장 사용">💡 <span id="user-hint-display">0</span></span>
       </div>
 
@@ -405,9 +403,6 @@
         <div>
           <h2 class="section-title">하루 3제</h2>
           <p class="section-desc" id="daily3-desc">출근길·등굣길 5분! 개념 단어 1 · 알고리즘/자료구조 1 · 설계 1 문제예요.</p>
-        </div>
-        <div class="game-item-bar compact-bag">
-          <span class="game-item-chip" title="틀린 선택지 2개를 지워요">✂️ 반반 <strong data-bag="fifty">0</strong></span>
         </div>
       </div>
       <div class="daily3-progress" id="daily3-progress"></div>
@@ -512,17 +507,17 @@
       <div id="coach-view"><div class="room-note">불러오는 중...</div></div>
     </section>
 
-    <!-- 마이 룸 (출석 · 퀘스트 · 아바타 · 상점 · 리그) -->
+    <!-- 마이 룸 (출석 · 퀘스트 · 아바타 · 리그) -->
     <section class="tab-pane" id="pane-room" aria-labelledby="tab-nav-room">
       <div class="notes-header">
         <div>
           <h2 class="section-title">마이 룸</h2>
-          <p class="section-desc">출석·퀘스트·호칭으로 모은 코인으로 힌트권과 학습 아이템을 사서 공부에 써보세요!</p>
+          <p class="section-desc">이번 주 출석 기록과 오늘의 퀘스트를 확인하고, 획득한 호칭을 닉네임 옆에 달아 보세요.</p>
         </div>
       </div>
 
       <div class="room-grid">
-        <!-- 왼쪽: 프로필 · 출석 · 주간 리그 -->
+        <!-- 왼쪽: 프로필 · 출석 -->
         <div class="room-col">
           <div class="card room-card room-profile">
             <div class="room-avatar-stage">
@@ -536,12 +531,11 @@
                 </div>
               </div>
             </div>
-            <!-- 내 기록 한눈에: 출석일 · 급수 · 코인 -->
+            <!-- 내 기록 한눈에: 총 출석 · 연속 출석 · 급수 -->
             <div class="room-stats" id="room-stats">
               <div class="room-stat"><span>총 출석</span><strong id="room-stat-attend">0일</strong></div>
               <div class="room-stat"><span>연속 출석</span><strong id="room-stat-streak">0일</strong></div>
               <div class="room-stat"><span>급수</span><strong id="room-stat-grade">-</strong></div>
-              <div class="room-stat"><span>코인</span><strong id="room-stat-coins">🪙 0</strong></div>
             </div>
             <div class="room-buddy">
               <div class="room-buddy-title">🐱 깡냥이 색</div>
@@ -553,41 +547,30 @@
             <div class="room-card-title">📅 출석 & 연속 학습 <small class="text-dim">이번 주 (일 ~ 토)</small></div>
             <div class="streak-row">
               <div class="streak-big"><span id="room-streak">0</span>일 연속 🔥</div>
-              <div class="streak-freeze" title="출석을 하루 놓쳐도 연속 기록을 지켜줘요">🧊 보호권 <span id="room-freezes">0</span>개</div>
-            </div>
-            <div class="streak-restore" id="room-streak-restore" hidden>
-              <span id="room-streak-restore-msg">연속 출석이 끊겼어요.</span>
-              <button class="btn btn-run" id="btn-streak-restore" type="button">🔥 복구권으로 되살리기</button>
             </div>
             <div class="week-dots" id="room-week-dots"></div>
-            <p class="room-note">출석은 <strong>학습을 해야</strong> 인정돼요. 퀴즈 · 코드 문제 · 단어 외우기 · 하루 3제 중 하나만 해도 자동으로 출석! (+25 EXP, 🪙20, 💡힌트권 1 · 7일 연속마다 힌트권 3장 더)</p>
+            <p class="room-note">출석은 <strong>학습을 해야</strong> 인정돼요. 퀴즈 · 코드 문제 · 단어 외우기 · 하루 3제 중 하나만 해도 자동으로 출석! (+25 EXP · 💡힌트권 1장 · 7일 연속마다 힌트권 3장 더)</p>
+          </div>
+        </div>
+
+        <!-- 오른쪽: 오늘의 퀘스트 · 주간 리그 · 호칭 -->
+        <div class="room-col">
+          <div class="card room-card">
+            <div class="room-card-title">📜 오늘의 퀘스트 <small class="text-dim">(매일 바뀌어요)</small></div>
+            <div class="quest-list" id="room-quest-list"></div>
+            <button class="btn btn-run btn-modal-full" id="btn-claim-chest" type="button" disabled>🎁 보상 상자 열기</button>
           </div>
 
           <div class="card room-card">
             <div class="room-card-title">🏆 주간 리그 <small class="text-dim">이번 주 월요일부터 모은 EXP</small></div>
             <div class="league-list" id="room-league-list"></div>
           </div>
-        </div>
 
-        <!-- 오른쪽: 학습 아이템 상점 · 오늘의 퀘스트 -->
-        <div class="room-col">
-          <div class="card room-card" id="room-item-shop">
-            <div class="room-card-title">🎒 아이템 상점 <small class="text-dim">힌트권과 학습 찬스 아이템</small></div>
-            <div class="shop-grid item-shop-grid" id="room-item-grid"></div>
+          <div class="card room-card room-badges">
+            <div class="room-card-title">🏅 호칭 <small class="text-dim" id="room-badge-count"></small>
+              <small class="text-dim room-badges-help">호칭마다 💡힌트권 1장 · 옆으로 넘겨 보기 ▶</small></div>
+            <div class="badge-grid badge-row" id="room-badge-grid"></div>
           </div>
-
-          <div class="card room-card">
-            <div class="room-card-title">📜 오늘의 퀘스트 <small class="text-dim">(매일 바뀌어요)</small></div>
-            <div class="quest-list" id="room-quest-list"></div>
-            <button class="btn btn-run btn-modal-full" id="btn-claim-chest" type="button" disabled>🎁 보상 상자 열기</button>
-          </div>
-        </div>
-
-        <!-- 호칭: 화면 아래에 가로 한 줄로 (좌우로 넘겨 보기) -->
-        <div class="card room-card room-badges">
-          <div class="room-card-title">🏅 호칭 <small class="text-dim" id="room-badge-count"></small>
-            <small class="text-dim room-badges-help">얻을 때마다 🪙30 + 💡1 · 눌러서 닉네임 옆에 달기 · 옆으로 넘겨 보기 ▶</small></div>
-          <div class="badge-grid badge-row" id="room-badge-grid"></div>
         </div>
       </div>
     </section>
@@ -740,14 +723,14 @@
 
   <!-- 설정 · API 요청 (USE_MOCK 이면 js/mock/ 의 임시 값 사용) -->
   <script src="js/config.js"></script>
-  <script src="js/mock/mock-data.js"></script>
-  <script src="js/mock/mock-api.js"></script>
-  <script src="js/backend-api.js?v=placement-unknown"></script>
+  <script src="js/mock/mock-data.js?v=room-learning"></script>
+  <script src="js/mock/mock-api.js?v=room-learning"></script>
+  <script src="js/backend-api.js?v=room-learning"></script>
   <script src="js/api-client.js"></script>
   <script src="js/ai-loading.js"></script>
-  <script src="js/xp-ui.js"></script>
-  <script src="js/app.js?v=profile-interest"></script>
-  <script src="js/learn.js"></script>
+  <script src="js/xp-ui.js?v=room-learning"></script>
+  <script src="js/app.js?v=room-learning"></script>
+  <script src="js/learn.js?v=room-learning"></script>
   <script src="js/backend-features.js?v=studio-rerolls"></script>
   <script src="js/coach.js?v=placement-unknown"></script>
   <script src="js/interest.js?v=profile-interest"></script>

@@ -92,7 +92,7 @@ body[data-theme="night"] .avatar[data-buddy] { filter: brightness(0.92); }
 /* ========================================================
    마이 룸 정리
    ======================================================== */
-/* 여백 줄이기: 두 열 높이를 맞추고(왼쪽 프로필·출석·리그 / 오른쪽 상점·퀘스트) 카드 안팎 간격을 촘촘하게 */
+/* 왼쪽 프로필·출석 / 오른쪽 퀘스트·주간 리그·호칭 */
 #pane-room .notes-header { margin-bottom: 0.6rem; }
 #pane-room .room-grid { grid-template-columns: minmax(280px, 360px) minmax(0, 1fr); gap: 0.8rem; }
 #pane-room .room-col { gap: 0.8rem; }
@@ -104,8 +104,6 @@ body[data-theme="night"] .avatar[data-buddy] { filter: brightness(0.92); }
 #pane-room .quest-list { gap: 0.4rem; }
 #pane-room .quest-row { padding: 0.4rem 0.6rem; }
 #pane-room .league-row { padding: 0.35rem 0.6rem; }
-#pane-room .item-shop-grid { gap: 0.5rem; }
-#pane-room .item-shop-grid .shop-card { padding: 0.6rem 0.5rem; }
 #pane-room .week-dots { margin-bottom: 0.6rem; }
 @container (max-width: 760px) { #pane-room .room-grid { grid-template-columns: minmax(0, 1fr); } }
 
@@ -118,16 +116,7 @@ body[data-theme="night"] .avatar[data-buddy] { filter: brightness(0.92); }
 .week-dot.today::after { content: "오늘"; position: absolute; top: -9px; left: 50%; transform: translateX(-50%); padding: 0 4px; font-size: 10px; font-weight: 800; color: #fff; background: var(--xp-blue); white-space: nowrap; line-height: 1.4; }
 .week-dot.future { opacity: 0.45; }
 
-/* 아이템 상점: 칸 크기 통일 (설명 길이와 상관없이 같은 높이 · 버튼은 맨 아래) */
-.item-shop-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: 1fr; align-items: stretch; }
-.item-shop-grid .shop-card { height: 100%; justify-content: flex-start; }
-.item-shop-grid .shop-emoji { height: 2.6rem; display: flex; align-items: center; justify-content: center; font-size: 1.9rem; white-space: nowrap; }
-.item-shop-grid .shop-name { min-height: 1.4em; font-weight: 800; }
-.item-shop-grid .item-desc { flex: 1; min-height: 4.3em; }
-.item-shop-grid .shop-card .btn { margin-top: auto; }
-
-/* 호칭: 화면 아래 가로 한 줄 · 옆으로 넘겨 보기 */
-.room-badges { grid-column: 1 / -1; }
+/* 호칭: 옆으로 넘겨 보기 */
 .room-badges .room-card-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .room-badges-help { margin-left: auto; font-weight: 400; }
 .badge-grid.badge-row {
@@ -592,7 +581,7 @@ body[data-theme="night"] :where(
   .editor-theme-toggle button, .game-item-chip, .game-subtab-btn:hover, .game-area-box, .stat-item, .cmd-chip,
   .tracer-option-card, .time-bar-wrapper, .code-mission-result, .auto-advance-box, .auto-advance-bar-track,
   .daily-avatar-badge, .daily-streak-pill, .daily-stat-card, .recommend-card, .daily-progress-bar-track,
-  .auth-tab.active, .week-dot, .quest-row, .quest-bar, .badge-tile, .shop-card, .league-row, .daily3-step,
+  .auth-tab.active, .week-dot, .quest-row, .quest-bar, .badge-tile, .league-row, .daily3-step,
   .flashcard-back, .vocab-tile, .flow-node, .arr-cell, .stack-cell, .sim-log-row, .dict-row, .set-chip,
   .task-examples, .test-results li, .flow-item, .flow-kind, .bp-row, .bp-func, .fx-pop-bad, .form-input
 ) { background-color: var(--card); color: var(--ink); }

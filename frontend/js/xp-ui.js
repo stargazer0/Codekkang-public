@@ -510,7 +510,6 @@
     const u = S && S.user;
     if (u) {
       shell.querySelector('[data-chip="streak"]').textContent = `${u.streak || 0}일 연속`;
-      shell.querySelector('[data-chip="coins"]').textContent = `${u.coins || 0} 코인`;
       shell.querySelector('[data-chip="grade"]').textContent = `${GRADE_SHORT[u.skill_level || 0]} Lv.${u.level || 1}`;
     }
   }
@@ -550,7 +549,6 @@
           `<button type="button" role="tab" class="app-shell-tab" data-shell-tab="${id}" ${sub ? `data-sub="${sub}"` : ""}>${label}</button>`).join("")}</nav>
         <span class="app-shell-chips">
           <span class="app-chip streak" data-chip="streak">0일 연속</span>
-          <span class="app-chip coin" data-chip="coins">0 코인</span>
           <span class="app-chip grade" data-chip="grade">Lv.1</span>
         </span>
       </div>`;
@@ -593,9 +591,9 @@
     const modeBtn = document.getElementById("btn-ui-mode");
     if (modeBtn) modeBtn.addEventListener("click", () => setAppMode(!isAppMode()));
 
-    // 출석 · 코인 · 레벨이 바뀌면 탭 오른쪽 칩도 갱신
+    // 출석 · 레벨이 바뀌면 탭 오른쪽 칩도 갱신
     const mo = new MutationObserver(() => updateShell());
-    ["user-coins-display", "streak-count-display", "user-tier-name"].forEach(id => {
+    ["streak-count-display", "user-tier-name"].forEach(id => {
       const el = document.getElementById(id);
       if (el) mo.observe(el, { childList: true, characterData: true, subtree: true });
     });
@@ -634,7 +632,7 @@
 
   function setupWindows() {
     Object.entries(APPS).forEach(([paneId, app]) => makeWindow(paneId, app));
-    // 상단 메뉴 탭(숨김) 클릭 = 해당 창 열기. app.js가 코드로 탭을 바꿔도(예: 아이템 사러 가기) 창이 열린다
+    // 상단 메뉴 탭(숨김) 클릭 = 해당 창 열기. app.js가 코드로 탭을 바꿔도 창이 열린다
     document.querySelectorAll(".tab-btn").forEach(btn => {
       btn.addEventListener("click", () => openWin(btn.dataset.tab));
     });
@@ -1107,7 +1105,7 @@
     });
 
     // 사용자 정보 · 오답 수가 바뀔 때마다 위젯을 다시 그린다 (하루 3제 진행은 app.js가 refreshDesktop을 직접 부름)
-    const watchIds = ["user-coins-display", "streak-count-display", "user-tier-name", "user-hint-display", "wrong-note-count"];
+    const watchIds = ["streak-count-display", "user-tier-name", "user-hint-display", "wrong-note-count"];
     let pending = null;
     const schedule = () => { clearTimeout(pending); pending = setTimeout(refreshDesktop, 120); };
     const mo = new MutationObserver(schedule);
@@ -1130,7 +1128,6 @@
     const st = appState();
     const user = st.user || {};
     setText("w-streak", `${user.streak || 0}일 연속`);
-    setText("w-coins", user.coins ?? 0);
     setText("w-hints", (user.consumables && user.consumables.hint) ?? 0);
     const tier = (user.tier_name || "새싹 탐험가 (Lv.1)").replace(/\s*\((Lv\.\d+)\)/, " $1");
     const toNext = user.next_level_exp ? ` · 다음 레벨까지 ${Math.max(0, user.next_level_exp - (user.exp || 0))} EXP` : " · 최고 레벨!";
@@ -1219,7 +1216,7 @@
     "pane-design": "요구사항에서 '자주 하는 일'을 먼저 찾고, 그에 맞는 자료구조와 흐름 순서를 골라요.",
     "pane-notes": "틀린 문제를 다시 풀어 맞히면 해결 처리돼요. 메모를 남겨두면 다음 복습 때 도움이 돼요.",
     "pane-coach": "말로 설명하기는 정답보다 '왜 그런지'를 말하는 게 점수에 중요해요. 핵심 단어를 꼭 넣어보세요.",
-    "pane-room": "학습하면 출석이 자동으로 인정되고 코인이 쌓여요. 코인으로 꾸미기 아이템과 힌트권을 살 수 있어요."
+    "pane-room": "학습하면 자동으로 출석이 인정돼요. 오늘의 퀘스트와 주간 리그도 확인해 보세요."
   };
   let coachHideTimer = null;
   function setCoachMsg(html) {
@@ -1433,7 +1430,7 @@
      8. 작업 표시줄: 사용자 정보 · 시계 · 시작 버튼
      -------------------------------------------------------- */
   function setupTaskbar() {
-    // 숨긴 상단 메뉴의 사용자 정보(코인·힌트권·프로필 사진·오늘의 학습)를 작업 표시줄로 옮긴다
+    // 숨긴 상단 메뉴의 사용자 정보(힌트권·프로필 사진·오늘의 학습)를 작업 표시줄로 옮긴다
     const widget = document.getElementById("user-status-widget");
     const tray = document.getElementById("xp-tray");
     if (widget && tray) tray.insertBefore(widget, tray.firstChild);

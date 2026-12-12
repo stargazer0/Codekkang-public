@@ -21,8 +21,8 @@
     "/api/health", "/api/system/status",
     "/api/auth/register", "/api/auth/login", "/api/auth/logout",
     "/api/user", "/api/user/me", "/api/user/profile", "/api/user/password", "/api/user/avatar",
-    "/api/user/buddy", "/api/user/title", "/api/user/equip", "/api/user/attendance", "/api/user/interest", "/api/interests/topics",
-    "/api/room", "/api/items/use", "/api/quests", "/api/quests/claim", "/api/shop/buy", "/api/league", "/api/home",
+    "/api/user/buddy", "/api/user/title", "/api/user/attendance", "/api/user/interest", "/api/interests/topics",
+    "/api/room", "/api/quests", "/api/quests/claim", "/api/league", "/api/home",
     "/api/run", "/api/quiz/check", "/api/tasks/{task_id}/submit",
     "/api/hints/unlock", "/api/hints/unlocked", "/api/ai/hint", "/api/mentor",
     "/api/wrong-notes", "/api/wrong-notes/{note_id}/memo",
@@ -92,6 +92,11 @@
   })();
   function saveState() {
     try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* 저장 못 해도 이번 화면에서는 동작 */ }
+  }
+  // 예전 브라우저의 임시 잔액만 정리하고 프로필과 단어장은 유지한다.
+  if (state.user && Object.hasOwn(state.user, "coins")) {
+    delete state.user.coins;
+    saveState();
   }
   function freshUser(username, nickname) {
     const f = fixtures().find(x => x.path === "/api/user/me");
@@ -193,10 +198,6 @@
     "DELETE /api/user/avatar": () => { user().avatar_url = ""; return ok(user()); },
     "POST /api/user/buddy": (b) => { user().buddy_color = b.color; return ok(user()); },
     "POST /api/user/title": (b) => { user().title = b.title_id || null; return ok(user()); },
-    "POST /api/user/equip": (b) => {
-      user().equipped_items = { ...(user().equipped_items || {}), [b.category]: b.item_id };
-      return ok(user());
-    },
     // 관심사: interest_text 가 비면 null + has_interest false (랜덤 주제)
     "GET /api/interests/topics": () => ok({ topics: INTEREST_TOPICS }),
     "POST /api/user/interest": (b) => {
@@ -238,8 +239,8 @@
       return ok(data);
     },
     "POST /api/quests/claim": () => ok({
-      success: true, message: "보상 상자를 열었어요! 코인 보너스 +30!",
-      rewards: { exp: 20, coins: 60, hint: 2 }, new_badges: [], user: user()
+      success: true, message: "보상 상자를 열었어요!",
+      rewards: clone(fixtureData("/api/quests").chest_reward), new_badges: [], user: user()
     }),
     // 퀴즈: 같은 문제(ref)의 예시면 그 정답으로 채점, 아니면 무조건 정답 처리
     "POST /api/quiz/check": (b, f) => {
@@ -284,7 +285,7 @@
     return clone(res);
   }
 
-  // 실제 백엔드에 연결한 API(backend-api.js)가 쓰는 함수: 서버에 없는 사용자 값(닉네임 · 코인 등)을 여기 보관한다
+  // 실제 백엔드에 연결한 API(backend-api.js)가 쓰는 함수: 서버에 없는 사용자 값(닉네임 · 경험치 등)을 여기 보관한다
   // syncUser: 이 아이디의 임시 사용자로 맞춘다 (fresh = 새로 가입한 계정이라 처음 상태로)
   function syncUser(username, nickname, fresh = false) {
     if (fresh || !state.user || state.user.username !== username) {

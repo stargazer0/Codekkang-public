@@ -338,13 +338,7 @@ function renderUserWidget(user) {
       ? `EXP ${user.exp} / ${user.next_level_exp} (다음 레벨까지 ${user.next_level_exp - user.exp})`
       : `EXP ${user.exp} (최고 레벨 달성!)`;
   }
-  document.getElementById("user-coins-display").textContent = user.coins ?? 0;
-  const bag = user.consumables || {};
-  document.getElementById("user-hint-display").textContent = bag.hint ?? 0;
-  // 여러 창에 흩어진 아이템 개수 표시 (data-bag="hint" / "fifty" / "booster")
-  document.querySelectorAll("[data-bag]").forEach(el => { el.textContent = bag[el.dataset.bag] ?? 0; });
-  document.querySelectorAll(".js-booster-btn").forEach(el => { el.hidden = !!user.booster_active; });
-  document.querySelectorAll(".js-booster-on").forEach(el => { el.hidden = !user.booster_active; });
+  document.getElementById("user-hint-display").textContent = user.consumables?.hint ?? 0;
   document.getElementById("btn-admin-page").style.display = user.is_admin ? "" : "none";
   renderAvatar(document.getElementById("header-avatar-btn"), user);
   // 바탕화면 '내 계정' 줄: 닉네임 · 급수 · 내 수준
@@ -423,7 +417,6 @@ function formatRewards(rewards) {
   if (!rewards) return "";
   const parts = [];
   if (rewards.exp) parts.push(`+${rewards.exp} EXP`);
-  if (rewards.coins) parts.push(`🪙 +${rewards.coins}`);
   if (rewards.hint) parts.push(`💡 힌트권 +${rewards.hint}`);
   return parts.join(" · ");
 }
@@ -970,13 +963,12 @@ function resizeImageToDataUrl(file, size) {
 }
 
 /* ========================================================
-   11. MY ROOM (출석 · 퀘스트 · 아바타 · 텃밭 · 상점 · 리그)
+   11. MY ROOM (출석 · 퀘스트 · 아바타 · 리그)
    ======================================================== */
 function setupRoomUI() {
   document.getElementById("btn-claim-chest").addEventListener("click", () => claimQuestChest());
   document.getElementById("btn-room-edit-profile").addEventListener("click", () => openProfileModal());
   document.getElementById("btn-room-account").addEventListener("click", () => openAccountModal());
-  document.getElementById("btn-streak-restore").addEventListener("click", () => buyItem("streak_restore"));
 }
 
 // 급수: 레벨 테스트 결과(하/중/상) 기준
@@ -1003,23 +995,9 @@ function renderRoom() {
     ? `${user.tier_name} · EXP ${user.exp}/${user.next_level_exp}`
     : `${user.tier_name} · EXP ${user.exp}`;
   document.getElementById("room-streak").textContent = user.streak;
-  document.getElementById("room-freezes").textContent = user.streak_freezes;
   document.getElementById("room-stat-attend").textContent = `${user.total_attendance || 0}일`;
   document.getElementById("room-stat-streak").textContent = `${user.streak || 0}일`;
   document.getElementById("room-stat-grade").textContent = GRADE_LABELS[user.skill_level || 0] || "-";
-  document.getElementById("room-stat-coins").textContent = `🪙 ${user.coins || 0}`;
-
-  // 연속 출석이 끊겼으면 복구권 안내
-  const restoreBox = document.getElementById("room-streak-restore");
-  const restorePrice = (STATE.room.catalog.streak_restore || {}).price || 0;
-  restoreBox.hidden = !(user.streak_lost > 0);
-  if (user.streak_lost > 0) {
-    document.getElementById("room-streak-restore-msg").textContent =
-      `${user.streak_lost}일 연속 기록이 끊겼어요. 복구권(🪙${restorePrice})을 쓰면 ${user.streak_lost + (user.streak || 0)}일 연속으로 되살아나요.`;
-    const btn = document.getElementById("btn-streak-restore");
-    btn.disabled = user.coins < restorePrice;
-    btn.textContent = user.coins < restorePrice ? `코인 부족 (🪙${restorePrice} 필요)` : `🔥 복구권으로 되살리기 (🪙${restorePrice})`;
-  }
 
   renderBuddyPicker(document.getElementById("room-buddy-picker"));
 
@@ -1041,7 +1019,6 @@ function renderRoom() {
   chestBtn.textContent = quests.claimed ? "✅ 오늘 상자를 열었어요" : (quests.all_done ? "🎁 보상 상자 열기!" : "🎁 퀘스트를 모두 완료하면 열 수 있어요");
 
   renderBadges();
-  renderItemShop();
 }
 
 function renderQuestList(el, quests) {
@@ -1066,7 +1043,7 @@ function renderQuestList(el, quests) {
   footer.className = "quest-footer";
   footer.textContent = quests.claimed
     ? "오늘의 보상 상자를 이미 열었어요."
-    : `모두 완료하면 보상 상자: +${r.exp} EXP · 🪙${r.coins + 30} · 💡힌트권 ${r.hint}`;
+    : `모두 완료하면 보상 상자: +${r.exp} EXP · 💡힌트권 ${r.hint}장`;
   el.appendChild(footer);
 }
 
@@ -1106,7 +1083,8 @@ function renderBadges() {
   const grid = document.getElementById("room-badge-grid");
   grid.innerHTML = "";
   const entries = Object.entries(catalog.badges);
-  document.getElementById("room-badge-count").textContent = `(${user.badges.length}/${entries.length})`;
+  const earned = entries.filter(([id]) => user.badges.includes(id)).length;
+  document.getElementById("room-badge-count").textContent = `(${earned}/${entries.length})`;
   entries.forEach(([id, b]) => {
     const owned = user.badges.includes(id);
     const worn = user.title && user.title.id === id;
@@ -1134,61 +1112,6 @@ async function setTitle(titleId) {
     showToast(escapeHtml(err.message), "error");
   }
 }
-
-// 아이템 상점: 힌트권 · 학습 찬스 아이템 · 묶음 · 스트릭 보호권
-function renderItemShop() {
-  const { user, catalog } = STATE.room;
-  const grid = document.getElementById("room-item-grid");
-  grid.innerHTML = "";
-  const bag = user.consumables || {};
-
-  const addCard = ({ id, emoji, name, desc, price, owned, disabledReason }) => {
-    const card = document.createElement("div");
-    card.className = "shop-card item-card";
-    const poor = user.coins < price;
-    card.innerHTML = `
-      <span class="shop-emoji">${emoji}</span>
-      <span class="shop-name">${escapeHtml(name)}</span>
-      <small class="item-desc">${escapeHtml(desc)}</small>
-      <small class="item-owned">${escapeHtml(owned)}</small>
-      <button class="btn btn-run" type="button" ${disabledReason || poor ? "disabled" : ""}>${disabledReason || `🪙 ${price} 구매`}</button>
-    `;
-    card.querySelector("button").addEventListener("click", () => buyItem(id));
-    grid.appendChild(card);
-  };
-
-  Object.entries(catalog.consumables).forEach(([id, it]) => {
-    addCard({ id, emoji: it.emoji, name: it.name, desc: it.desc, price: it.price, owned: `보유 ${bag[id] || 0}개` });
-  });
-  Object.entries(catalog.bundles).forEach(([id, it]) => {
-    addCard({ id, emoji: `${it.emoji}×3`, name: it.name, desc: it.desc, price: it.price, owned: `보유 힌트권 ${bag.hint || 0}장` });
-  });
-  const sf = catalog.streak_freeze;
-  addCard({
-    id: "streak_freeze", emoji: "🧊", name: "스트릭 보호권", price: sf.price,
-    desc: "출석을 하루 놓쳐도 연속 기록을 지켜줘요",
-    owned: `보유 ${user.streak_freezes}/${sf.max}`,
-    disabledReason: user.streak_freezes >= sf.max ? "최대 보유" : ""
-  });
-  const sr = catalog.streak_restore;
-  if (sr) addCard({
-    id: "streak_restore", emoji: "🔥", name: "스트릭 복구권", price: sr.price,
-    desc: "이미 끊긴 연속 출석을 끊기기 전 기록으로 되살려요",
-    owned: user.streak_lost > 0 ? `되살릴 기록: ${user.streak_lost}일` : "끊긴 기록 없음",
-    disabledReason: user.streak_lost > 0 ? "" : "끊긴 기록 없음"
-  });
-}
-
-async function buyItem(itemId) {
-  try {
-    const res = await api("/api/shop/buy", { method: "POST", body: { item_id: itemId } });
-    showToast(escapeHtml(res.message), "success");
-    applyRewardResponse(res);
-  } catch (err) {
-    showToast(escapeHtml(err.message), "error");
-  }
-}
-
 
 async function loadLeague() {
   const list = document.getElementById("room-league-list");

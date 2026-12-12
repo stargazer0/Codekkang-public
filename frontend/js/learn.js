@@ -156,12 +156,8 @@ function initLearning() {
 }
 
 /* ========================================================
-   공통 도구: 아이템 · 힌트 · 파이썬 편집기 · 객관식 카드 · 코드 실행기 · 과제 채점기
+   공통 도구: 힌트 · 파이썬 편집기 · 객관식 카드 · 코드 실행기 · 과제 채점기
    ======================================================== */
-function bagCount(item) {
-  return (STATE.user && STATE.user.consumables && STATE.user.consumables[item]) || 0;
-}
-
 function codeBlock(code) {
   return `<pre class="hint-pre learn-code">${escapeHtml(code)}</pre>`;
 }
@@ -190,24 +186,6 @@ async function unlockHint(scope, targetId, level) {
   return res.hint;
 }
 
-// 소모품 사용 (fifty / booster). 성공 시 서버 응답 반환, 실패 시 null
-async function useItem(item, stageId) {
-  try {
-    const res = await api("/api/items/use", { method: "POST", body: { item, stage_id: stageId || null } });
-    STATE.user = res.user;
-    renderUserWidget(res.user);
-    return res;
-  } catch (err) {
-    showToast(escapeHtml(err.message), "error");
-    return null;
-  }
-}
-
-async function useBooster() {
-  const res = await useItem("booster");
-  if (res) showToast("🚀 보상 부스터 ON! 다음 코드 과제 첫 통과 보상이 2배가 돼요.", "badge");
-}
-
 // 파이썬 편집기: Tab = 4칸, Enter = 윗줄 들여쓰기 유지 (콜론으로 끝나면 4칸 더)
 function attachPythonEditor(textarea) {
   attachTabIndent(textarea);
@@ -233,7 +211,7 @@ function fitEditorHeight(textarea, minLines = 6, maxLines = 24) {
  * 객관식 카드 (하루 3제 · 레슨 퀴즈 · 단어 퀴즈 공용)
  * onAnswer(choice) → { correct, answer, explain } 를 돌려주는 async 함수
  */
-function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, fiftyRef = null, open = null, note = "" }) {
+function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, open = null, note = "" }) {
   box.classList.add("card", "quiz-card");
   box.innerHTML = `
     <div class="quiz-card-head">
@@ -244,11 +222,9 @@ function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, fift
     <div class="tracer-question-banner">${escapeHtml(quiz.question)}</div>
     ${quiz.code ? codeBlock(quiz.code) : ""}
     <div class="tracer-options-grid quiz-options"></div>
-    ${fiftyRef ? `<div class="quiz-tools"><button class="hint-req-btn" data-act="fifty" type="button">✂️ 반반 선택권 쓰기 (보유 <span data-bag="fifty">${bagCount("fifty")}</span>)</button></div>` : ""}
     <div class="tracer-explanation" data-role="explain" style="display:none;"></div>
   `;
   const grid = box.querySelector(".quiz-options");
-  const fiftyBtn = box.querySelector('[data-act="fifty"]');
   let locked = false;
 
   quiz.options.forEach((opt, i) => {
@@ -267,7 +243,6 @@ function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, fift
       if (idx === res.answer) c.classList.add("correct");
       else if (idx === choice) c.classList.add("wrong");
     });
-    if (fiftyBtn) fiftyBtn.disabled = true;
     const exp = box.querySelector('[data-role="explain"]');
     exp.style.display = "block";
     const wrongPick = !res.correct && choice >= 0 && choice < quiz.options.length ? quiz.options[choice] : "";
@@ -302,17 +277,6 @@ function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, fift
     }
   }
 
-  if (fiftyBtn) {
-    fiftyBtn.addEventListener("click", async () => {
-      if (locked || fiftyBtn.disabled) return;
-      fiftyBtn.disabled = true;
-      const res = await useItem("fifty", fiftyRef);
-      if (!res) { fiftyBtn.disabled = false; return; }
-      const cards = grid.querySelectorAll(".tracer-option-card");
-      res.removed_options.forEach(i => cards[i] && cards[i].classList.add("removed"));
-      showToast("✂️ 틀린 선택지 2개를 지웠어요!", "info", 2500);
-    });
-  }
   if (answered) reveal(answered.choice, answered);
 }
 
@@ -381,7 +345,7 @@ function draftKey(taskId) {
 function mountTaskEditor(box, task, { onPassed } = {}) {
   const rewardTag = () => task.cleared
     ? '<span class="cleared-tag">✓ 통과함</span>'
-    : `<span class="reward-tag">첫 통과 +${task.exp} EXP · 🪙10</span>`;
+    : `<span class="reward-tag">첫 통과 +${task.exp} EXP</span>`;
   box.innerHTML = `
     <div class="code-mission task-box">
       <div class="code-mission-head">
@@ -400,8 +364,6 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
       <div class="code-mission-actions">
         <button class="hint-req-btn" data-hint="1" type="button">💡 1단계 힌트 (${hintCostLabel("task", task.id, 1)})</button>
         <button class="hint-req-btn" data-hint="2" type="button">🧩 2단계 힌트 (${hintCostLabel("task", task.id, 2)})</button>
-        <button class="btn-clear js-booster-btn" data-act="booster" type="button" ${STATE.user && STATE.user.booster_active ? "hidden" : ""}>🚀 부스터 켜기 (<span data-bag="booster">${bagCount("booster")}</span>)</button>
-        <span class="booster-on js-booster-on" ${STATE.user && STATE.user.booster_active ? "" : "hidden"}>🚀 부스터 ON · 첫 통과 보상 2배</span>
         <span class="spacer"></span>
         <button class="btn btn-secondary" data-act="reset" type="button">초기화</button>
         <button class="btn btn-secondary" data-act="run" type="button">▶ 실행만</button>
@@ -439,7 +401,6 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
       }
     });
   });
-  box.querySelector('[data-act="booster"]').addEventListener("click", () => useBooster());
 
   box.querySelector('[data-act="reset"]').addEventListener("click", () => {
     if (!confirm("코드를 처음 상태로 되돌릴까요?")) return;
@@ -496,7 +457,7 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
       if (res.passed) {
         CcleCcleUI.clearError(textarea);
         CcleCcleUI.fx.good(box, res.first_clear ? `통과! ${formatRewards(res.rewards)}` : "통과!");
-        applyRewardResponse(res, res.first_clear ? (res.boosted ? "🚀 부스터 적용! 과제 보상 2배!" : "과제 첫 통과 보상!") : null);
+        applyRewardResponse(res, res.first_clear ? "과제 첫 통과 보상!" : null);
         task.cleared = true;
         box.querySelector('[data-role="tag"]').innerHTML = rewardTag();
         if (res.project_completed) {
@@ -567,7 +528,7 @@ function renderDailyProgress() {
       `<span class="daily3-step ${it.result ? (it.result.correct ? "ok" : "miss") : ""}" title="${escapeHtml(DAILY_LABELS[i] || "")}">${it.result ? (it.result.correct ? "✓" : "✗") : i + 1}</span>`).join("")}</div>
     <div class="daily3-status">${d.completed
       ? "🎉 오늘의 3제 완주! 틀린 문제는 오답 노트에 모아뒀어요. 내일 또 만나요."
-      : `${answered} / ${d.items.length} 풀었어요 · 완주하면 +${r.exp} EXP · 🪙${r.coins} · 💡${r.hint}`}</div>
+      : `${answered} / ${d.items.length} 풀었어요 · 완주하면 +${r.exp} EXP · 💡${r.hint}`}</div>
   `;
 }
 
@@ -584,7 +545,6 @@ function renderDaily() {
     renderQuizCard(box, it, {
       label: DAILY_LABELS[i] || `${i + 1}번`,
       answered: it.result,
-      fiftyRef: `daily:${i}`,
       open: it.open,
       onAnswer: async (choice) => {
         const res = await api("/api/daily/answer", { method: "POST", body: { idx: it.idx, choice } });
@@ -784,7 +744,6 @@ async function renderVocabQuiz() {
     view.innerHTML = `<div data-role="quiz"></div><div class="vocab-quiz-next"><button class="btn btn-run" type="button" data-act="next">다음 문제 ▶</button></div>`;
     renderQuizCard(view.querySelector('[data-role="quiz"]'), { ...quiz, title: LEARN.vocab.categories[w.cat] }, {
       label: "뜻 보고 고르기",
-      fiftyRef: quiz.ref,
       open: { kind: "vocab", id: w.id },
       onAnswer: (choice) => checkQuiz(quiz.ref, choice)
     });
@@ -924,7 +883,6 @@ function renderLesson(mode) {
       body.appendChild(box);
       renderQuizCard(box, q, {
         label: `퀴즈 ${i + 1}`,
-        fiftyRef: q.ref,
         note: q.cleared ? "✓ 맞힌 문제" : "",
         onAnswer: async (choice) => {
           const res = await checkQuiz(q.ref, choice);
@@ -1202,7 +1160,7 @@ function renderDesign() {
       <div class="game-hud">
         <div>
           <span class="hud-stage-title">${S.emoji} ${escapeHtml(S.title)}</span>
-          ${S.passed ? '<span class="cleared-tag">✓ 합격한 설계</span>' : '<span class="reward-tag">첫 합격 +30 EXP · 🪙15</span>'}
+          ${S.passed ? '<span class="cleared-tag">✓ 합격한 설계</span>' : '<span class="reward-tag">첫 합격 +30 EXP</span>'}
           <div class="hud-stage-desc">${levelBadge(S.level)} · 80점 이상이면 합격</div>
         </div>
       </div>
@@ -1640,7 +1598,7 @@ function renderProject() {
       <div>
         <span class="hud-stage-title">${P.emoji} ${escapeHtml(P.title)}</span>
         <span class="concept-pill">${escapeHtml(themes[P.theme] || P.theme)}</span>
-        ${P.completed ? '<span class="cleared-tag">✅ 과제 완료</span>' : '<span class="reward-tag">완성 보상 +50 EXP · 🪙30 · 💡1</span>'}
+        ${P.completed ? '<span class="cleared-tag">✅ 과제 완료</span>' : '<span class="reward-tag">완성 보상 +50 EXP · 💡1</span>'}
         <div class="hud-stage-desc">${escapeHtml(P.goal)}</div>
       </div>
       ${levelBadge(P.level)}

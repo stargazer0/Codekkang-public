@@ -92,7 +92,7 @@ function renderUsers() {
 
   rows.innerHTML = "";
   if (list.length === 0) {
-    rows.innerHTML = `<tr><td colspan="10" class="admin-empty">검색 결과가 없어요.</td></tr>`;
+    rows.innerHTML = `<tr><td colspan="9" class="admin-empty">검색 결과가 없어요.</td></tr>`;
     return;
   }
   list.forEach(u => {
@@ -103,7 +103,6 @@ function renderUsers() {
       <td>${escapeHtml(u.username)}${u.is_admin ? ' <span class="admin-tag">관리자</span>' : ""}${u.no_password ? ' <span class="admin-tag warn" title="아직 비밀번호를 설정하지 않은 예전 계정">비번 없음</span>' : ""}</td>
       <td>${escapeHtml(u.nickname)}${isMe ? " (나)" : ""}</td>
       <td>Lv.${u.level} / ${u.exp}</td>
-      <td>${u.coins}</td>
       <td>${u.solved}</td>
       <td>${u.game_clears}</td>
       <td>${escapeHtml((u.created_at || "").slice(0, 10))}</td>
@@ -122,7 +121,7 @@ function renderUsers() {
 }
 
 async function deleteUser(u) {
-  const typed = prompt(`정말 '${u.nickname}' (아이디: ${u.username}) 계정을 삭제할까요?\n학습 기록·오답노트·아이템이 모두 지워지고 되돌릴 수 없어요.\n\n확인하려면 아이디를 그대로 입력하세요.`);
+  const typed = prompt(`정말 '${u.nickname}' (아이디: ${u.username}) 계정을 삭제할까요?\n학습 기록과 오답 노트가 모두 지워지고 되돌릴 수 없어요.\n\n확인하려면 아이디를 그대로 입력하세요.`);
   if (typed === null) return;
   if (typed.trim() !== u.username) {
     showToast("아이디가 일치하지 않아 삭제를 취소했어요.", "error");

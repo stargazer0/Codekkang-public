@@ -1,5 +1,6 @@
 from contextlib import contextmanager
 from datetime import datetime
+import json
 import sqlite3
 from types import SimpleNamespace
 from uuid import uuid4
@@ -7,7 +8,7 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import pytest
 
-from backend.app import studio_candidate_pool
+from backend.app import studio_bank, studio_candidate_pool
 from backend.app.api import studio
 from backend.app.main import app
 from backend.tests.coursework_database import Cursor, cursor
@@ -16,6 +17,7 @@ from backend.tests.test_studio_content import CORE, EXERCISE, LONGEST, provider
 
 class StudioCursor(Cursor):
     def execute(self, sql, params=()):
+        sql = sql.replace("INSERT IGNORE INTO", "INSERT OR IGNORE INTO")
         if sql == "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ":
             sql = "SELECT 1"
         return super().execute(sql.replace("UTC_TIMESTAMP()", "CURRENT_TIMESTAMP").replace(" SKIP LOCKED", ""), params)
@@ -26,6 +28,7 @@ def studio_db(cursor, monkeypatch):
     db = cursor.connection
     cur = db.cursor(StudioCursor)
     db.create_function("JSON_UNQUOTE", 1, lambda value: value)
+    db.create_function("JSON_LENGTH", 1, lambda value: len(json.loads(value)) if value else None)
     # Match the microsecond precision used to order rapid successive publishes in MariaDB.
     db.create_function("published_at", 0, lambda: datetime.now().isoformat(" ", timespec="microseconds"))
     cur.executescript("""
@@ -42,6 +45,11 @@ def studio_db(cursor, monkeypatch):
             job_status TEXT DEFAULT 'queued',lease_token,lease_until,queued_at DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE studio_candidate_rounds (user_id INTEGER PRIMARY KEY,round_id,interest,learner_level,
             visible_json,reserves_json,discarded_json);
+        CREATE TABLE studio_ai_bank (id INTEGER PRIMARY KEY,topic TEXT,learner_level TEXT,
+            request_id TEXT UNIQUE,operation_key TEXT,snapshot_json TEXT,UNIQUE(topic,learner_level,operation_key));
+        CREATE TABLE studio_ai_seen (user_id INTEGER,request_id TEXT,PRIMARY KEY(user_id,request_id));
+        CREATE TABLE studio_ai_topics (topic TEXT,learner_level TEXT,next_attempt DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(topic,learner_level));
         CREATE TABLE studio_design_projects (studio_id TEXT PRIMARY KEY,project_id INTEGER UNIQUE);
         ALTER TABLE codegang.user_projects ADD user_project_id INTEGER NOT NULL DEFAULT 1;
         ALTER TABLE codegang.projects ADD ready_at STAMP;
@@ -56,6 +64,7 @@ def studio_db(cursor, monkeypatch):
     monkeypatch.setenv("CODEGANG_STUDIO_ENABLED", "1")
     monkeypatch.setattr(studio, "transaction", transaction)
     monkeypatch.setattr(studio_candidate_pool, "transaction", transaction)
+    monkeypatch.setattr(studio_bank, "transaction", transaction)
     monkeypatch.setattr(studio_candidate_pool, "level_for_user", lambda *_: "INTERMEDIATE")
     monkeypatch.setattr(studio, "current_learner", lambda cursor, digest, **kwargs:
                         SimpleNamespace(id=31 if digest == owner else 32))

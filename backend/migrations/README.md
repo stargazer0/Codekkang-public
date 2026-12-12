@@ -54,6 +54,16 @@ The data transaction installs the demo if needed, verifies the immutable project
 
 When a learner opens the diagnosis, `placement_drafts` pins its version to that user until submission. The runtime account can read, insert and delete drafts. Publishing a new manifest changes the form for learners starting a diagnosis. Learners who already opened it finish the version they started.
 
+## 스튜디오 AI 문제 보관과 보충
+
+버전 14는 `016_studio_ai_bank.sql`을 통해 세 테이블을 추가합니다. 기존 프로젝트와 개인별 준비 목록은 유지됩니다.
+
+- `studio_ai_bank`는 공개 관심사와 난이도별로 실행 검사, 제목 검수, 본문 검수를 통과한 문제를 보관합니다. 개인 오답이나 직접 작성한 자유 문구가 포함된 생성 작업은 공유하지 않습니다.
+- `studio_ai_seen`은 학습자가 실제로 받은 공용 문제의 생성 요청 ID를 기록합니다. 한 번 본 문제는 리롤로 버리거나 관심사를 바꿔도 다시 가져오지 않습니다.
+- `studio_ai_topics`는 공개 관심사와 난이도별 다음 보충 시각을 기록합니다. 개인 작업이 없으면 36개를 목표로 주제마다 한 번에 하나씩 생성합니다. 개인용으로 준비한 공유 가능 문제까지 합쳐 주제별 최대 72개를 보관합니다.
+
+AI 연결이 설정된 웹 프로세스가 실행되는 동안 개인별로 최대 18개를 준비합니다. 작업당 최대 6개씩 처리하며 다른 학습자가 대기하면 한 문제를 마친 뒤 순서를 넘깁니다. 생성에 실패해도 검수 완료한 문제는 유지하고 60초 뒤 다시 시도합니다. 새 프로젝트는 3개를 보여 주며 리롤은 세 번까지 가능합니다. 요청 때마다 개인 목록, 공용 목록, 검증된 기본 문제 순서로 선택합니다.
+
 ## 콘텐츠 담당자용 사전 검사
 
 저장소 루트에서 다음 명령으로 활성 manifest와 모든 참조 파일을 검사합니다. 실제 콘텐츠 발행 시 변경할 파일과 버전 규칙은 [콘텐츠 발행 안내](../../content/README.md)에 있습니다.

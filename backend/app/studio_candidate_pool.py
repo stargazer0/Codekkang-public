@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from starlette.concurrency import run_in_threadpool
 
-from . import studio_content, studio_rotation
+from . import studio_bank, studio_content, studio_rotation
 from .database import DatabaseUnavailable, transaction
 from .history import load_recent_misses
 from .integrations.coursework_ai import CourseworkError, configured_client
@@ -16,6 +16,7 @@ from .integrations.coursework_ai import CourseworkError, configured_client
 
 VISIBLE_COUNT = 3
 POOL_SIZE = 6
+PRIVATE_CAPACITY = 18
 FAILED_PREPARATION_COOLDOWN_SECONDS = 60
 log = logging.getLogger("uvicorn.error")
 
@@ -53,6 +54,7 @@ def _queue(cursor, user_id, interest, level, existing):
             INSERT INTO studio_candidate_pools(user_id,pool_id,interest,learner_level,fallback_json)
             VALUES (%s,%s,%s,%s,%s)
         """, (user_id, *values))
+    studio_bank.schedule(cursor, interest, level)
     return fallback
 
 
@@ -84,9 +86,9 @@ def _needs_new_pool(prepared, interest, level):
     if not prepared or (prepared.interest, prepared.level) != (interest, level):
         return True
     # Retire old unthemed snapshots without mistaking partial AI progress for corruption.
-    for cards in (prepared.fallback, prepared.ai):
+    for cards, limit in ((prepared.fallback, POOL_SIZE), (prepared.ai, PRIVATE_CAPACITY)):
         if cards is not None and (
-            not isinstance(cards, list) or len(cards) > POOL_SIZE
+            not isinstance(cards, list) or len(cards) > limit
             or any(not isinstance(c, dict) or not isinstance(c.get("themeInterest"), str) for c in cards)
         ):
             return True
@@ -115,7 +117,8 @@ def prepare_interest(cursor, user_id, interest):
 
 
 def _take_ai(cursor, user_id, prepared, history, count):
-    cards, remaining = studio_rotation.take_fresh(prepared.ai, history, count)
+    available = studio_bank.unseen_private(cursor, user_id, prepared.ai)
+    cards, remaining = studio_rotation.take_fresh(available, history, count)
     if prepared.ai:
         cursor.execute("UPDATE studio_candidate_pools SET ai_json=%s WHERE user_id=%s",
                        (_json(remaining) if remaining else None, user_id))
@@ -138,6 +141,7 @@ def take_candidates(cursor, user_id, interest, level, batch, *, use_prepared):
         if local is not None:
             cursor.execute("UPDATE studio_candidate_pools SET fallback_json=NULL WHERE user_id=%s", (user_id,))
     local = local or _fallback(interest, level, batch)
+    ai = studio_bank.supplement(cursor, user_id, interest, level, batch, history, ai, VISIBLE_COUNT)
     for card in ai:
         # Preserve the topic mix when only part of the AI batch is ready.
         index = next((i for i, item in enumerate(local) if item.get("themeInterest") == card["themeInterest"]), 0)
@@ -151,10 +155,12 @@ def take_reroll(cursor, user_id, state):
     if reserve.get("generation", {}).get("reviewId"):
         return reserve  # A private AI reserve from a round started before this release.
     prepared = _read_preparation(cursor, user_id)
-    if _needs_new_pool(prepared, state.interest, state.level):
-        return reserve
     history = studio_rotation.recent_keys(cursor, user_id)
-    ai = _take_ai(cursor, user_id, prepared, history, 1)
+    ai = []
+    if not _needs_new_pool(prepared, state.interest, state.level):
+        ai = _take_ai(cursor, user_id, prepared, history, 1)
+    ai = studio_bank.supplement(cursor, user_id, state.interest, state.level,
+                                state.id + str(len(state.discarded)), history, ai, 1)
     if not ai:
         return reserve
     # A late AI result can share an operation with a still-hidden local reserve.
@@ -218,8 +224,10 @@ def _claim():
         cursor.execute("""
             SELECT user_id,pool_id,interest,learner_level,ai_json FROM studio_candidate_pools
             WHERE job_status='queued' OR (job_status='running' AND lease_until<=UTC_TIMESTAMP(6))
+               OR (job_status='failed' AND queued_at<=TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)))
+               OR (job_status='ready' AND COALESCE(JSON_LENGTH(ai_json),0)<%s)
             ORDER BY queued_at,user_id LIMIT 1 FOR UPDATE SKIP LOCKED
-        """)
+        """, (-FAILED_PREPARATION_COOLDOWN_SECONDS, PRIVATE_CAPACITY))
         row = cursor.fetchone()
         if row is None:
             return None
@@ -228,6 +236,8 @@ def _claim():
             SET job_status='running',lease_token=%s,lease_until=TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6))
             WHERE user_id=%s
         """, (lease, studio_content.POOL_GENERATION_TIMEOUT_SECONDS + 60, row[0]))
+        # Also covers accounts with a legacy six-card pool at deployment.
+        studio_bank.schedule(cursor, row[2], row[3])
     return PreparationJob(*row[:4], lease, json.loads(row[4]) if row[4] else [])
 
 
@@ -242,7 +252,7 @@ def _can_prefetch(job):
         return cursor.fetchone() is not None
 
 
-def _append(job, card):
+def _append(job, card, *, share=False):
     """Save one reviewed card and tell the generator whether to keep this turn."""
     with transaction() as cursor:
         cursor.execute("""
@@ -254,8 +264,10 @@ def _append(job, card):
         if row is None:
             return False
         pending = json.loads(row[0]) if row[0] else []
-        if len(pending) >= POOL_SIZE:
+        if len(pending) >= PRIVATE_CAPACITY:
             return False
+        if share:
+            studio_bank.offer(cursor, job.level, card)
         cursor.execute("UPDATE studio_candidate_pools SET ai_json=%s WHERE user_id=%s",
                        (_json([*pending, card]), job.user_id))
         # Yield to other learners between cards. _finish moves us to the back
@@ -276,7 +288,7 @@ def _finish(job, snapshots, status):
               job.user_id, job.pool_id, job.lease_token))
         if cursor.rowcount and status == "ready":
             prepared = _read_preparation(cursor, job.user_id)
-            if len(prepared.ai) < POOL_SIZE:
+            if len(prepared.ai) < PRIVATE_CAPACITY:
                 _refill(cursor, job.user_id)
 
 
@@ -296,15 +308,18 @@ async def _prepare_next():
         return False
     try:
         weak, excluded = await run_in_threadpool(_generation_context, job)
+        share = studio_bank.neutral_prompt(job.interest, weak)
 
         async def save(card):
-            return await run_in_threadpool(_append, job, card)
+            return await run_in_threadpool(_append, job, card, share=share)
 
         async def can_prefetch():
             return await run_in_threadpool(_can_prefetch, job)
 
-        needed = POOL_SIZE - len(job.pending)
-        if needed:
+        # Bound each turn to one six-card chunk, even when starting empty.
+        # The next turn gets a new lease, fresh history and a fresh time budget.
+        needed = min(PRIVATE_CAPACITY - len(job.pending), POOL_SIZE - len(job.pending) % POOL_SIZE)
+        if needed > 0:
             snapshots = await studio_content.generate_candidates(
                 job.interest, job.level, weak, job.pool_id, count=needed, on_candidate=save, can_prefetch=can_prefetch,
                 is_recent=lambda card: not studio_rotation._card_keys(card).isdisjoint(excluded),
@@ -324,6 +339,26 @@ async def _prepare_next():
     return True
 
 
+async def _prepare_bank():
+    job = await run_in_threadpool(studio_bank.claim_topic)
+    if job is None:
+        return False
+    topic, level, excluded = job
+
+    async def save(card):
+        await run_in_threadpool(studio_bank.save_public, level, card)
+        return False
+
+    try:
+        await studio_content.generate_candidates(
+            topic, level, count=1, on_candidate=save,
+            is_recent=lambda card: not studio_rotation._card_keys(card).isdisjoint(excluded),
+        )
+    except CourseworkError as error:
+        log.warning("Studio bank generation failed error=%s", type(error).__name__)
+    return True
+
+
 async def worker():
     """Process at most one queued preparation at a time per web process."""
     try:
@@ -332,7 +367,7 @@ async def worker():
         return
     while True:
         try:
-            if await _prepare_next():
+            if await _prepare_next() or await _prepare_bank():
                 continue
         except DatabaseUnavailable:
             pass  # Web readiness and the durable queue recover independently.

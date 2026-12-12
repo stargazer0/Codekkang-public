@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict
 from starlette.concurrency import run_in_threadpool
 
 from .. import studio_candidate_pool as pool
-from .. import studio_content, studio_store
+from .. import studio_bank, studio_content, studio_store
 from ..database import DatabaseUnavailable, transaction
 from ..history import load_recent_misses
 from ..integrations.coursework_ai import CourseworkError
@@ -222,6 +222,7 @@ def studio_library(token: SessionToken) -> StudioLibrary:
 def _publish_candidate(cursor, user_id, batch, position, interest, snapshot, level, *, round_candidate=False):
     key = str(uuid4())
     if round_candidate:
+        studio_bank.record_exposure(cursor, user_id, snapshot)
         snapshot = {**snapshot, "candidateRound": batch}
     cursor.execute("""
         INSERT INTO studio_projects(id,user_id,request_id,position_no,interest,snapshot_json,progress_json)

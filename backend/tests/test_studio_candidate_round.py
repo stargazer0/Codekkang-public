@@ -191,5 +191,7 @@ def test_failed_ai_preparation_retries_after_cooldown_without_changing_visible_r
         assert recovered.pool_id == new_id and recovered.lease_token != failed.lease_token
         snapshots = pools._fallback("음악", "INTERMEDIATE", "recovered-fixture")
         pools._finish(recovered, snapshots, "ready")
-        assert preparation() == (new_id, "ready")
+        # Six available cards are retained, with another chunk due offline.
+        assert preparation()[1] == "queued"
+        assert len(pools._claim().pending) == 6
         assert client.get(ROUND).json()["round"] == active

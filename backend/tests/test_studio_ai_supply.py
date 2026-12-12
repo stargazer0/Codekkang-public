@@ -154,7 +154,7 @@ def test_cancelled_refill_preserves_reviewed_card_and_retries_only_missing_work(
     calls = provider(monkeypatch, SIX[1:])
     assert asyncio.run(pools._prepare_next())
     assert len(calls) == 5
-    assert backlog(queued) == ("ready", [item["title"] for item in SIX])
+    assert backlog(queued) == ("queued", [item["title"] for item in SIX])
 
 
 def test_ai_checks_still_reject_wrong_expected_value_and_failed_review(queued, monkeypatch):

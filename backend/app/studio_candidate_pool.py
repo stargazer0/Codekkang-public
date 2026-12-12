@@ -62,11 +62,23 @@ def _read_preparation(cursor, user_id):
                job_status='failed' AND queued_at<=TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6))
         FROM studio_candidate_pools WHERE user_id=%s FOR UPDATE
     """, (-FAILED_PREPARATION_COOLDOWN_SECONDS, user_id))
-    return cursor.fetchone()
+    row = cursor.fetchone()
+    if row is None:
+        return None
+    interest, level, fallback, ai_candidates, expired = row
+    return (interest, level, json.loads(fallback) if fallback is not None else None,
+            json.loads(ai_candidates) if ai_candidates is not None else None, expired)
 
 
 def _needs_new_pool(prepared, interest, level):
-    return not prepared or prepared[:2] != (interest, level) or prepared[4]
+    if not prepared or prepared[:2] != (interest, level) or prepared[4]:
+        return True
+    # A prepared pull made before per-slot topics cannot be relabeled truthfully.
+    return any(candidates is not None and (
+        not isinstance(candidates, list) or len(candidates) != POOL_SIZE
+        or any(not isinstance(candidate, dict) or not isinstance(candidate.get("themeInterest"), str)
+               for candidate in candidates)
+    ) for candidates in prepared[2:4])
 
 
 def prepare_interest(cursor, user_id, interest):
@@ -88,11 +100,11 @@ def take_candidates(cursor, user_id, interest, level, batch, *, use_prepared):
     if _needs_new_pool(prepared, interest, level):
         candidates = _queue(cursor, user_id, interest, level, prepared is not None)
     elif prepared[3] is not None:
-        candidates = json.loads(prepared[3])
+        candidates = prepared[3]
         _queue(cursor, user_id, interest, level, existing=True)
         return candidates
     elif prepared[2] is not None:
-        candidates = json.loads(prepared[2])
+        candidates = prepared[2]
     else:
         return _fallback(interest, level, batch)
     cursor.execute("UPDATE studio_candidate_pools SET fallback_json=NULL WHERE user_id=%s", (user_id,))

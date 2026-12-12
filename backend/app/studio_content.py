@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from .integrations import coursework_runner as runner
 from .studio_rules import grading_rules
+from .studio_interest import candidate_topics
 from .studio_review import check_meaning, review_candidate
 from .studio_store import step_assertions
 from .integrations.coursework_ai import (
@@ -358,7 +359,7 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
     concepts = list(dict.fromkeys([*CONCEPTS, *weak]))
     client = configured_client()
     payload = {"concept_list": concepts, "level": "중급" if level == "INTERMEDIATE" else "입문",
-               "interest": interest, "recent_wrong_concepts": weak, "recent_practiced_concepts": []}
+               "recent_wrong_concepts": weak, "recent_practiced_concepts": []}
     batch_id = batch_id or str(uuid4())
     accepted = []
     accepted_concepts = set()
@@ -366,7 +367,7 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
     timeout = POOL_GENERATION_TIMEOUT_SECONDS if count > 2 else GENERATION_TIMEOUT_SECONDS
     try:
         async with asyncio.timeout(timeout):
-            for slot in range(1, count + 1):
+            for slot, topic in enumerate(candidate_topics(interest, batch_id, count), 1):
                 repair = _CandidateRepair()
                 tried = set()
                 previous = accepted[-1][1] if accepted else None
@@ -377,7 +378,7 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
                     if selection is None:
                         selection = choice([c for c in untried if c in weak] or untried) if accepted_concepts or tried else "auto"
                     request_id = str(uuid4())
-                    request = {**payload, "concept": selection}
+                    request = {**payload, "concept": selection, "interest": topic}
                     if repair.corrections:
                         request["repair_feedback"] = repair.feedback()
                     result = None
@@ -385,9 +386,9 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
                         result, meta = await client.request("generate", request, request_id=request_id)
                         tried.add(result["concept"])
                         project, reference = await asyncio.to_thread(
-                            _build_candidate, result, concepts, interest, weak, {**meta, "attempts": attempt}, accepted)
+                            _build_candidate, result, concepts, topic, weak, {**meta, "attempts": attempt}, accepted)
                         project["generation"].update(await review_candidate(
-                            client, interest, payload["level"], result, project, previous[0] if previous else None))
+                            client, topic, payload["level"], result, project, previous[0] if previous else None))
                     except CourseworkError as error:
                         reason = str(error)
                         detail = error.feedback if isinstance(error, RejectedExercise) else GENERATION_CORRECTIONS.get(reason)
@@ -451,7 +452,8 @@ def _learning_project(core, interest, weak, meta):
     reason = f"최근 복습한 {concept} 개념을 연습합니다." if concept in weak else f"연습할 개념은 {concept}입니다."
     inputs = dict(zip((a.arg for a in runner.function(core["starter"]).args.args), preview["args"]))
     return {"version": 3, "kind": "progressive", "title": core["title"], "summary": core["story"],
-            "reason": f"관심사 ‘{interest}’에서 사용하는 문제입니다. {reason}", "steps": stages,
+            "themeInterest": interest, "reason": f"관심사 ‘{interest}’에서 사용하는 문제입니다. {reason}",
+            "steps": stages,
             "scenarios": [{"input": inputs, "output": preview["output"]}], "generation": meta}
 
 

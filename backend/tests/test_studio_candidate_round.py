@@ -1,3 +1,4 @@
+import json
 from uuid import uuid4
 
 import pytest
@@ -134,3 +135,62 @@ def test_failed_ai_preparation_retries_after_cooldown_without_changing_visible_r
         pools._finish(recovered, snapshots, "ready")
         assert preparation() == (new_id, "ready")
         assert client.get(ROUND).json()["round"] == active
+
+
+@pytest.mark.parametrize("column", ["fallback_json", "ai_json"])
+def test_unthemed_prepared_pool_is_replaced_before_opening_round(studio_db, column):
+    with studio_db.connection:
+        pools.prepare_interest(studio_db, 31, "음악")
+        previous, level, raw = studio_db.execute(
+            "SELECT pool_id,learner_level,fallback_json FROM studio_candidate_pools WHERE user_id=31"
+        ).fetchone()
+        snapshots = json.loads(raw)
+        for candidate in snapshots:
+            candidate.pop("themeInterest", None)
+            candidate["title"] = "테마가 없는 이전 캐시"
+        stale, staged = json.dumps(snapshots), raw
+        if column == "fallback_json":
+            staged, stale = stale, None
+        studio_db.execute(
+            "UPDATE studio_candidate_pools SET fallback_json=%s,ai_json=%s WHERE user_id=31",
+            (staged, stale),
+        )
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
+        created = client.post(ROUND, json={"requestId": str(uuid4())}).raise_for_status().json()["round"]
+        assert all(project["title"] != "테마가 없는 이전 캐시" for project in created["candidates"])
+        assert {project["interest"] for project in created["candidates"]} == {"음악"}
+        current = studio_db.execute(
+            "SELECT pool_id,learner_level FROM studio_candidate_pools WHERE user_id=31"
+        ).fetchone()
+        assert current[0] != previous and current[1] == level
+
+
+def test_round_exposes_each_frozen_card_topic_and_preserves_batch_interest(studio_db):
+    interest = "음악, 게임, 야구"
+    topics = ["음악", "게임", "야구"] * 2
+    with studio_db.connection:
+        studio_db.execute("UPDATE user_project_interests SET interest=%s WHERE user_id=31", (interest,))
+        pools.prepare_interest(studio_db, 31, interest)
+        raw, = studio_db.execute(
+            "SELECT fallback_json FROM studio_candidate_pools WHERE user_id=31"
+        ).fetchone()
+        prepared = json.loads(raw)
+        for project, topic in zip(prepared, topics):
+            project["themeInterest"] = topic
+        studio_db.execute(
+            "UPDATE studio_candidate_pools SET fallback_json=%s WHERE user_id=31",
+            (json.dumps(prepared),),
+        )
+
+    request = {"requestId": str(uuid4()), "interest": interest}
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
+        library = client.post(ROUND, json=request).raise_for_status().json()
+        original = library["round"]["candidates"]
+        assert library["interest"] == interest
+        assert [project["interest"] for project in original] == topics[:3]
+        response = client.post(f"/api/studio/{original[1]['id']}/reroll", json={})
+        replaced = response.raise_for_status().json()["round"]
+        assert [project["interest"] for project in replaced["candidates"]] == ["음악", "음악", "야구"]
+        assert client.post(ROUND, json=request).raise_for_status().json()["round"] == replaced
+        assert client.post(ROUND, json={**request, "interest": "다른 관심사"}).status_code == 409
+    assert studio_db.execute("SELECT DISTINCT interest FROM studio_projects").fetchall() == [(interest,)]

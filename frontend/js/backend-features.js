@@ -443,21 +443,11 @@
   function mountCourse(view, C) {
     const hintBtn = view.querySelector('[data-act="ai-hint"]');
     if (hintBtn) hintBtn.addEventListener("click", async () => {
-      // 힌트가 보이는 상태에서 다시 누르면 닫는다
-      const out = view.querySelector('[data-role="ai-hint"]');
-      if (out.innerHTML.trim()) {
-        out.innerHTML = "";
-        hintBtn.textContent = "AI 힌트 받기";
-        hintBtn.setAttribute("aria-expanded", "false");
-        return;
-      }
       hintBtn.disabled = true;
       try {
         const res = await api(`/api/projects/${encodeURIComponent(C.id)}/hint`, { method: "POST", body: { questionId: C.quiz.id } });
-        out.innerHTML =
+        view.querySelector('[data-role="ai-hint"]').innerHTML =
           `<p>${fmt(res.hint)}</p><small class="text-dim">${res.source === "ai" ? "AI가 만든 힌트" : "기본 힌트 (AI 서버가 꺼져 있어요)"}</small>`;
-        hintBtn.textContent = "AI 힌트 닫기";
-        hintBtn.setAttribute("aria-expanded", "true");
       } catch (err) {
         showToast(escapeHtml(err.message), "error");
       } finally {

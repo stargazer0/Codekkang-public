@@ -967,6 +967,3 @@ body[data-theme="night"] .streak-pop-next { color: #c3cbe0; }
 @keyframes streakPopIn { from { transform: scale(.7); opacity: 0; } }
 @keyframes streakFlicker { 50% { transform: translateY(-2px) scaleY(1.05); } }
 @media (prefers-reduced-motion: reduce) { .streak-pop, .streak-pop-card, .streak-pop-flame .px-flame { animation: none; } }
-
-/* 힌트 버튼: 지금 열려 있는 단계는 노란색 (다시 누르면 닫힌다) */
-.hint-req-btn.active { background: var(--xp-yellow, #ffd43b); color: #1d2433; border-color: #1d2433; }

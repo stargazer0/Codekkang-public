@@ -362,8 +362,8 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
       </div>
       <div class="editor-container code-mission-editor"><textarea class="code-textarea" spellcheck="false" aria-label="과제 코드 입력"></textarea></div>
       <div class="code-mission-actions">
-        <button class="hint-req-btn" data-hint="1" type="button" aria-expanded="false">1단계 힌트 보기</button>
-        <button class="hint-req-btn" data-hint="2" type="button" aria-expanded="false">2단계 힌트 보기</button>
+        <button class="hint-req-btn" data-hint="1" type="button">1단계 힌트 (${hintCostLabel("task", task.id, 1)})</button>
+        <button class="hint-req-btn" data-hint="2" type="button">2단계 힌트 (${hintCostLabel("task", task.id, 2)})</button>
         <span class="spacer"></span>
         <button class="btn btn-secondary" data-act="reset" type="button">초기화</button>
         <button class="btn btn-secondary" data-act="run" type="button">▶ 실행만</button>
@@ -388,36 +388,16 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
     try { localStorage.setItem(draftKey(task.id), textarea.value); } catch (e) { /* 무시 */ }
   });
 
-  // 힌트 버튼: 누르면 그 단계 힌트가 보이고, 같은 버튼을 다시 누르면 닫힌다. 다른 단계를 누르면 그 단계로 바뀐다
-  const hintBtns = [...box.querySelectorAll("[data-hint]")];
-  const hintCache = {};
-  let openLevel = 0;
-  const syncHintBtns = () => hintBtns.forEach(b => {
-    const lv = Number(b.dataset.hint);
-    const open = lv === openLevel;
-    b.classList.toggle("active", open);
-    b.setAttribute("aria-expanded", String(open));
-    b.textContent = `${lv}단계 힌트 ${open ? "닫기" : "보기"}`;
-  });
-  hintBtns.forEach(btn => {
+  box.querySelectorAll("[data-hint]").forEach(btn => {
     btn.addEventListener("click", async () => {
       const level = Number(btn.dataset.hint);
-      if (openLevel === level) {
-        openLevel = 0;
-        hintBox.style.display = "none";
-        syncHintBtns();
-        return;
-      }
-      openLevel = level;
-      syncHintBtns();
       hintBox.style.display = "block";
-      if (!hintCache[level]) hintBox.innerHTML = '<span class="text-dim">힌트를 불러오는 중...</span>';
       try {
-        const hint = hintCache[level] || (hintCache[level] = await unlockHint("task", task.id, level));
-        if (openLevel !== level) return; // 불러오는 사이 다른 단계를 눌렀거나 닫았으면 그대로 둔다
+        const hint = await unlockHint("task", task.id, level);
+        btn.textContent = `${level === 1 ? "1단계 힌트" : "2단계 힌트"} (${hintCostLabel("task", task.id, level)})`;
         hintBox.innerHTML = `<strong>${escapeHtml(hint.title)}</strong><pre class="hint-pre">${escapeHtml(hint.message)}</pre>`;
       } catch (err) {
-        if (openLevel === level) hintBox.innerHTML = `<strong>힌트를 열 수 없어요</strong><br>${escapeHtml(err.message)}`;
+        hintBox.innerHTML = `<strong>힌트를 열 수 없어요</strong><br>${escapeHtml(err.message)}`;
       }
     });
   });

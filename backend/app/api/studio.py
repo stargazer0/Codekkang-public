@@ -12,6 +12,7 @@ from starlette.concurrency import run_in_threadpool
 
 from .. import studio_candidate_pool as pool
 from .. import studio_content, studio_store
+from ..studio_rotation import select_round
 from ..database import DatabaseUnavailable, transaction
 from ..history import load_recent_misses
 from ..integrations.coursework_ai import CourseworkError
@@ -357,6 +358,7 @@ def create_round(body: GenerateStudioProjects, token: SessionToken) -> StudioRou
                                           use_prepared=interest == preference)
         if len(candidates) != pool.POOL_SIZE:
             raise DatabaseUnavailable("The prepared Studio pool is incomplete.")
+        candidates = select_round(cursor, user.id, interest, level, batch, candidates)
         visible = [_publish_candidate(cursor, user.id, batch, position, interest, snapshot, level,
                                       round_candidate=True)
                    for position, snapshot in enumerate(candidates[:pool.VISIBLE_COUNT], 1)]

@@ -56,3 +56,34 @@ def test_ai_pool_uses_six_distinct_exercises_and_retries_earlier_duplicate(monke
     assert len(requests) == 7
     assert "다른" in requests[4]["repair_feedback"]
     assert len({request["concept"] for request in requests if request["concept"] != "auto"}) >= 4
+
+
+@pytest.mark.parametrize("level", ["BEGINNER", "INTERMEDIATE"])
+def test_rotation_catalog_has_eighteen_distinct_gradable_tasks(level):
+    from backend.app.studio_exercises import EXERCISES as additional, alternatives
+    from backend.app.studio_rotation import _card_keys
+
+    sources = [lesson.scaffold.replace("___", lesson.missing) for lesson in EXERCISES]
+    sources.extend(item.solution for item in additional)
+    cards = list(alternatives("영화", level))
+    assert len(cards) == 18
+    seen = set()
+    for card, solution in zip(cards, sources, strict=True):
+        keys = _card_keys(card)
+        assert keys.isdisjoint(seen)
+        seen.update(keys)
+        assert "영화" in card["summary"]
+        assert solution not in str(card)
+        for index in range(3):
+            assert studio.check_step(card, index, solution, [solution] * index)["passed"]
+
+
+def test_different_ai_examples_with_the_same_calculation_share_an_operation():
+    from backend.tests.test_studio_generation import TOTAL, LOOP_TOTAL
+
+    first, _ = studio._build_candidate(TOTAL, ["반복문"], "음악", [], {}, [])
+    revised = {**LOOP_TOTAL, "tests": [
+        "assert volume([3]) == 3", "assert volume([1, 2, 4]) == 7", "assert volume([]) == 0",
+    ]}
+    second, _ = studio._build_candidate(revised, ["반복문"], "음악", [], {}, [])
+    assert first["generation"]["operationKey"] == second["generation"]["operationKey"]

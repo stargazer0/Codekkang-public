@@ -1,4 +1,5 @@
 from contextlib import contextmanager
+from datetime import datetime
 import sqlite3
 from types import SimpleNamespace
 from uuid import uuid4
@@ -25,6 +26,8 @@ def studio_db(cursor, monkeypatch):
     db = cursor.connection
     cur = db.cursor(StudioCursor)
     db.create_function("JSON_UNQUOTE", 1, lambda value: value)
+    # Match the microsecond precision used to order rapid successive publishes in MariaDB.
+    db.create_function("published_at", 0, lambda: datetime.now().isoformat(" ", timespec="microseconds"))
     cur.executescript("""
         CREATE TABLE users (id INTEGER PRIMARY KEY);
         INSERT INTO users VALUES (31), (32);
@@ -33,7 +36,7 @@ def studio_db(cursor, monkeypatch):
         CREATE TABLE studio_generation_state (user_id INTEGER PRIMARY KEY,lease_token,lease_until);
         CREATE TABLE studio_projects (id TEXT PRIMARY KEY,user_id,request_id,position_no,interest,
             status DEFAULT 'candidate',snapshot_json,progress_json,final_output_json,
-            created_at STAMP DEFAULT CURRENT_TIMESTAMP,UNIQUE(user_id,request_id,position_no));
+            created_at STAMP DEFAULT (published_at()),UNIQUE(user_id,request_id,position_no));
         CREATE TABLE studio_candidate_pools (
             user_id INTEGER PRIMARY KEY,pool_id,interest,learner_level,fallback_json,ai_json,
             job_status TEXT DEFAULT 'queued',lease_token,lease_until,queued_at DEFAULT CURRENT_TIMESTAMP);

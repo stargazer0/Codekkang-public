@@ -1,3 +1,4 @@
+import json
 from uuid import uuid4
 
 import pytest
@@ -15,6 +16,64 @@ ROUND = "/api/studio/round"
 
 def project_ids(round_state):
     return [item["id"] for item in round_state["candidates"]]
+
+
+def revealed_cards(client, request, rerolls):
+    current = client.post(ROUND, json=request).raise_for_status().json()["round"]
+    cards = current["candidates"][:]
+    for _ in range(rerolls):
+        endpoint = f"/api/studio/{project_ids(current)[0]}/reroll"
+        current = client.post(endpoint, json={}).raise_for_status().json()["round"]
+        cards.append(current["candidates"][0])
+    return cards
+
+
+@pytest.mark.parametrize("studio_source", ["0", "1"])
+@pytest.mark.parametrize("rerolls", [0, 1, 2, 3])
+def test_rotates_published_exercises_before_reuse(studio_db, monkeypatch, studio_source, rerolls):
+    monkeypatch.setenv("CODEGANG_STUDIO_ENABLED", studio_source)
+    seen = []
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
+        while len(seen) < 36:
+            request = {"requestId": str(uuid4())}
+            cards = revealed_cards(client, request, rerolls)
+            signatures = [card["steps"][0]["starterCode"] for card in cards]
+            assert len(set(signatures)) == len(signatures)
+            assert set(signatures).isdisjoint(seen[-12:])
+            seen.extend(signatures)
+            assert client.post(ROUND, json=request).json() == client.get(ROUND).json()
+    assert len(set(seen[:18])) == 18
+
+
+def test_ready_pool_cannot_replay_last_round_under_new_ids_or_titles(studio_db):
+    with studio_db.connection:
+        pools.prepare_interest(studio_db, 31, "음악")
+    job = pools._claim()
+    raw, = studio_db.execute("SELECT fallback_json FROM studio_candidate_pools WHERE user_id=31").fetchone()
+    cached = json.loads(raw)
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
+        original = revealed_cards(client, {}, 3)
+        for card in cached:
+            card["title"] += " (다시 생성)"
+            card["generation"] = {"model": "test"}
+            card["steps"][-1]["cases"].reverse()
+        pools._finish(job, cached, "ready")
+        next_cards = revealed_cards(client, {}, 3)
+        assert {p["steps"][0]["starterCode"] for p in original}.isdisjoint(
+            p["steps"][0]["starterCode"] for p in next_cards
+        )
+        assert pools._claim().pool_id != job.pool_id
+
+
+def test_separate_learners_can_use_the_same_unseen_cards(studio_db):
+    request = {"interest": "사진", "requestId": str(uuid4())}
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
+        first = revealed_cards(client, request, 3)
+        second = revealed_cards(client, {"interest": "사진"}, 3)
+    with TestClient(app, cookies={"codekkang_session": "y" * 43}, headers=HEADERS) as other:
+        independent = revealed_cards(other, request, 3)
+    assert [c["title"] for c in first] == [c["title"] for c in independent]
+    assert {c["title"] for c in first}.isdisjoint(c["title"] for c in second)
 
 
 @pytest.mark.parametrize("studio_source", ["0", "1"])

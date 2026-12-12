@@ -66,6 +66,31 @@ def batch_interest(cursor, user_id, batch):
     return row[0] if row else None
 
 
+def recent_exercises(cursor, user_id, limit):
+    """Read only published exercises, including discarded cards, newest first."""
+    if not enabled():
+        cursor.execute("""
+            SELECT snapshot_json FROM studio_projects WHERE user_id=%s
+            ORDER BY created_at DESC,id DESC LIMIT %s
+        """, (user_id, limit))
+        for (raw,) in cursor.fetchall():
+            snapshot = json.loads(raw)
+            final = snapshot["steps"][-1]
+            yield snapshot["title"], snapshot.get("generation", {}), final["functionName"], final["cases"]
+        return
+
+    cursor.execute("""
+        SELECT p.title, p.prompt_input, (
+            SELECT q.tests FROM codegang.project_steps s
+            JOIN codegang.problems q ON q.project_id=s.project_id AND q.step_id=s.step_id
+            WHERE s.project_id=p.project_id ORDER BY s.step_no DESC LIMIT 1
+        )
+    """ + _SHELF + " ORDER BY p.project_id DESC LIMIT %s", (user_id, limit))
+    for title, metadata, tests in cursor.fetchall():
+        generation = json.loads(metadata)["snapshot"].get("generation", {})
+        yield title, generation, *_decode_cases(tests)
+
+
 def _step_rows(cursor, projects):
     ids = ",".join(["%s"] * len(projects))
     cursor.execute(f"""

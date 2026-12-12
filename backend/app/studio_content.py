@@ -3,6 +3,7 @@
 import ast
 import asyncio
 from dataclasses import dataclass, field
+from hashlib import sha256
 import json
 import logging
 import re
@@ -265,6 +266,16 @@ def _different_operation_feedback(reference):
             "같은 주제에서 다른 결과를 요구하는 문제를 만드세요. 변수명과 상수만 바꾸면 안 됩니다.")
 
 
+def operation_key(fn, cases):
+    """Keep a comparable operation fingerprint without storing the reference solution."""
+    if _threshold_filter(fn):
+        return "threshold-filter"
+    if _sums_list(fn, cases):
+        return "list-sum"
+    pattern = [(node.__name__, builtin) for node, builtin in _operation_pattern(fn)]
+    return sha256(json.dumps([len(fn.args.args), pattern]).encode()).hexdigest()
+
+
 def _similar_reference(first, other):
     first_fn, first_cases = first
     other_fn, other_cases = other
@@ -299,7 +310,7 @@ def _build_candidate(result, concepts, interest, weak, meta, accepted):
                 error = RejectedExercise("앞선 후보와 제목이나 핵심 풀이가 비슷합니다.", "duplicate_project")
                 error.duplicate_reference = prior
                 raise error
-        project = _learning_project(core, interest, weak, meta)
+        project = _learning_project(core, interest, weak, {**meta, "operationKey": operation_key(*reference)})
         return project, reference
     except (runner.UnsupportedProgram, SyntaxError, ArithmeticError, RecursionError, IndexError, TypeError, NameError):
         raise RejectedExercise("실행기에서 과제의 함수와 단계별 예시를 검증할 수 없습니다.") from None

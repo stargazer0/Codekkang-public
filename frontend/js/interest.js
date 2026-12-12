@@ -1,9 +1,8 @@
 // src/js/interest.js - 관심사 선택 (중간보고서 3.3 학습자 정보: 관심사 유무 T/F + 관심사 텍스트)
 //
-// - 관심사는 AI 문제·프로젝트 생성 프롬프트에 들어간다. 없으면(has_interest = false) 서버가 랜덤 주제를 고른다.
-// - 저장 형식: interest_text 문자열 하나 (DB users.interest_text VARCHAR(200)). 여러 개 고르면 ", " 로 이어 붙인다.
+// - 여러 관심사는 ", "로 이어 붙인다. 저장한 관심사는 새 프로젝트와 문제 생성에 사용한다.
 // - 사용 API: GET /api/interests/topics (추천 주제) · POST /api/user/interest (저장 → User 객체)
-// - 여는 곳: 회원가입 직후(튜토리얼 → 레벨 테스트 → 관심사) · 가상 프로젝트 '새 의뢰 받기'
+// - 여는 곳: 회원가입 직후 · 정보 변경 · 가상 프로젝트 '새 의뢰 받기'
 
 const INTEREST = {
   MAX_PICKS: 3,
@@ -32,19 +31,23 @@ function userInterests(user) {
 // 다른 화면(프로필 · 프로젝트)에 넣는 요약 칩
 function interestSummaryHtml(user) {
   const list = userInterests(user);
-  if (!list.length) return `<span class="interest-none">없음 · AI가 랜덤 주제로 만들어요</span>`;
+  if (!list.length) return `<span class="interest-none">설정한 관심사가 없어요.</span>`;
   return list.map(t => `<span class="interest-chip is-static"><span aria-hidden="true">${interestEmoji(t)}</span>${escapeHtml(t)}</span>`).join("");
 }
 
 async function openInterestPicker({ onboarding = false, onDone = null } = {}) {
   INTEREST.onboarding = onboarding;
   INTEREST.onDone = onDone;
-  INTEREST.picks = userInterests(STATE.user).slice(0, INTEREST.MAX_PICKS);
+  INTEREST.picks = userInterests(STATE.user);
   const modal = document.getElementById("interest-modal");
+  document.getElementById("interest-custom-input").value = "";
   document.getElementById("interest-error").textContent = "";
-  document.getElementById("btn-interest-skip").textContent = onboarding ? "나중에 고를게요 (랜덤 주제)" : "관심사 없이 랜덤 주제로";
+  const skip = document.getElementById("btn-interest-skip");
+  skip.textContent = onboarding ? "나중에 고를게요" : "저장된 관심사 모두 지우기";
+  skip.style.display = onboarding || STATE.user?.has_interest ? "" : "none";
   modal.classList.add("open");
   renderInterestPicker();
+  document.getElementById("btn-close-interest").focus();
   if (!INTEREST.topics) {
     try {
       const res = await api("/api/interests/topics");
@@ -58,7 +61,9 @@ async function openInterestPicker({ onboarding = false, onDone = null } = {}) {
 }
 
 function closeInterestPicker(result) {
-  document.getElementById("interest-modal").classList.remove("open");
+  const modal = document.getElementById("interest-modal");
+  if (modal.getAttribute("aria-busy") === "true") return;
+  modal.classList.remove("open");
   const cb = INTEREST.onDone;
   INTEREST.onDone = null;
   if (cb) cb(result);
@@ -83,7 +88,7 @@ function toggleInterest(t) {
 }
 
 function renderInterestPicker() {
-  const { picks, topics, MAX_PICKS } = INTEREST;
+  const { picks, topics, MAX_PICKS, MAX_TEXT } = INTEREST;
   const full = picks.length >= MAX_PICKS;
 
   // 추천 주제
@@ -116,32 +121,53 @@ function renderInterestPicker() {
 
   // 미리보기 문장
   const preview = document.getElementById("interest-preview");
-  preview.innerHTML = picks.length
-    ? `🤖 깡교수님이 <strong>${picks.map(escapeHtml).join(", ")}</strong> 주제로 프로젝트와 문제를 만들어 드려요.`
-    : `🎲 관심사를 고르지 않으면 깡교수님이 매번 <strong>랜덤 주제</strong>로 만들어 드려요.`;
-  document.getElementById("btn-interest-save").disabled = !picks.length;
+  const tooLong = picks.join(", ").length > MAX_TEXT;
+  if (picks.length > MAX_PICKS) {
+    preview.textContent = `저장하려면 관심사를 ${MAX_PICKS}개 이하로 줄여주세요.`;
+  } else if (tooLong) {
+    preview.textContent = `저장하려면 관심사를 전체 ${MAX_TEXT}자 이하로 줄여주세요.`;
+  } else {
+    preview.innerHTML = picks.length
+      ? `🤖 깡교수님이 <strong>${picks.map(escapeHtml).join(", ")}</strong> 주제로 프로젝트와 문제를 만들어 드려요.`
+      : "맞춤 프로젝트를 만들려면 관심사를 하나 이상 골라주세요.";
+  }
+  document.getElementById("btn-interest-save").disabled = !picks.length || picks.length > MAX_PICKS || tooLong;
 }
 
 async function saveInterest(interestText) {
+  const modal = document.getElementById("interest-modal");
+  const dialog = modal.querySelector('[role="dialog"]');
+  if (dialog.inert) return;
   const errorEl = document.getElementById("interest-error");
   errorEl.textContent = "";
+  dialog.inert = true;
+  modal.setAttribute("aria-busy", "true");
+  let user;
   try {
-    const user = await api("/api/user/interest", { method: "POST", body: { interest_text: interestText } });
-    STATE.user = user;
-    if (STATE.room) STATE.room.user = user;
-    renderUserWidget(user);
-    refreshInterestViews();
-    showToast(interestText ? `🎯 관심사를 저장했어요: ${escapeHtml(interestText)}` : "🎲 관심사 없이 랜덤 주제로 학습해요.", "success", 3000);
-    closeInterestPicker(user);
+    user = await api("/api/user/interest", { method: "POST", body: { interest_text: interestText } });
   } catch (err) {
     errorEl.textContent = err.message;
+    return;
+  } finally {
+    dialog.inert = false;
+    modal.removeAttribute("aria-busy");
   }
+  STATE.user = user;
+  if (STATE.room) STATE.room.user = user;
+  renderUserWidget(user);
+  refreshInterestViews();
+  showToast(user.has_interest ? "관심사를 저장했어요." : "저장된 관심사를 지웠어요.", "success", 3000);
+  closeInterestPicker(user);
 }
 
 // 관심사가 보이는 다른 화면 갱신
 function refreshInterestViews() {
-  const proj = document.querySelector('#project-view [data-role="interest"]');
-  if (proj) proj.innerHTML = interestSummaryHtml(STATE.user);
+  const summary = interestSummaryHtml(STATE.user);
+  document.querySelectorAll('#profile-interest-summary, #project-view [data-role="interest"]').forEach(el => {
+    el.innerHTML = summary;
+  });
+  const studio = document.querySelector('[data-role="studio-interest"]');
+  if (studio) studio.textContent = `관심사(${STATE.user.interest_text || "없음"})에 맞는 단계별 코딩 프로젝트`;
 }
 
 function setupInterestUI() {
@@ -156,7 +182,7 @@ function setupInterestUI() {
     input.focus();
   });
   document.getElementById("btn-interest-save").addEventListener("click", () => {
-    const text = INTEREST.picks.join(", ").slice(0, INTEREST.MAX_TEXT);
+    const text = INTEREST.picks.join(", ");
     saveInterest(text || null);
   });
   document.getElementById("btn-interest-skip").addEventListener("click", () => {

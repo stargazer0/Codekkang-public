@@ -87,13 +87,13 @@
         <div class="buddy-picker" id="profile-buddy-picker"></div>
       </div>
       <div class="form-error" id="profile-error" role="alert"></div>
-      <button class="btn btn-submit btn-modal-full" id="btn-open-account" type="button">🔑 정보 변경 (닉네임 · 비밀번호)</button>
+      <button class="btn btn-submit btn-modal-full" id="btn-open-account" type="button">🔑 정보 변경 (닉네임 · 관심사 · 비밀번호)</button>
       <a class="btn btn-run btn-modal-full" id="btn-admin-page" href="admin.html" style="display:none;">🛠️ 관리자 페이지</a>
       <button class="btn btn-secondary btn-modal-full btn-logout" id="btn-logout" type="button">로그아웃</button>
     </div>
   </div>
 
-  <!-- 정보 변경: 닉네임 · 비밀번호 (프로필 창에서 따로 띄움) -->
+  <!-- 정보 변경 (프로필 창에서 따로 띄움) -->
   <div class="modal-overlay" id="account-modal">
     <div class="modal-content profile-modal-content">
       <div class="daily-modal-header">
@@ -109,6 +109,15 @@
         </div>
         <div class="form-hint" id="profile-username-hint"></div>
       </form>
+      <section class="profile-section" aria-labelledby="profile-interest-label">
+        <div class="form-label" id="profile-interest-label">관심사</div>
+        <div class="interest-summary-row">
+          <div class="interest-summary" id="profile-interest-summary" aria-live="polite"></div>
+          <button class="btn btn-submit" id="btn-profile-interest" type="button"
+            aria-haspopup="dialog" aria-controls="interest-modal">관심사 변경</button>
+        </div>
+        <div class="form-hint">변경한 관심사는 다음에 만드는 프로젝트부터 적용돼요.</div>
+      </section>
       <form id="profile-password-form" class="profile-section">
         <label class="form-label" for="profile-current-pw">비밀번호 변경</label>
         <input class="form-input" id="profile-current-pw" type="password" autocomplete="current-password" placeholder="현재 비밀번호" required>
@@ -244,7 +253,7 @@
           <div class="w-account" id="w-account">
             <span class="avatar" id="w-account-avatar"></span>
             <span class="w-account-info"><strong id="w-account-name">-</strong><small id="w-account-tier">-</small></span>
-            <button class="btn btn-secondary" id="w-btn-profile" type="button" title="닉네임·사진·비밀번호 변경">프로필</button>
+            <button class="btn btn-secondary" id="w-btn-profile" type="button" title="닉네임·관심사·사진·비밀번호 변경">프로필</button>
             <button class="btn btn-secondary" id="w-btn-logout" type="button">로그아웃</button>
           </div>
           <div class="w-chips">
@@ -737,11 +746,11 @@
   <script src="js/api-client.js"></script>
   <script src="js/ai-loading.js"></script>
   <script src="js/xp-ui.js"></script>
-  <script src="js/app.js"></script>
+  <script src="js/app.js?v=profile-interest"></script>
   <script src="js/learn.js"></script>
   <script src="js/backend-features.js?v=studio-rerolls"></script>
   <script src="js/coach.js"></script>
-  <script src="js/interest.js"></script>
+  <script src="js/interest.js?v=profile-interest"></script>
   <script src="js/onboarding.js"></script>
   <script src="js/mentor.js"></script>
 </body>

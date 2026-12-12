@@ -787,7 +787,7 @@ function setupProfileUI() {
   document.getElementById("btn-close-profile").addEventListener("click", () => modal.classList.remove("open"));
   modal.addEventListener("click", (e) => { if (e.target === modal) modal.classList.remove("open"); });
 
-  // 정보 변경(닉네임 · 비밀번호)은 별도 창
+  // 정보 변경은 별도 창
   const account = document.getElementById("account-modal");
   const accountErr = document.getElementById("account-error");
   const showAccountError = (msg) => { accountErr.textContent = msg || ""; };
@@ -795,6 +795,17 @@ function setupProfileUI() {
   document.getElementById("btn-open-account").addEventListener("click", () => { modal.classList.remove("open"); openAccountModal(); });
   document.getElementById("btn-close-account").addEventListener("click", closeAccount);
   document.getElementById("btn-account-back").addEventListener("click", () => { closeAccount(); openProfileModal(); });
+  const editInterest = document.getElementById("btn-profile-interest");
+  editInterest.addEventListener("click", () => {
+    closeAccount();
+    openInterestPicker({
+      onDone: () => {
+        // 작성 중인 닉네임과 비밀번호를 유지한 채 돌아온다.
+        account.classList.add("open");
+        editInterest.focus();
+      }
+    });
+  });
   account.addEventListener("click", (e) => { if (e.target === account) closeAccount(); });
   document.addEventListener("keydown", (e) => {
     if (e.key !== "Escape") return;
@@ -916,6 +927,7 @@ function openAccountModal() {
   const user = STATE.user;
   if (!user) return;
   document.getElementById("profile-nickname-input").value = user.nickname;
+  document.getElementById("profile-interest-summary").innerHTML = interestSummaryHtml(user);
   document.getElementById("profile-username-hint").textContent = `로그인 아이디: ${user.username} (아이디는 바뀌지 않고, 닉네임은 언제든 바꿀 수 있어요)`;
   document.getElementById("profile-title-hint").textContent = user.title
     ? `현재 호칭: ${user.title.emoji} ${user.title.name} (마이 룸 > 호칭에서 바꿀 수 있어요)`

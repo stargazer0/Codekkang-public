@@ -4,7 +4,7 @@
 # 이 파일이 원본이다. ~/bench/service_prompts.py 는 재검증(reval.py)용 사본이라, 벤치로 다시 재려면 이 파일을 복사해 간다.
 # 원문은 docgen/service.js(서비스용 Word 문서)와 같다. 프롬프트를 고치면 두 곳을 함께 고친다.
 # 입력 값의 형식은 코드깡_AWS_학과서버_요청형식.docx 의 요청 JSON 과 같다.
-import ast, json, random
+import ast, json, os, random, threading
 
 SYS_GEN = """너는 파이썬 학습 서비스 '코드깡'의 문제 출제 AI다. 학습자의 관심사(게임, 투두리스트 같은 주제) 속 상황을 배경으로, '연습 개념'을 익히는 함수 문제 하나를 만든다.
 규칙:
@@ -145,6 +145,56 @@ TOPIC_SHAPES = [
 ]
 
 
+class ShapeBag:
+    """나온 유형은 빼고 남은 것 중에서 무작위로 고른다. 다 나오면 다시 채운다 (2026-12-12).
+    그냥 무작위로 고르면 같은 유형이 몰리고 안 나오는 유형이 생겨서, 한 바퀴 안에서는 모든 유형이 한 번씩 나오게 한다.
+    학습자 구분 없이 서버 전체에서 한 바퀴를 돈다 (요청에 학습자 정보가 없다)."""
+
+    def __init__(self, name, shapes):
+        self.name, self.shapes = name, list(shapes)
+        self.left = list(shapes)
+        self.lock = threading.Lock()
+
+    def draw(self):
+        with self.lock:
+            if not self.left:
+                self.left = list(self.shapes)
+            s = random.choice(self.left)
+            self.left.remove(s)
+            _save_bags()
+            return s
+
+
+BAGS = {"generate": ShapeBag("generate", GEN_SHAPES), "topic": ShapeBag("topic", TOPIC_SHAPES)}
+_bag_file = None
+
+
+def use_bag_file(path):
+    """남은 유형을 파일에 남겨 재시작해도 이어서 돈다. ai_server.py 만 부른다 (벤치는 파일 없이 메모리에서만)"""
+    global _bag_file
+    _bag_file = path
+    try:
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        return
+    for name, bag in BAGS.items():
+        left = [s for s in saved.get(name, []) if s in bag.shapes]     # 유형 목록이 바뀌었으면 없는 것은 버린다
+        bag.left = left or list(bag.shapes)
+
+
+def _save_bags():
+    if not _bag_file:
+        return
+    try:
+        tmp = _bag_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({n: b.left for n, b in BAGS.items()}, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, _bag_file)
+    except OSError:
+        pass
+
+
 def user_generate(r):
     # concept 가 없으면 auto 로 본다 (재검증 reval.py 요청에는 concept 가 없다). 서비스 요청은 ai_server.py 가 필수로 검사한다
     concept = r.get("concept", AUTO)
@@ -153,7 +203,9 @@ def user_generate(r):
         # 재생성: 유형을 새로 뽑지 않고, 관심사·연습 개념은 그대로 둔 채 검증 사유만 고치게 한다
         shape = ("재생성 목표", "관심사와 연습 개념은 그대로 두고, 아래 검증 사유를 해결한 문제를 구성하라")
     else:
-        shape = ("프로젝트 유형", random.choice(TOPIC_SHAPES)) if r["step"] == "topic" else ("문제 유형", random.choice(GEN_SHAPES))
+        if "_shape" not in r:               # 같은 요청으로 다시 만들 때 유형을 또 뽑지 않게 요청에 적어 둔다 (받은 요청 기록에도 남는다)
+            r["_shape"] = BAGS[r["step"]].draw()
+        shape = ("프로젝트 유형" if r["step"] == "topic" else "문제 유형", r["_shape"])
     message = "수준: %s\n관심사: %s\n%s: %s\n연습 개념: %s\n개념 목록: %s\n최근 틀린 개념: %s\n최근 연습한 개념: %s" % (
         r["level"], r.get("interest") or "없음 (주제는 자유롭게 골라라)", shape[0], shape[1], concept, ", ".join(r["concept_list"]),
         names(r.get("recent_wrong_concepts")), names(r.get("recent_practiced_concepts")))

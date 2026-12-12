@@ -493,6 +493,7 @@ def main():
     global API_KEY
     API_KEY = load_key()
     os.makedirs(LOG_DIR, exist_ok=True)
+    sp.use_bag_file(os.path.join(LOG_DIR, "shape_bag.json"))     # 아직 안 나온 문제 유형 (재시작해도 이어서)
     if not FAKE:
         for p in (SERVER_BIN, MODEL_PATH):
             if not os.path.exists(p):

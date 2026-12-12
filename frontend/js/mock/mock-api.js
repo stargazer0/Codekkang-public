@@ -38,7 +38,9 @@
     "/api/admin/users/{target_id}/admin", "/api/admin/users/{target_id}/reset-password",
     "/api/admin/users/{target_id}/suspend", "/api/admin/users/{target_id}/unsuspend",
     "/api/admin/stats", "/api/admin/audit-logs",
-    "/api/admin/studio-projects", "/api/admin/studio-projects/{project_id}", "/api/admin/studio-projects/{project_id}/hide"
+    "/api/admin/studio-projects", "/api/admin/studio-projects/{project_id}", "/api/admin/studio-projects/{project_id}/hide",
+    "/api/admin/content/{kind}", "/api/admin/content/{kind}/{item_id}",
+    "/api/user/level", "/api/user/level/suggestion", "/api/speech/history"
   ];
 
   // 관심사가 없을 때 고를 추천/랜덤 주제 (DB seeds/001_interest_topics.sql 과 같은 목록)
@@ -110,6 +112,7 @@
   }
   function user() {
     if (!state.user) state.user = freshUser();
+    try { normalizeStreak(state.user); } catch (e) { /* 초기화 중이면 다음 호출 때 맞춘다 */ }
     // 예전에 저장된 다른 아이디의 사용자가 demo 와 같은 id 를 쓰고 있으면 바로잡는다
     const f = fixtures().find(x => x.path === "/api/user/me");
     if (f && state.user.username !== f.data.username && state.user.id === f.data.id) {
@@ -347,6 +350,240 @@
     };
   }
 
+  // ---- 출석 · 연속 학습 · 출석 방어권 ----
+  // 하루 첫 학습(문제 풀이 등)을 하면 출석이 인정되고 연속 일수가 오른다.
+  // 그날 처음 한 문제를 풀면 출석 방어권 1개 (최대 2개). 하루를 빠졌을 때 방어권이 있으면 연속 기록을 지켜준다.
+  const FREEZE_MAX = 2;
+  const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  // 출석: 그날 처음 학습(문제 풀이)을 하면 인정 (+25 EXP, 출석 방어권 +1). 연속 학습일은 여기서 바꾸지 않는다
+  function markStudy() {
+    const u = user();
+    const today = ymd(new Date());
+    if (u.last_attend_date === today) return null;
+    u.last_attend_date = today;
+    u.attended_today = true;
+    u.total_attendance = (u.total_attendance || 0) + 1;
+    u.exp = (u.exp || 0) + 25;
+    u.week_attendance = [...(u.week_attendance || []).filter(d => d.date !== today), { date: today, attended: true }];
+    let freeze = 0;
+    if ((u.streak_freezes || 0) < FREEZE_MAX) { u.streak_freezes = (u.streak_freezes || 0) + 1; freeze = 1; }
+    saveState();
+    return {
+      message: "오늘 학습으로 출석 인정! 오늘의 퀘스트를 모두 끝내면 연속 학습일이 늘어나요.",
+      streak: u.streak || 0, previous_streak: u.streak || 0, rewards: { exp: 25, streak_freeze: freeze }, new_badges: []
+    };
+  }
+
+  // 연속 학습일: 오늘의 퀘스트(출석 · 하루 3제 완주 · 설계 채점)를 모두 끝낸 날만 +1.
+  // 어제도 끝냈으면 이어지고, 하루를 빠졌으면 출석 방어권 1개로 지킨다. 그보다 오래 쉬면 1부터 다시
+  function checkQuestStreak() {
+    const u = user();
+    const now = new Date();
+    const today = ymd(now);
+    if (u.streak_date === today || !questsToday().all_done) return null;
+    const yesterday = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    const dayBefore = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2));
+    const before = u.streak || 0;
+    let usedFreeze = false;
+    if (u.streak_date === yesterday) u.streak = before + 1;
+    else if (u.streak_date === dayBefore && (u.streak_freezes || 0) > 0) { u.streak_freezes -= 1; u.streak = before + 1; usedFreeze = true; }
+    else u.streak = 1;
+    u.streak_date = today;
+    u.streak_done_today = true;
+    saveState();
+    return {
+      streak: u.streak, previous_streak: before, used_freeze: usedFreeze,
+      message: `오늘의 퀘스트 완료! 오늘이 연속 학습일로 인정돼 ${u.streak}일 연속이에요.${usedFreeze ? " (출석 방어권으로 어제 빠진 날을 지켰어요)" : ""}`
+    };
+  }
+  // 화면에 보여줄 연속 학습일: 이틀 이상 비었으면(방어권으로도 못 지키면) 0
+  function normalizeStreak(u) {
+    const now = new Date();
+    const today = ymd(now);
+    // 예전 규칙(첫 학습 = 연속 +1)으로 쌓인 값은 퀘스트 기준으로 다시 센다
+    if (!u.streak_rule_v2) { u.streak_rule_v2 = true; u.streak = 0; u.streak_date = null; }
+    const yesterday = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+    const dayBefore = ymd(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 2));
+    const alive = u.streak_date === today || u.streak_date === yesterday || (u.streak_date === dayBefore && (u.streak_freezes || 0) > 0);
+    if (!alive) u.streak = 0;
+    u.streak_done_today = u.streak_date === today;
+    u.attended_today = u.last_attend_date === today;
+  }
+  // ---- 하루 3제 (백엔드 협의 전 임시 데이터) ----
+  // 사용자 · 날짜별로 푼 결과를 저장해서, 새로고침해도 완주 표시가 남고 틀린 문제는 오답 노트에 쌓인다
+  const DAILY_KEY = {
+    "vocab:return": { answer: 1, explain: "return은 함수의 결과값을 호출한 곳으로 돌려줘요. print는 화면에 보여주기만 해요." },
+    "lesson:ds_stack:0": { answer: 0, explain: "스택은 나중에 넣은 것을 먼저 꺼내요(LIFO). 1, 2, 3을 넣고 두 번 pop하면 3, 2가 빠지고 [1]이 남아요." },
+    "design:design_wordquiz:3": { answer: 2, explain: "random.shuffle은 리스트만 섞을 수 있어요. 딕셔너리의 단어들을 list(...)로 꺼낸 뒤 섞어요." }
+  };
+  const dailyStore = () => {
+    const key = `${user().username}:${ymd(new Date())}`;
+    if (!state.daily || state.daily.key !== key) state.daily = { key, results: {} };
+    return state.daily;
+  };
+  function dailyToday(f) {
+    const base = f ? clone(f.data) : clone(fixtureData("/api/daily")) || { items: [] };
+    const st = dailyStore();
+    base.date = ymd(new Date());
+    base.reward = { exp: base.reward ? base.reward.exp : 30 };
+    base.items.forEach(it => { it.result = st.results[it.idx] || null; });
+    base.completed = base.items.length > 0 && base.items.every(it => it.result);
+    return base;
+  }
+  // 하루 3제 · 퀴즈에서 틀린 문제 (이 브라우저에만 저장)
+  const localNotes = () => {
+    const name = user().username;
+    if (!state.notes || state.notes.user !== name) state.notes = { user: name, list: [] };
+    return state.notes.list;
+  };
+  function addLocalNote(it, choice, key) {
+    const list = localNotes();
+    const now = new Date().toISOString().slice(0, 19);
+    const ex = list.find(n => n.problem_id === `daily:${it.ref}`);
+    const detail = { kind: "quiz", question: it.question, code: it.code || "", picked: it.options[choice] || "",
+      answer: it.options[key.answer] || "", why: key.explain, wrong_why: `'${it.options[choice] || ""}'은(는) 정답이 아니에요. 정답 '${it.options[key.answer] || ""}'과(와) 비교하며 해설을 읽어보세요.` };
+    if (ex) { ex.attempt_count += 1; ex.updated_at = now; ex.detail = detail; ex.is_resolved = 0; return; }
+    list.unshift({ id: `dl-${Date.now().toString(36)}`, user_id: user().id, problem_id: `daily:${it.ref}`, problem_title: `하루 3제 · ${it.title}`,
+      concept_tag: (it.title || "").split("·").pop().trim() || "하루 3제", failed_code: "", error_line: null, error_concept: "하루 3제",
+      memo: "", is_resolved: 0, attempt_count: 1, created_at: now, updated_at: now, explain: null, detail, kind: "quiz", open: it.open || null });
+  }
+
+  // ---- 수준 직접 고르기 · 난이도 조정 제안 (백엔드 협의 전 임시 데이터) ----
+  // 최근 객관식 · 채점 결과 20개로 정답률을 보고, 높으면 한 단계 올리기 · 낮으면 내리기를 제안한다
+  const LEVEL_LABEL = { 1: "초급", 2: "중급", 3: "고급" };
+  function recordAnswer(correct) {
+    const u = user();
+    u.recent_answers = [...(u.recent_answers || []), correct ? 1 : 0].slice(-20);
+    saveState();
+  }
+  function levelSuggestion() {
+    const u = user();
+    const cur = Number(u.skill_level) || 0;
+    const recent = u.recent_answers || [];
+    const sample = recent.length;
+    const right = recent.reduce((n, x) => n + x, 0);
+    const accuracy = sample ? Math.round(right / sample * 100) : null;
+    let direction = null;
+    const dismissed = u.level_dismissed_at && u.level_dismissed_at.n === sample;
+    if (cur && sample >= 5 && !dismissed) {
+      if (accuracy >= 80 && cur < 3) direction = "up";
+      else if (accuracy <= 30 && cur > 1) direction = "down";
+    }
+    const suggested = direction === "up" ? cur + 1 : direction === "down" ? cur - 1 : null;
+    return {
+      current: cur, current_label: LEVEL_LABEL[cur] || "레벨 테스트 전", suggested, suggested_label: suggested ? LEVEL_LABEL[suggested] : null,
+      direction, accuracy, sample,
+      reason: direction === "up" ? `최근 ${sample}문제 중 ${right}문제를 맞혔어요 (정답률 ${accuracy}%). 한 단계 올려도 충분해요.`
+        : direction === "down" ? `최근 ${sample}문제 정답률이 ${accuracy}%예요. 한 단계 내려서 기초를 다지면 더 빨리 늘어요.`
+        : sample < 5 ? `문제를 ${5 - sample}개 더 풀면 깡교수님이 난이도를 봐드려요.` : `지금 난이도가 잘 맞아요 (최근 정답률 ${accuracy}%).`
+    };
+  }
+
+  // ---- 개념 퀴즈(스피치) 기록 ----
+  const speechLog = () => {
+    const name = user().username;
+    if (!state.speech || state.speech.user !== name) state.speech = { user: name, list: [] };
+    return state.speech.list;
+  };
+  function recordSpeech(b, data) {
+    const topics = (fixtureData("/api/speech/topics") || {}).topics || [];
+    const t = topics.find(x => x.id === b.topic_id) || {};
+    speechLog().unshift({
+      id: `sp-${Date.now().toString(36)}`, topic_id: b.topic_id, topic_title: t.title || b.topic_id,
+      transcript: String(b.transcript || ""), duration_sec: b.duration_sec || 0, score: data.score, grade: data.grade,
+      breakdown: data.breakdown, strengths: data.strengths, improvements: data.improvements, missing: data.missing,
+      created_at: new Date().toISOString().slice(0, 19)
+    });
+    state.speech.list = speechLog().slice(0, 100);
+  }
+
+  // ---- 관리자 콘텐츠 관리: 기본 개념 · 퀴즈 질문 · 수준 테스트 문항 · 채점 기준표 ----
+  const CONTENT_KINDS = ["concepts", "quiz", "placement", "rubrics"];
+  function seedContent(kind) {
+    const F = fixtures();
+    if (kind === "concepts") {
+      const v = fixtureData("/api/vocab") || { words: [], categories: {} };
+      return v.words.map((w, i) => ({ id: `c${i + 1}`, term: w.term, category: v.categories[w.cat] || w.cat, meaning: w.meaning, example: w.example || "" }));
+    }
+    if (kind === "quiz") {
+      const out = [];
+      F.filter(x => /^\/api\/lessons\/[a-z_]+$/.test(x.path) && x.data && x.data.quiz).forEach(x => x.data.quiz.forEach(q => {
+        const known = F.find(k => k.path === "/api/quiz/check" && k.body && k.body.ref === q.ref);
+        out.push({ id: `q${out.length + 1}`, ref: q.ref, question: q.question, options: q.options, answer: known ? known.data.answer : 0, concept: x.data.title || x.path.split("/").pop() });
+      }));
+      return out;
+    }
+    if (kind === "placement") {
+      const p = fixtureData("/api/placement") || { questions: [] };
+      return p.questions.map(q => ({ id: `p${q.idx + 1}`, level: q.level, question: q.question, code: q.code || "", options: q.options, answer: 0 }));
+    }
+    return [
+      { id: "r1", target: "초급 · 코드 빈칸 문제", level: "초급", criteria: [{ item: "빈칸 줄이 테스트를 통과한다", points: 60 }, { item: "출제 의도의 방법(연습 개념)을 썼다", points: 30 }, { item: "변수 이름 · 읽기 쉬움", points: 10 }] },
+      { id: "r2", target: "중급 · 주요 함수 작성", level: "중급", criteria: [{ item: "모든 테스트 통과", points: 50 }, { item: "출제 의도의 방법을 썼다", points: 30 }, { item: "예외 입력(빈 리스트 등) 처리", points: 10 }, { item: "읽기 쉬운 구조", points: 10 }] },
+      { id: "r3", target: "고급 · 주제와 요구사항으로 프로젝트 작성", level: "고급", criteria: [{ item: "요구사항을 모두 충족", points: 40 }, { item: "출제 의도의 방법을 썼다", points: 25 }, { item: "함수 나누기 · 설계", points: 20 }, { item: "실행 예시와 같은 결과", points: 15 }] }
+    ];
+  }
+  const contentStore = (kind) => {
+    if (!state.content) state.content = {};
+    if (!state.content[kind]) state.content[kind] = seedContent(kind);
+    return state.content[kind];
+  };
+  const CONTENT_NAME = { concepts: "기본 개념", quiz: "퀴즈 질문", placement: "수준 테스트 문항", rubrics: "채점 기준표" };
+  function contentLabel(kind, it) { return `${CONTENT_NAME[kind]} · ${it.term || it.target || it.question || it.id}`.slice(0, 60); }
+  function checkContent(kind, b) {
+    if (kind === "concepts" && !(b.term && b.meaning)) return "개념 이름과 뜻을 적어주세요.";
+    if ((kind === "quiz" || kind === "placement")) {
+      if (!b.question) return "질문을 적어주세요.";
+      if (!Array.isArray(b.options) || b.options.filter(Boolean).length < 2) return "보기를 2개 이상 적어주세요.";
+      if (!(Number(b.answer) >= 0 && Number(b.answer) < b.options.length)) return "정답 번호가 보기 범위를 벗어나요.";
+    }
+    if (kind === "rubrics") {
+      if (!b.target) return "어떤 문제의 기준인지 적어주세요.";
+      const sum = (b.criteria || []).reduce((n, c) => n + Number(c.points || 0), 0);
+      if (!(b.criteria || []).length || sum !== 100) return `채점 항목의 배점 합이 100이어야 해요 (지금 ${sum}).`;
+    }
+    return "";
+  }
+
+  // ---- 채점 결과 상세 (보고서 2.1 · 3.3 grade): 항목별 점수 · 틀린 줄 · 더 나은 방법 · 부족한 개념 ----
+  function taskGradeDetail(taskId, data) {
+    const total = data.total || 1;
+    const ratio = (data.passed_count || 0) / total;
+    const testPts = Math.round(60 * ratio);
+    const intentPts = data.passed ? 30 : Math.round(30 * ratio);
+    const score = testPts + intentPts + (data.passed ? 10 : 5);
+    const failed = (data.results || []).find(r => !r.ok && !r.hidden);
+    return {
+      score, verdict: data.passed ? "정답" : "오류",
+      criteria: [
+        { item: "테스트 통과", points: testPts, max_points: 60, reason: data.passed ? "" : `테스트 ${total}개 중 ${data.passed_count || 0}개 통과` },
+        { item: "출제 의도의 방법을 썼다", points: intentPts, max_points: 30, reason: data.passed ? "" : "직접 훑으며 비교하는 방식이 완성되지 않았어요" },
+        { item: "읽기 쉬운 코드", points: data.passed ? 10 : 5, max_points: 10, reason: data.passed ? "" : "값을 돌려주지 않는 부분이 있어요" }
+      ],
+      wrong_lines: data.line ? [{ line: data.line, reason: data.concept || "이 줄을 확인해보세요" }]
+        : failed ? [{ line: null, reason: `${failed.call} → 기대 ${failed.expected}, 내 결과 ${failed.got}` }] : [],
+      better_approach: data.passed ? "지금처럼 첫 값을 기억해 두고 하나씩 비교하면 돼요. 빈 리스트가 들어오면 어떻게 할지도 정해두면 더 좋아요."
+        : "첫 값을 변수에 담고, for 문으로 나머지 값과 비교하며 더 작은 값으로 바꾼 뒤 마지막에 return 하세요.",
+      missing_concepts: data.passed ? [] : [conceptFromTask(taskId) && conceptFromTask(taskId).term || "return"].filter(Boolean)
+    };
+  }
+
+  // 오늘의 퀘스트: 출석 · 하루 3제 완주 · 설계 채점 (실제 학습 기록으로 판단)
+  function questsToday() {
+    const u = user();
+    const today = ymd(new Date());
+    const list = [
+      { id: "attend", title: "출석체크 하기", done: u.last_attend_date === today },
+      { id: "daily", title: "하루 3제 완주하기", done: u.daily_done_date === today },
+      { id: "design", title: "설계 시뮬레이션 1번 채점받기", done: u.design_graded_date === today }
+    ].map(q => ({ ...q, progress: q.done ? 1 : 0, target: 1 }));
+    return { date: today, quests: list, all_done: list.every(q => q.done), claimed: u.quest_claimed_date === today, chest_reward: { exp: 20 } };
+  }
+
+  // 문제를 푼 요청들 (하루 첫 학습이면 출석)
+  const STUDY_KEYS = new Set(["POST /api/quiz/check", "POST /api/daily/answer", "POST /api/tasks/{task_id}/submit",
+    "POST /api/design/{scenario_id}/grade", "POST /api/projects/{project_id}/explain", "POST /api/speech/evaluate", "POST /api/vocab/{word_id}/review"]);
+
   // 요청 값에 따라 응답을 바꾸는 주소들 (나머지는 예시 응답 그대로)
   const HANDLERS = {
     "GET /api/admin/users": () => adminOnly() || ok(adminUsers()),
@@ -461,14 +698,14 @@
     "POST /api/placement": (b, f) => { user().placement_done = true; return f ? ok(f.data) : ok({}); },
     // 개념 단어장: 틀린 개념(wrong)이 붙은 단어 포함
     "GET /api/vocab": () => ok(vocab()),
-    // 내 단어 추가: '⭐ 내 단어'(cat: mine)에 저장해서 단어장에 바로 보이게 한다
+    // 내 단어 추가: '내 단어'(cat: mine)에 저장해서 단어장에 바로 보이게 한다
     "POST /api/vocab/custom": (b) => {
       const term = String(b.term || "").trim();
       const meaning = String(b.meaning || "").trim();
       if (!term || !meaning) return fail(400, "단어와 뜻을 적어주세요.");
       const v = vocab();
       if (v.words.some(w => w.custom && w.term === term)) return fail(409, "이미 내 단어장에 있는 단어예요.");
-      v.categories = { ...(v.categories || {}), mine: "⭐ 내 단어" };
+      v.categories = { ...(v.categories || {}), mine: "내 단어" };
       const word = { id: `u${Date.now().toString(36)}`, term, meaning, concept: String(b.note || "").trim(), example: "", output: "",
         cat: "mine", custom: true, source: String(b.source || ""), created_at: new Date().toISOString().slice(0, 19), progress: null };
       v.words.unshift(word);
@@ -509,10 +746,32 @@
       data.requirements = g ? g.requirements : null;
       return ok(data);
     },
-    "POST /api/quests/claim": () => ok({
-      success: true, message: "보상 상자를 열었어요!",
-      rewards: { exp: 20, coins: 60, hint: 2 }, new_badges: [], user: user()
-    }),
+    "GET /api/quests": () => ok(questsToday()),
+    // 바탕화면 · 시작 리포트의 진행 현황: 하루 3제는 오늘 푼 기록으로 채운다
+    "GET /api/home": (b, f) => {
+      const data = f ? clone(f.data) : {};
+      const d = dailyToday(null);
+      const answered = d.items.filter(it => it.result).length;
+      data.daily = { total: d.items.length, answered, correct: d.items.filter(it => it.result && it.result.correct).length, completed: d.completed };
+      data.quests = questsToday();
+      return ok(data);
+    },
+    "GET /api/room": (b, f) => {
+      const data = f ? clone(f.data) : {};
+      data.user = user();
+      data.quests = questsToday();
+      return ok(data);
+    },
+    "POST /api/quests/claim": () => {
+      const q = questsToday();
+      if (!q.all_done) return fail(400, "오늘의 퀘스트를 모두 끝내야 열 수 있어요.");
+      if (q.claimed) return fail(400, "오늘 상자는 이미 열었어요.");
+      const u = user();
+      u.quest_claimed_date = ymd(new Date());
+      u.exp = (u.exp || 0) + 20;
+      saveState();
+      return ok({ success: true, message: "보상 상자를 열었어요! +20 EXP", rewards: { exp: 20 }, new_badges: [], user: u });
+    },
     // 퀴즈: 같은 문제(ref)의 예시면 그 정답으로 채점, 아니면 무조건 정답 처리
     "POST /api/quiz/check": (b, f) => {
       const base = f ? clone(f.data) : { explain: "임시 해설입니다." };
@@ -520,9 +779,84 @@
       const answer = known ? known.data.answer : b.choice;
       return ok({ ...base, correct: b.choice === answer, answer, new_badges: [] });
     },
-    "POST /api/daily/answer": (b, f) => {
-      const base = f ? clone(f.data) : {};
-      return ok({ ...base, correct: b.choice === base.answer, new_badges: [] });
+    "GET /api/daily": (b, f) => ok(dailyToday(f)),
+    "POST /api/user/level": (b) => {
+      const lv = Number(b.level);
+      if (![1, 2, 3].includes(lv)) return fail(422, "수준은 1(초급) · 2(중급) · 3(고급) 중 하나예요.");
+      const u = user();
+      const before = Number(u.skill_level) || 0;
+      u.skill_level = lv; u.placement_done = true; u.level_chosen = true;
+      u.level_history = [...(u.level_history || []), { from: before, to: lv, source: b.source || "self", at: new Date().toISOString().slice(0, 19) }].slice(-20);
+      u.recent_answers = [];   // 난이도를 바꾸면 새 난이도 기준으로 다시 잰다
+      saveState();
+      return ok({ message: `수준을 ${LEVEL_LABEL[lv]}(으)로 바꿨어요.`, level: lv, level_label: LEVEL_LABEL[lv], user: u });
+    },
+    "GET /api/user/level/suggestion": () => ok(levelSuggestion()),
+    "POST /api/user/level/suggestion/dismiss": () => {
+      const u = user(); u.level_dismissed_at = { n: (u.recent_answers || []).length }; saveState();
+      return ok({ success: true });
+    },
+    "GET /api/speech/history": (b, f, path, query) => {
+      const topic = new URLSearchParams(query || "").get("topic_id");
+      return ok(speechLog().filter(x => !topic || x.topic_id === topic));
+    },
+    "GET /api/admin/content/{kind}": (b, f, path) => {
+      const kind = path.split("/")[4];
+      return adminOnly() || (CONTENT_KINDS.includes(kind) ? ok(clone(contentStore(kind))) : fail(404, "없는 콘텐츠 종류예요."));
+    },
+    "POST /api/admin/content/{kind}": (b, f, path) => {
+      const kind = path.split("/")[4];
+      const deny = adminOnly() || (CONTENT_KINDS.includes(kind) ? null : fail(404, "없는 콘텐츠 종류예요."));
+      if (deny) return deny;
+      const err = checkContent(kind, b); if (err) return fail(422, err);
+      const list = contentStore(kind);
+      const it = { ...clone(b), id: `${kind[0]}${Date.now().toString(36)}` };
+      list.unshift(it);
+      adminLog("content_create", null, contentLabel(kind, it));
+      return ok(it);
+    },
+    "PUT /api/admin/content/{kind}/{item_id}": (b, f, path) => {
+      const [, , , , kind, id] = path.split("/");
+      const deny = adminOnly(); if (deny) return deny;
+      const list = CONTENT_KINDS.includes(kind) ? contentStore(kind) : [];
+      const i = list.findIndex(x => x.id === decodeURIComponent(id));
+      if (i < 0) return fail(404, "항목을 찾을 수 없어요.");
+      const err = checkContent(kind, b); if (err) return fail(422, err);
+      list[i] = { ...clone(b), id: list[i].id };
+      adminLog("content_update", null, contentLabel(kind, list[i]));
+      return ok(list[i]);
+    },
+    "DELETE /api/admin/content/{kind}/{item_id}": (b, f, path) => {
+      const [, , , , kind, id] = path.split("/");
+      const deny = adminOnly(); if (deny) return deny;
+      const list = CONTENT_KINDS.includes(kind) ? contentStore(kind) : [];
+      const i = list.findIndex(x => x.id === decodeURIComponent(id));
+      if (i < 0) return fail(404, "항목을 찾을 수 없어요.");
+      const [gone] = list.splice(i, 1);
+      adminLog("content_delete", null, contentLabel(kind, gone));
+      return ok({ success: true });
+    },
+    "POST /api/daily/answer": (b) => {
+      const d = dailyToday(null);
+      const it = d.items.find(x => x.idx === Number(b.idx));
+      if (!it) return fail(404, "문제를 찾을 수 없어요.");
+      if (it.result) return fail(400, "이 문제는 오늘 이미 풀었어요.");
+      const key = DAILY_KEY[it.ref] || { answer: 0, explain: "" };
+      const choice = Number(b.choice);
+      const correct = choice === key.answer;
+      dailyStore().results[it.idx] = { choice, correct, answer: key.answer, explain: key.explain };
+      if (!correct) addLocalNote(it, choice, key);
+      const completed = d.items.every(x => x.idx === it.idx || x.result);
+      const rewards = {};
+      if (completed) { const u = user(); u.exp = (u.exp || 0) + d.reward.exp; rewards.exp = d.reward.exp; }
+      saveState();
+      return ok({ correct, ref: it.ref, answer: key.answer, explain: key.explain, open: it.open, completed, rewards, new_badges: [], user: user() });
+    },
+    "GET /api/wrong-notes": (b, f) => ok([...localNotes(), ...(f ? clone(f.data) : [])]),
+    "POST /api/wrong-notes/{note_id}/memo": (b, f, path) => {
+      const n = localNotes().find(x => x.id === decodeURIComponent(path.split("/")[3]));
+      if (n) { n.memo = String(b.memo || ""); saveState(); return ok({ success: true, memo: n.memo }); }
+      return ok(f ? clone(f.data) : { success: true });
     },
     // 코드 실행: 비어 있으면 오류 예시, 아니면 print("...") 안의 문자열을 출력으로 흉내
     "POST /api/run": (b) => {
@@ -542,10 +876,32 @@
     const key = `${method} ${toRoute(pathname) || pathname}`;
     const fixture = findFixture(method, path);
     let res;
-    if (HANDLERS[key]) res = HANDLERS[key](body || {}, fixture, pathname);
+    if (HANDLERS[key]) res = HANDLERS[key](body || {}, fixture, pathname, path.split("?")[1] || "");
     else if (fixture) res = { status: fixture.status, data: clone(fixture.data) };
     else res = fail(404, `[mock] ${method} ${pathname} 에 대한 임시 응답이 없어요.`);
     if (res.status < 400) attachWrongConcepts(key, pathname, body || {}, res.data);
+    if (res.status < 400 && res.data && typeof res.data.correct === "boolean"
+      && (key === "POST /api/quiz/check" || key === "POST /api/daily/answer")) recordAnswer(res.data.correct);
+    if (res.status < 400 && key === "POST /api/tasks/{task_id}/submit") {
+      res.data.grade_detail = taskGradeDetail(decodeURIComponent(pathname.split("/")[3]), res.data);
+      recordAnswer(!!res.data.passed);
+    }
+    if (res.status < 400 && key === "POST /api/speech/evaluate") recordSpeech(body || {}, res.data);
+    // 하루 첫 학습 → 출석 · 연속 일수 · 방어권 (예시 응답에 박혀 있던 출석 정보는 쓰지 않는다)
+    if (res.data && typeof res.data === "object" && !Array.isArray(res.data)) {
+      delete res.data.attendance;
+      if (res.status < 400 && STUDY_KEYS.has(key)) {
+        const att = markStudy();
+        if (att) res.data.attendance = att;
+        const u = user();
+        const today = ymd(new Date());
+        if (key === "POST /api/design/{scenario_id}/grade") u.design_graded_date = today;
+        if (key === "POST /api/daily/answer" && res.data.completed) u.daily_done_date = today;
+        saveState();
+        const up = checkQuestStreak();
+        if (up) res.data.streak_update = up;
+      }
+    }
     if (method !== "GET") saveState();
 
     // 응답 안의 user 는 현재 mock 사용자로 맞춘다 (닉네임 등 화면에서 바꾼 값 유지)
@@ -575,5 +931,13 @@
     return clone(user());
   }
 
-  window.MockApi = { request, routes: ROUTES, syncUser, patchUser };
+  // 실서버 모드에서 백엔드 오답(/api/review)과 합쳐 보여줄 임시 오답
+  const localWrongNotes = () => clone(localNotes());
+  const saveLocalMemo = (id, memo) => {
+    const n = localNotes().find(x => x.id === id);
+    if (!n) return false;
+    n.memo = String(memo || ""); n.updated_at = new Date().toISOString().slice(0, 19); saveState();
+    return true;
+  };
+  window.MockApi = { request, routes: ROUTES, syncUser, patchUser, markStudy, checkQuestStreak, localWrongNotes, saveLocalMemo, recordAnswer };
 })();

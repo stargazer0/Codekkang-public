@@ -1,17 +1,17 @@
 // js/kkang-face.js - 문제를 풀면 깡교수님 표정이 바뀐다 (타자 연습 프로그램의 캐릭터처럼)
 //   맞힘 → 기쁨 (3번 연속이면 놀람) · 아깝게 틀림 → 아쉬움 · 틀림 → 걱정 (3번 연속이면 격려)
-// 창 위 오른쪽 아래에 잠깐 얼굴 + 한마디가 뜨고, 바탕화면 깡교수님 얼굴도 같이 바뀐다.
+// 표정과 한마디는 왼쪽 아래 깡교수님 한 곳에서만 보여준다 (오른쪽에 따로 뜨던 얼굴은 산만해서 뺐다).
 // app.js 의 api() 가 보내는 'kkang:api' 이벤트(요청 경로 · 보낸 값 · 받은 값)를 듣는다. 서버 호출은 하지 않는다.
 (() => {
   const FACES = { idle: "bot", good: "bot_celebrate", wow: "bot_wow", close: "bot_close", wrong: "bot_worried", again: "bot_encourage", dizzy: "bot_dizzy" };
   const LINES = {
-    good: ["정답! 잘했어요 👏", "좋아요! 그 감각 그대로 ✨", "맞았어요! 😎"],
-    wow: ["연속 정답! 완전히 감 잡았네요 🔥", "와, 계속 맞히고 있어요! 🤩"],
-    comeback: ["방금 틀린 걸 이겨냈어요! 💪"],
-    close: ["아깝다! 거의 다 왔어요 😣", "한 끗 차이예요! 조금만 고치면 돼요"],
+    good: ["정답! 잘했어요", "좋아요! 그 감각 그대로", "맞았어요!"],
+    wow: ["연속 정답! 완전히 감 잡았네요", "와, 계속 맞히고 있어요!"],
+    comeback: ["방금 틀린 걸 이겨냈어요!"],
+    close: ["아깝다! 거의 다 왔어요", "한 끗 차이예요! 조금만 고치면 돼요"],
     wrong: ["아쉬워요! 다시 한번 봐요", "괜찮아요, 천천히 다시 해봐요"],
-    again: ["힘내요! 개념부터 다시 보면 쉬워져요 💪"],
-    dizzy: ["어, 어지러워요… 🌀", "빙글빙글~ 그만 돌려요 😵", "세상이 돌아요… 🌀"]
+    again: ["힘내요! 개념부터 다시 보면 쉬워져요"],
+    dizzy: ["어, 어지러워요…", "빙글빙글~ 그만 돌려요", "세상이 돌아요…"]
   };
   const HOLD = { good: 2600, wow: 3200, close: 3800, wrong: 3800, again: 4200, dizzy: 2800 };
   const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
@@ -20,30 +20,21 @@
   let rightStreak = 0;
   let wrongStreak = 0;
   let timer = null;
-  let el = null;
+
+  const escapeLine = (t) => String(t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
   function draw(svg, face) {
     svg.dataset.px = face;
     if (window.CcleCcleUI) CcleCcleUI.drawPixels(svg, face);
   }
 
-  function ensureEl() {
-    if (el) return el;
-    el = document.createElement("div");
-    el.className = "kkang-react";
-    el.setAttribute("role", "status");
-    el.setAttribute("aria-live", "polite");
-    el.hidden = true;
-    el.innerHTML = `<svg class="kkang-react-face" width="64" height="64" aria-hidden="true"></svg><p class="kkang-react-text"></p>`;
-    el.addEventListener("click", () => hide());
-    document.body.appendChild(el);
-    return el;
-  }
-
   function hide() {
     clearTimeout(timer);
     mood = "idle";
-    if (el) el.hidden = true;
+    if (window.CcleCcleUI) {
+      const bubble = document.getElementById("desk-coach-bubble");
+      if (bubble && bubble.dataset.by === "react") CcleCcleUI.hideCoachBubble();
+    }
     const bot = document.querySelector("#desk-coach-bot svg");
     if (bot) draw(bot, look);
     const coach = document.getElementById("desk-coach");
@@ -54,13 +45,10 @@
   function react(m, text) {
     mood = m;
     const face = FACES[m] || FACES.idle;
-    const box = ensureEl();
-    draw(box.querySelector(".kkang-react-face"), face);
-    box.querySelector(".kkang-react-text").textContent = text || pick(LINES[m] || LINES.good);
-    box.className = `kkang-react mood-${m === "wow" ? "good" : m === "again" ? "wrong" : m}`;
-    box.hidden = false;
-    void box.offsetWidth;   // 애니메이션 다시 시작
-    // 바탕화면 깡교수님도 같은 표정
+    const line = text || pick(LINES[m] || LINES.good);
+    // 한마디는 깡교수님 말풍선으로
+    if (window.CcleCcleUI) CcleCcleUI.showCoachBubble(escapeLine(line), HOLD[m] || 3000, "react");
+    // 바탕화면 깡교수님 표정
     const bot = document.querySelector("#desk-coach-bot svg");
     if (bot) draw(bot, face);
     const coach = document.getElementById("desk-coach");
@@ -111,7 +99,7 @@
       byScore(!!data.qualified, data.passed, data.total || 0);
     } else if (/^\/api\/vocab\/[^/]+\/review$/.test(p)) {
       // 단어 카드는 스스로 고르는 것이라 짧게만: 알았어요 → 기쁨, 몰라요 → 격려
-      if (body.known) react("good", "외웠어요! 👍"); else react("again", "괜찮아요, 다음에 또 나와요");
+      if (body.known) react("good", "외웠어요!"); else react("again", "괜찮아요, 다음에 또 나와요");
     }
   });
 

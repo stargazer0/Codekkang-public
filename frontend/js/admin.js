@@ -1,5 +1,5 @@
 // js/admin.js - 코드깡 관리자 페이지
-// 탭 3개: 학습 통계(대시보드) · 회원 관리(상세 · 이용 정지 · 권한 · 비밀번호 초기화 · 삭제) · 작업 기록
+// 탭: 학습 통계(대시보드) · 회원 관리(상세 · 이용 정지 · 권한 · 비밀번호 초기화 · 삭제) · AI 프로젝트 · 콘텐츠 관리 · 작업 기록
 // 백엔드에 관리자 API 가 아직 없어서 지금은 임시 데이터(js/mock/mock-api.js)로 동작한다. 형식은 D:\API_명세서.md 3-7.
 
 const TOKEN_KEY = "pystep_token";
@@ -47,7 +47,8 @@ const fmtTime = (s) => escapeHtml((s || "").replace("T", " ").slice(0, 16)) || "
 const ACTION_LABEL = {
   suspend: "이용 정지", unsuspend: "정지 해제", grant_admin: "관리자 지정", revoke_admin: "관리자 해제",
   reset_password: "비밀번호 초기화", delete: "계정 삭제",
-  hide_project: "AI 프로젝트 숨김", unhide_project: "AI 프로젝트 다시 보이기"
+  hide_project: "AI 프로젝트 숨김", unhide_project: "AI 프로젝트 다시 보이기",
+  content_create: "콘텐츠 추가", content_update: "콘텐츠 수정", content_delete: "콘텐츠 삭제"
 };
 
 /* ---------------- XP 대화상자 (브라우저 기본 confirm · prompt 대신) ---------------- */
@@ -59,7 +60,6 @@ function xpDialog({ title, html, ok = "확인", cancel = "취소", danger = fals
     layer.innerHTML = `
       <form class="admin-window admin-dialog ${wide ? "wide" : ""}" role="dialog" aria-modal="true" aria-labelledby="admin-dialog-title" novalidate>
         <div class="xp-titlebar">
-          <span class="admin-title-icon" aria-hidden="true">🛠️</span>
           <span class="xp-title-text" id="admin-dialog-title">${escapeHtml(title)}</span>
           <span class="xp-title-btns"><button type="button" class="xp-close admin-close" data-x aria-label="닫기">×</button></span>
         </div>
@@ -130,12 +130,14 @@ document.addEventListener("DOMContentLoaded", async () => {
   // 검색: AI 프로젝트 · 작업 기록 탭에서는 그 탭 안에서, 나머지는 회원 관리에서 찾는다
   document.getElementById("admin-search").addEventListener("input", () => {
     if (TAB === "studio") return renderStudio();
+    if (TAB === "content") return renderContent();
     if (TAB === "log") return loadLog();
     if (TAB !== "users") switchTab("users");
     renderUsers();
   });
   document.querySelectorAll(".admin-tab").forEach(b => b.addEventListener("click", () => switchTab(b.dataset.tab)));
   document.querySelector("#admin-filter-bar button").addEventListener("click", () => { FILTER = null; renderUsers(); });
+  document.getElementById("admin-content-add").addEventListener("click", () => editContent(null));
   switchTab("dash");
 });
 
@@ -154,6 +156,7 @@ function loadTab(tab) {
   if (tab === "dash") loadStats();
   else if (tab === "users") loadUsers();
   else if (tab === "studio") loadStudio();
+  else if (tab === "content") loadContent();
   else loadLog();
 }
 
@@ -167,10 +170,10 @@ async function loadStats() {
     // 요약 칸을 누르면 회원 관리 탭에서 그 분류의 회원만 보여준다
     const box = document.getElementById("admin-summary");
     box.innerHTML = [
-      ["all", "👥", "전체 회원", m.total_users], ["today", "📅", "오늘 활동", m.active_today], ["new", "🌱", "이번 주 가입", m.new_this_week],
-      ["stopped", "⛔", "이용 정지", m.suspended], ["low", "🎯", "평균 정답률", `${m.avg_accuracy}%`]
-    ].map(([key, icon, label, val]) => `<button type="button" class="admin-stat" data-filter="${key}" title="${escapeHtml(FILTERS[key].label)} 보기">
-      <span class="admin-stat-icon" aria-hidden="true">${icon}</span><span>${label}</span><strong>${val}</strong></button>`).join("");
+      ["all", "전체 회원", m.total_users], ["today", "오늘 활동", m.active_today], ["new", "이번 주 가입", m.new_this_week],
+      ["stopped", "이용 정지", m.suspended], ["low", "평균 정답률", `${m.avg_accuracy}%`]
+    ].map(([key, label, val]) => `<button type="button" class="admin-stat" data-filter="${key}" title="${escapeHtml(FILTERS[key].label)} 보기">
+      <span>${label}</span><strong>${val}</strong></button>`).join("");
     box.querySelectorAll("[data-filter]").forEach(b => b.addEventListener("click", () => {
       FILTER = b.dataset.filter === "all" ? null : b.dataset.filter;
       document.getElementById("admin-search").value = "";
@@ -221,6 +224,8 @@ function renderWrongProblems(page) {
   pager.querySelector('[data-page="1"]').disabled = wrongPage >= pages - 1;
 }
 document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("#admin-content-pager [data-cpage]").forEach(b =>
+    b.addEventListener("click", () => { contentPage += Number(b.dataset.cpage); renderContent(); }));
   document.querySelectorAll("#admin-wrong-pager [data-page]").forEach(b =>
     b.addEventListener("click", () => renderWrongProblems(wrongPage + Number(b.dataset.page))));
 });
@@ -310,7 +315,7 @@ async function openDetail(u) {
   const stop = d.suspension;
   const res = await xpDialog({
     title: `회원 상세 - ${d.nickname} (${d.username})`, wide: true, ok: "닫기", cancel: "",
-    extra: d.id === ME.id ? null : { label: stop ? "정지 해제" : "⛔ 이용 정지", danger: !stop },
+    extra: d.id === ME.id ? null : { label: stop ? "정지 해제" : "이용 정지", danger: !stop },
     html: `
       <div class="admin-detail">
         <dl class="admin-kv">
@@ -323,7 +328,7 @@ async function openDetail(u) {
           <dt>내 수준</dt><dd>${escapeHtml(d.skill)}</dd>
           <dt>출석</dt><dd>총 ${d.total_attendance}일 · 연속 ${d.streak}일</dd>
         </dl>
-        ${stop ? `<div class="admin-stop-box">⛔ <b>${stop.until ? `${escapeHtml(stop.until)}까지 정지` : "무기한 정지"}</b> · 사유: ${escapeHtml(stop.reason)}<br><small>${escapeHtml(stop.by)} · ${fmtTime(stop.at)}</small></div>` : ""}
+        ${stop ? `<div class="admin-stop-box"><b>${stop.until ? `${escapeHtml(stop.until)}까지 정지` : "무기한 정지"}</b> · 사유: ${escapeHtml(stop.reason)}<br><small>${escapeHtml(stop.by)} · ${fmtTime(stop.at)}</small></div>` : ""}
         <fieldset class="admin-group"><legend>학습 기록</legend>
           <div class="admin-mini-stats">
             <span><b>${st.quiz_attempts}</b>문제 풀이</span><span><b>${st.accuracy}%</b>정답률</span><span><b>${st.tasks_passed}</b>통과 과제</span>
@@ -495,10 +500,10 @@ async function openStudioDetail(p) {
           <dt>만든 날</dt><dd>${fmtTime(d.created_at)}</dd>
           <dt>진행</dt><dd>${d.completed_steps} / ${d.total_steps} 단계</dd>
         </dl>
-        ${d.hidden ? `<div class="admin-stop-box">🙈 <b>숨긴 프로젝트</b> · 사유: ${escapeHtml(d.hidden.reason)}<br><small>${escapeHtml(d.hidden.by)} · ${fmtTime(d.hidden.at)}</small></div>` : ""}
+        ${d.hidden ? `<div class="admin-stop-box"><b>숨긴 프로젝트</b> · 사유: ${escapeHtml(d.hidden.reason)}<br><small>${escapeHtml(d.hidden.by)} · ${fmtTime(d.hidden.at)}</small></div>` : ""}
         <fieldset class="admin-group"><legend>소개</legend><p class="admin-dialog-text">${escapeHtml(d.summary)}</p></fieldset>
         <fieldset class="admin-group"><legend>단계</legend>
-          <ul class="admin-list">${d.steps.map(st => `<li>${st.passed ? "✅" : "⬜"} ${st.number}단계 · ${escapeHtml(st.title)}</li>`).join("")}</ul></fieldset>
+          <ul class="admin-list">${d.steps.map(st => `<li>${st.number}단계 · ${escapeHtml(st.title)} <small class="text-dim">${st.passed ? "통과" : "미통과"}</small></li>`).join("")}</ul></fieldset>
       </div>`
   });
   if (res && res.extra) toggleStudioHidden(d);
@@ -524,6 +529,194 @@ async function toggleStudioHidden(p) {
     await api(`/api/admin/studio-projects/${encodeURIComponent(p.id)}/hide`, { method: "POST", body });
     showToast(body.hidden ? `'${escapeHtml(p.title)}'을(를) 숨겼어요.` : `'${escapeHtml(p.title)}'을(를) 다시 보이게 했어요.`, "success");
     loadStudio();
+  } catch (err) {
+    showToast(escapeHtml(err.message), "error");
+  }
+}
+
+/* ---------------- 콘텐츠 관리 (보고서 2.2: 기본 개념 · 퀴즈 질문 · 수준 테스트 문항 · 채점 기준표) ---------------- */
+// 백엔드 API 가 아직 없어서 임시 데이터로 동작한다 (GET/POST /api/admin/content/{kind}, PUT/DELETE /api/admin/content/{kind}/{id})
+const LETTERS = ["①", "②", "③", "④", "⑤", "⑥"];
+const optsText = (it) => (it.options || []).join("\n");
+const parseOpts = (v) => String(v || "").split("\n").map(x => x.trim()).filter(Boolean);
+const CONTENT = {
+  concepts: {
+    name: "기본 개념",
+    cols: [["개념", it => `<b>${escapeHtml(it.term)}</b>`], ["분류", it => escapeHtml(it.category || "-")], ["뜻", it => escapeHtml(it.meaning)]],
+    fields: [
+      { name: "term", label: "개념 이름", required: true, max: 60 },
+      { name: "category", label: "분류", max: 30, placeholder: "예: 리스트 (분류 탭 이름이 돼요)" },
+      { name: "meaning", label: "뜻 (한 줄)", required: true, max: 200 },
+      { name: "example", label: "예시 코드", type: "code", max: 1000 }
+    ],
+    toBody: v => ({ term: v.term.trim(), category: v.category.trim(), meaning: v.meaning.trim(), example: v.example })
+  },
+  quiz: {
+    name: "퀴즈 질문",
+    cols: [["질문", it => escapeHtml(it.question)], ["개념", it => escapeHtml(it.concept || "-")],
+      ["정답", it => `${LETTERS[it.answer] || ""} ${escapeHtml((it.options || [])[it.answer] || "")}`]],
+    fields: [
+      { name: "question", label: "질문", type: "textarea", required: true, max: 300 },
+      { name: "concept", label: "연습 개념", max: 60 },
+      { name: "options", label: "보기 (한 줄에 하나, 2~6개)", type: "textarea", required: true, get: optsText },
+      { name: "answer", label: "정답 번호", type: "number", required: true, get: it => (it.answer ?? 0) + 1 }
+    ],
+    toBody: v => ({ question: v.question.trim(), concept: v.concept.trim(), options: parseOpts(v.options), answer: Number(v.answer) - 1 })
+  },
+  placement: {
+    name: "수준 테스트 문항",
+    cols: [["난이도", it => escapeHtml(it.level || "-")], ["질문", it => escapeHtml(it.question) + (it.code ? ' <small class="text-dim">(코드 있음)</small>' : "")],
+      ["정답", it => `${LETTERS[it.answer] || ""} ${escapeHtml((it.options || [])[it.answer] || "")}`]],
+    fields: [
+      { name: "level", label: "난이도", type: "select", options: ["하", "중", "상"] },
+      { name: "question", label: "질문", type: "textarea", required: true, max: 300 },
+      { name: "code", label: "코드 (없으면 비워두기)", type: "code", max: 1000 },
+      { name: "options", label: "보기 (한 줄에 하나, 2~6개)", type: "textarea", required: true, get: optsText },
+      { name: "answer", label: "정답 번호", type: "number", required: true, get: it => (it.answer ?? 0) + 1 }
+    ],
+    toBody: v => ({ level: v.level, question: v.question.trim(), code: v.code, options: parseOpts(v.options), answer: Number(v.answer) - 1 })
+  },
+  rubrics: {
+    name: "채점 기준표",
+    cols: [["문제", it => `<b>${escapeHtml(it.target)}</b>`], ["수준", it => escapeHtml(it.level || "-")],
+      ["채점 항목 (배점)", it => (it.criteria || []).map(c => `${escapeHtml(c.item)} <b>${c.points}</b>`).join(" · ")]],
+    fields: [
+      { name: "target", label: "어떤 문제의 기준인가요", required: true, max: 80, placeholder: "예: 중급 · 주요 함수 작성" },
+      { name: "level", label: "수준", type: "select", options: ["초급", "중급", "고급"] },
+      { name: "criteria", label: "채점 항목 (한 줄에 '항목 | 배점', 배점 합 100)", type: "textarea", required: true,
+        get: it => (it.criteria || []).map(c => `${c.item} | ${c.points}`).join("\n") }
+    ],
+    toBody: v => ({ target: v.target.trim(), level: v.level, criteria: parseOpts(v.criteria).map(line => {
+      const [item, pts] = line.split("|");
+      return { item: (item || "").trim(), points: Number(String(pts || "").trim()) || 0 };
+    }) })
+  }
+};
+let CONTENT_KIND = "concepts";
+// 기본 개념은 개념 단어장처럼 분류별 탭으로 나눠 관리한다 ("" = 전체)
+let CONTENT_CAT = "";
+// 한 쪽에 10개씩, 화살표로 넘긴다 (스크롤이 길어지지 않게)
+const CONTENT_PER_PAGE = 10;
+let contentPage = 0;
+let contentPageKey = "";
+const CONCEPT_CAT_ORDER = ["기본 함수", "흐름 제어", "리스트", "문자열", "딕셔너리·집합", "설계 개념"];
+let CONTENT_LIST = [];
+
+async function loadContent() {
+  try {
+    CONTENT_LIST = await api(`/api/admin/content/${CONTENT_KIND}`);
+    renderContent();
+  } catch (err) {
+    showToast(escapeHtml(err.message), "error");
+  }
+}
+
+function renderContent() {
+  const C = CONTENT[CONTENT_KIND];
+  const bar = document.getElementById("admin-content-kinds");
+  bar.innerHTML = Object.entries(CONTENT).map(([k, c]) =>
+    `<button type="button" role="radio" class="admin-chip ${CONTENT_KIND === k ? "on" : ""}" aria-checked="${CONTENT_KIND === k}" data-ck="${k}">${c.name}</button>`).join("");
+  bar.querySelectorAll("[data-ck]").forEach(b => b.addEventListener("click", () => { CONTENT_KIND = b.dataset.ck; CONTENT_CAT = ""; loadContent(); }));
+  const catBar = document.getElementById("admin-content-cats");
+  const isConcept = CONTENT_KIND === "concepts";
+  catBar.hidden = !isConcept;
+  let pool = CONTENT_LIST;
+  if (isConcept) {
+    const cats = [...new Set([...CONCEPT_CAT_ORDER.filter(c => CONTENT_LIST.some(it => it.category === c)),
+      ...CONTENT_LIST.map(it => it.category || "분류 없음")])];
+    if (CONTENT_CAT && !cats.includes(CONTENT_CAT)) CONTENT_CAT = "";
+    const count = (c) => CONTENT_LIST.filter(it => (it.category || "분류 없음") === c).length;
+    catBar.innerHTML = [["", `전체 (${CONTENT_LIST.length})`], ...cats.map(c => [c, `${c} (${count(c)})`])].map(([c, label]) =>
+      `<button type="button" role="tab" class="admin-cat-tab ${CONTENT_CAT === c ? "on" : ""}" aria-selected="${CONTENT_CAT === c}" data-cc="${escapeHtml(c)}">${escapeHtml(label)}</button>`).join("");
+    catBar.querySelectorAll("[data-cc]").forEach(b => b.addEventListener("click", () => { CONTENT_CAT = b.dataset.cc; renderContent(); }));
+    if (CONTENT_CAT) pool = CONTENT_LIST.filter(it => (it.category || "분류 없음") === CONTENT_CAT);
+  }
+  document.getElementById("admin-content-title").textContent = `${C.name}${isConcept && CONTENT_CAT ? ` · ${CONTENT_CAT}` : ""} (${pool.length}개)`;
+  document.getElementById("admin-content-head").innerHTML = `<tr><th>#</th>${C.cols.map(([h]) => `<th>${h}</th>`).join("")}<th>관리</th></tr>`;
+  const q = document.getElementById("admin-search").value.trim().toLowerCase();
+  const all = pool.filter(it => !q || JSON.stringify(it).toLowerCase().includes(q));
+  // 종류 · 분류 · 검색어가 바뀌면 첫 쪽부터
+  const key = `${CONTENT_KIND}|${CONTENT_CAT}|${q}`;
+  if (key !== contentPageKey) { contentPageKey = key; contentPage = 0; }
+  const pages = Math.max(1, Math.ceil(all.length / CONTENT_PER_PAGE));
+  contentPage = Math.min(Math.max(0, contentPage), pages - 1);
+  const start = contentPage * CONTENT_PER_PAGE;
+  const list = all.slice(start, start + CONTENT_PER_PAGE);
+  const pager = document.getElementById("admin-content-pager");
+  pager.hidden = all.length <= CONTENT_PER_PAGE;
+  pager.querySelector(".admin-pager-info").textContent = `${contentPage + 1} / ${pages} 쪽 · 전체 ${all.length}개`;
+  pager.querySelector('[data-cpage="-1"]').disabled = contentPage === 0;
+  pager.querySelector('[data-cpage="1"]').disabled = contentPage >= pages - 1;
+  const rows = document.getElementById("admin-content-rows");
+  rows.innerHTML = list.length ? "" : `<tr><td colspan="${C.cols.length + 2}" class="admin-empty">${q ? "조건에 맞는 항목이 없어요." : "아직 항목이 없어요. [새로 추가]로 넣어주세요."}</td></tr>`;
+  list.forEach((it, i) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td>${start + i + 1}</td>${C.cols.map(([, f]) => `<td class="admin-cell-title">${f(it)}</td>`).join("")}
+      <td class="admin-actions">
+        <button class="btn btn-submit" type="button" data-act="edit">수정</button>
+        <button class="btn btn-danger" type="button" data-act="del">삭제</button>
+      </td>`;
+    tr.querySelector('[data-act="edit"]').addEventListener("click", () => editContent(it));
+    tr.querySelector('[data-act="del"]').addEventListener("click", () => deleteContent(it));
+    rows.appendChild(tr);
+  });
+  setStatus(`${C.name} ${CONTENT_LIST.length}개${q ? ` · ${all.length}개 찾음` : ""}`);
+}
+
+function contentFieldHtml(f, it) {
+  const raw = it ? (f.get ? f.get(it) : it[f.name]) : "";
+  const val = escapeHtml(raw === undefined || raw === null ? "" : String(raw));
+  const id = `admin-cf-${f.name}`;
+  const label = `<label class="form-label" for="${id}">${escapeHtml(f.label)}${f.required ? " *" : ""}</label>`;
+  if (f.type === "select") return `${label}<select class="form-input" id="${id}" name="${f.name}">${f.options.map(o =>
+    `<option ${String(raw) === o ? "selected" : ""}>${escapeHtml(o)}</option>`).join("")}</select>`;
+  if (f.type === "textarea" || f.type === "code") return `${label}<textarea class="form-input ${f.type === "code" ? "admin-code" : ""}" id="${id}" name="${f.name}" rows="${f.type === "code" ? 4 : 3}" ${f.max ? `maxlength="${f.max}"` : ""} spellcheck="false">${val}</textarea>`;
+  return `${label}<input class="form-input" id="${id}" name="${f.name}" type="${f.type === "number" ? "number" : "text"}" ${f.type === "number" ? 'min="1" max="6"' : ""} ${f.max ? `maxlength="${f.max}"` : ""} value="${val}" placeholder="${escapeHtml(f.placeholder || "")}">`;
+}
+
+async function editContent(it = null) {
+  const C = CONTENT[CONTENT_KIND];
+  const values = await xpDialog({
+    title: `${C.name} ${it ? "수정" : "추가"}`, ok: it ? "저장" : "추가", wide: true,
+    // 분류 탭을 보고 있을 때 새로 추가하면 그 분류를 미리 채운다
+    html: `<div class="admin-content-form">${C.fields.map(f => contentFieldHtml(f, it || (CONTENT_KIND === "concepts" && CONTENT_CAT ? { category: CONTENT_CAT } : null))).join("")}</div>`,
+    onOpen: (form) => {
+      form._validate = (v) => {
+        const miss = C.fields.find(f => f.required && !String(v[f.name] || "").trim());
+        if (miss) return `'${miss.label}'을(를) 적어주세요.`;
+        const body = C.toBody(v);
+        if (body.options && (body.options.length < 2 || body.options.length > 6)) return "보기는 2~6개여야 해요.";
+        if (body.options && !(body.answer >= 0 && body.answer < body.options.length)) return `정답 번호는 1~${body.options.length} 사이여야 해요.`;
+        if (body.criteria) {
+          const sum = body.criteria.reduce((n, c) => n + c.points, 0);
+          if (sum !== 100) return `배점 합이 100이어야 해요 (지금 ${sum}).`;
+        }
+        return "";
+      };
+    }
+  });
+  if (!values) return;
+  try {
+    const body = C.toBody(values);
+    if (it) await api(`/api/admin/content/${CONTENT_KIND}/${encodeURIComponent(it.id)}`, { method: "PUT", body });
+    else await api(`/api/admin/content/${CONTENT_KIND}`, { method: "POST", body });
+    showToast(`${C.name}을(를) ${it ? "저장" : "추가"}했어요.`, "success");
+    loadContent();
+  } catch (err) {
+    showToast(escapeHtml(err.message), "error");
+  }
+}
+
+async function deleteContent(it) {
+  const C = CONTENT[CONTENT_KIND];
+  const name = it.term || it.target || it.question || it.id;
+  const ok = await xpDialog({ title: `${C.name} 삭제`, ok: "삭제", danger: true,
+    html: `<p class="admin-dialog-text"><b>${escapeHtml(name)}</b>을(를) 삭제할까요? 되돌릴 수 없어요.</p>` });
+  if (!ok) return;
+  try {
+    await api(`/api/admin/content/${CONTENT_KIND}/${encodeURIComponent(it.id)}`, { method: "DELETE" });
+    showToast(`'${escapeHtml(name)}'을(를) 삭제했어요.`, "success");
+    loadContent();
   } catch (err) {
     showToast(escapeHtml(err.message), "error");
   }

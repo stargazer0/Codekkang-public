@@ -211,6 +211,23 @@
       burst(x, y, ["#ffd23f", "#d9452b", "#1d2433"], 12);
       popup("bad", "TRY AGAIN", sub || "", x, y, 1400);
     },
+    // 오답 메모지: 흔들기 + 닫기 전까지 남는 노란 메모 (box 안, 보기 위에 붙는다)
+    miss(box, { title, html }) {
+      shake(box);
+      const old = box.querySelector(":scope > .miss-note");
+      if (old) old.remove();
+      const note = document.createElement("div");
+      note.className = "miss-note";
+      note.setAttribute("role", "alert");
+      note.innerHTML = `<button class="miss-x" type="button" aria-label="닫기">✕</button><div class="miss-title"></div><div class="miss-body">${html || ""}</div>`;
+      note.querySelector(".miss-title").textContent = title || "TRY AGAIN";
+      note.querySelector(".miss-x").addEventListener("click", () => note.remove());
+      const anchor = box.querySelector(".tracer-options-grid, .course-order, form, .editor-container");
+      if (getComputedStyle(box).position === "static") box.style.position = "relative";
+      note.style.top = `${anchor ? anchor.offsetTop : 60}px`;
+      box.appendChild(note);
+      return note;
+    },
     floatText
   };
 
@@ -480,12 +497,25 @@
     document.body.classList.toggle("has-visible-windows", has);
     if (!has) document.body.classList.remove("blur-off");
   }
-  // 마우스가 창 밖(바탕화면 · 작업 표시줄)으로 나가면 블러를 풀어 다른 기능을 고를 수 있게, 창 위로 오면 다시 흐리게
+  // 마우스가 창 밖(바탕화면 · 작업 표시줄)으로 나가면 블러를 풀어 다른 기능을 고를 수 있게, 창 위로 오면 다시 흐리게.
+  // 창에서 왼쪽 아래 깡교수님으로 가는 길에 바탕화면을 잠깐 지나가도 블러가 번쩍 풀리지 않게,
+  // 블러는 창 밖에 잠시(0.45초) 머물렀을 때만 푼다. 깡교수님 · 말풍선 · 알림 위에서는 풀지 않는다.
+  const KEEP_BLUR = ".app-window, .modal-overlay.open, .kkang-shutdown, .desk-coach, .toast-stack, .fx-layer";
+  let blurTimer = null;
   document.addEventListener("pointermove", (e) => {
     if (!document.body.classList.contains("has-visible-windows")) return;
     const t = e.target instanceof Element ? e.target : null;
-    const off = !(t && t.closest(".app-window, .modal-overlay.open, .kkang-shutdown"));
-    if (off !== document.body.classList.contains("blur-off")) document.body.classList.toggle("blur-off", off);
+    const keep = !!(t && t.closest(KEEP_BLUR));
+    if (keep) {
+      clearTimeout(blurTimer); blurTimer = null;
+      document.body.classList.remove("blur-off");
+      return;
+    }
+    if (document.body.classList.contains("blur-off") || blurTimer) return;
+    blurTimer = setTimeout(() => {
+      blurTimer = null;
+      if (document.body.classList.contains("has-visible-windows")) document.body.classList.add("blur-off");
+    }, 450);
   }, { passive: true });
 
   function focusWin(paneId) {
@@ -767,6 +797,10 @@
         d = null;
         if (!moved) return;
         iconDragAt = Date.now();
+        // 끌어다 놓을 때만 칸으로 미끄러지는 효과 (새로고침 · 로그아웃 때 아이콘이 움직여 보이지 않게)
+        box.classList.add("icons-snap");
+        clearTimeout(box._snapTimer);
+        box._snapTimer = setTimeout(() => box.classList.remove("icons-snap"), 300);
         icon.classList.remove("dragging");
         hint.classList.remove("on");
         const id = icon.dataset.open;
@@ -1082,7 +1116,7 @@
     });
 
     // 사용자 정보 · 오답 수가 바뀔 때마다 위젯을 다시 그린다 (하루 3제 진행은 app.js가 refreshDesktop을 직접 부름)
-    const watchIds = ["streak-count-display", "user-tier-name", "user-hint-display", "wrong-note-count"];
+    const watchIds = ["streak-count-display", "user-tier-name", "wrong-note-count"];
     let pending = null;
     const schedule = () => { clearTimeout(pending); pending = setTimeout(refreshDesktop, 120); };
     const mo = new MutationObserver(schedule);
@@ -1105,7 +1139,6 @@
     const st = appState();
     const user = st.user || {};
     setText("w-streak", `${user.streak || 0}일 연속`);
-    setText("w-hints", (user.consumables && user.consumables.hint) ?? 0);
     const tier = (user.tier_name || "새싹 탐험가 (Lv.1)").replace(/\s*\((Lv\.\d+)\)/, " $1");
     const toNext = user.next_level_exp ? ` · 다음 레벨까지 ${Math.max(0, user.next_level_exp - (user.exp || 0))} EXP` : " · 최고 레벨!";
     setText("w-level", tier + (user.nickname ? toNext : ""));
@@ -1149,7 +1182,7 @@
       const NAMES = { brief: "① 의뢰서", blueprint: "② 설계도", code: "③ 전체 코드", core: "④ 핵심 코드", tasks: "⑤ 과제", final: "⑥ 완성 실행" };
       wp.dataset.project = cur ? cur.id : "";
       wp.dataset.step = cur ? (cur.next_step || "") : "";
-      setText("w-project-title", cur ? `${cur.emoji} ${cur.title}` : "Top-down 프로젝트 시작하기");
+      setText("w-project-title", cur ? cur.title : "Top-down 프로젝트 시작하기");
       setText("w-project-sub", cur ? `다음 단계: ${NAMES[cur.next_step] || "완성!"} · 눌러서 이어서 하기` : "완성된 프로그램부터 보고 거꾸로 배우는 코드깡의 핵심 학습이에요.");
       const dots = document.getElementById("w-project-dots");
       if (dots) {
@@ -1162,7 +1195,7 @@
     const skill = document.getElementById("w-skill");
     if (skill) {
       const lv = { 1: "하", 2: "중", 3: "상" }[user.skill_level];
-      skill.textContent = lv ? `🎯 내 수준: ${lv} · 맞춤 학습법 보기` : "🎯 레벨 테스트 보고 내 수준 확인하기";
+      skill.textContent = lv ? `내 수준: ${lv} · 맞춤 학습법 보기` : "레벨 테스트 보고 내 수준 확인하기";
       skill.classList.toggle("todo", !lv);
     }
 
@@ -1186,20 +1219,21 @@
   // 창마다 '지금 할 일' 안내 (누를 때 첫 줄)
   const PANE_GUIDE = {
     "pane-project": "의뢰서 → 설계도 → 전체 코드 → 핵심 코드 → 과제 → 완성 실행 순서로 가면 돼요. 막힌 개념은 개념 단어장에 자동으로 모여요.",
-    "pane-vocab": "카드를 눌러 뜻을 확인하고 '알았어요 / 몰라요'로 넘겨요. ❗ 틀린 개념 목록부터 복습하면 효과가 제일 좋아요.",
+    "pane-vocab": "카드를 눌러 뜻을 확인하고 '알았어요 / 몰라요'로 넘겨요. 틀린 개념 목록부터 복습하면 효과가 제일 좋아요.",
     "pane-daily": "단어 1 · 알고리즘 1 · 설계 1, 딱 3문제예요. 틀린 문제의 개념은 개념 단어장에 담아둘게요.",
     "pane-algo": "개념 → 퀴즈 → 따라가기 → 과제 순서예요. '따라가기'에서 값이 어떻게 바뀌는지 한 줄씩 보면 쉬워요.",
     "pane-ds": "직접 넣고 빼보는 시뮬레이션이 핵심이에요. 넣는 순서와 꺼내는 순서를 비교해 보세요.",
     "pane-design": "요구사항에서 '자주 하는 일'을 먼저 찾고, 그에 맞는 자료구조와 흐름 순서를 골라요.",
     "pane-notes": "틀린 문제를 다시 풀어 맞히면 해결 처리돼요. 메모를 남겨두면 다음 복습 때 도움이 돼요.",
     "pane-coach": "말로 설명하기는 정답보다 '왜 그런지'를 말하는 게 점수에 중요해요. 핵심 단어를 꼭 넣어보세요.",
-    "pane-room": "학습하면 출석이 자동으로 인정되고 경험치와 힌트권이 쌓여요. 퀘스트를 다 하면 보상 상자도 열 수 있어요."
+    "pane-room": "학습하면 출석이 자동으로 인정되고 경험치가 쌓여요. 퀘스트를 다 하면 보상 상자도 열 수 있어요."
   };
   let coachHideTimer = null;
   function setCoachMsg(html) {
     const msg = document.getElementById("desk-coach-msg");
     if (msg) msg.innerHTML = html;
   }
+  const AUTO_BUBBLE_MS = 2000;
   function showCoachBubble(html, ms = 5000, by = "auto") {
     const bubble = document.getElementById("desk-coach-bubble");
     if (!bubble) return;
@@ -1208,6 +1242,9 @@
     bubble.hidden = false;
     bubble.classList.remove("leaving");
     clearTimeout(coachHideTimer);
+    // 깡교수님이 스스로 띄우는 말(인사 · 정답/오답 반응 · 난이도 제안 등)은 2초 뒤에 닫는다.
+    // 직접 눌러서 연 도움말("click")만 읽을 시간을 넉넉히 둔다.
+    if (by !== "click") ms = AUTO_BUBBLE_MS;
     if (ms) coachHideTimer = setTimeout(hideCoachBubble, ms);
   }
   function hideCoachBubble() {
@@ -1224,9 +1261,9 @@
     const user = st.user || {};
     const name = user.nickname ? `${escText(user.nickname)}님, ` : "";
     const pane = focusedPaneId();
-    const recent = liveTip && Date.now() - liveTip.at < 10 * 60 * 1000 ? `<br><small>💡 방금 막힌 부분: ${escText(liveTip.text)}</small>` : "";
+    const recent = liveTip && Date.now() - liveTip.at < 10 * 60 * 1000 ? `<br><small>방금 막힌 부분: ${escText(liveTip.text)}</small>` : "";
     if (pane && PANE_GUIDE[pane]) {
-      return `<strong>📍 ${PANE_LABEL[pane]}</strong><br>${PANE_GUIDE[pane]}${recent}`;
+      return `<strong>${PANE_LABEL[pane]}</strong><br>${PANE_GUIDE[pane]}${recent}`;
     }
     const home = st.home || {};
     const daily = home.daily;
@@ -1237,7 +1274,7 @@
     if (recent) todo = `${name}방금 막힌 개념부터 볼까요?${recent}`;
     else if (daily && !daily.completed) todo = `${name}오늘의 <strong>하루 3제</strong>가 ${daily.total - daily.answered}문제 남았어요. 5분이면 끝나요!`;
     else if (cur) todo = `${name}<strong>${escText(cur.title)}</strong> 프로젝트를 이어서 해볼까요? 바탕화면 '가상 프로젝트'를 두 번 누르면 열려요.`;
-    else if (concept) todo = `${name}<strong>${escText(concept)}</strong> 개념이 아직 헷갈려요. 개념 단어장의 ❗ 틀린 개념에서 복습해요.`;
+    else if (concept) todo = `${name}<strong>${escText(concept)}</strong> 개념이 아직 헷갈려요. 개념 단어장의 틀린 개념에서 복습해요.`;
     else todo = `${name}오늘은 <strong>가상 프로젝트</strong>로 새 의뢰를 받아볼까요? 관심사에 맞는 프로젝트를 만들어 드려요.`;
     return todo;
   }
@@ -1246,7 +1283,15 @@
     const st = appState();
     const user = st.user || {};
     const name = user.nickname ? `${escText(user.nickname)}님, ` : "";
-    showCoachBubble(`어서 와요! ${name}오늘도 같이 공부해요 👋<br><small>저를 누르면 지금 하는 것에 맞는 도움말을 알려줘요.</small>`, 5000, "greet");
+    // 연속 학습 일수에 따라 인사가 바뀐다 (2일째부터)
+    const streak = user.streak || 0;
+    let hello;
+    // 연속 학습일은 오늘의 퀘스트(출석 · 하루 3제 완주 · 설계 채점)를 모두 끝낸 날만 늘어난다
+    if (user.streak_done_today && streak >= 2) hello = `${name}오늘로 <strong>${streak}일째</strong> 연속이에요! 꾸준함이 최고예요`;
+    else if (user.streak_done_today) hello = `${name}오늘의 퀘스트 완료! 오늘이 연속 학습일로 인정됐어요`;
+    else if (streak >= 1) hello = `${name}오늘의 퀘스트 3개를 모두 끝내면 <strong>${streak + 1}일째</strong> 연속 학습일로 인정돼요!`;
+    else hello = `어서 와요! ${name}오늘의 퀘스트 3개를 모두 끝내면 오늘이 연속 학습일로 인정돼요`;
+    showCoachBubble(`${hello}<br><small>저를 누르면 지금 하는 것에 맞는 도움말을 알려줘요.</small>`, 6000, "greet");
   }
 
   // 창마다 그 화면에서 도움이 되는 훈수
@@ -1259,7 +1304,7 @@
     ],
     "pane-vocab": [
       "뜻이 떠오르면 Space로 뒤집어 확인! 헷갈리면 솔직하게 '몰라요'가 더 빨리 외워져요.",
-      "모르는 단어는 퀴즈·과제 화면의 📇 버튼으로 '내 단어'에 넣어둘 수 있어요."
+      "모르는 단어는 퀴즈·과제 화면의 버튼으로 '내 단어'에 넣어둘 수 있어요."
     ],
     "pane-project": [
       "모든 과제를 통과하면 ⑥ 완성 실행에서 내 코드가 합쳐진 프로그램을 돌려볼 수 있어요.",
@@ -1305,7 +1350,7 @@
     "중복을 없애고 싶다면? set() 한 번이면 끝!",
     "이진 탐색은 정렬된 데이터에서만. 정렬부터 확인해요.",
     "재귀 함수엔 멈추는 조건(base case)이 꼭 있어야 해요.",
-    "막히면 힌트권 써도 돼요. 부끄러운 거 아니에요.",
+    "막히면 힌트를 봐도 돼요. 부끄러운 거 아니에요.",
     "while문엔 꼭 탈출구를 만들어줘요. 조건이 언젠가 거짓이 되게!",
     "에러 메시지는 맨 아래 줄부터 읽으면 원인이 보여요.",
     "함수 하나 = 일 하나. 길어지면 쪼개는 게 좋은 설계예요.",
@@ -1407,7 +1452,7 @@
      8. 작업 표시줄: 사용자 정보 · 시계 · 시작 버튼
      -------------------------------------------------------- */
   function setupTaskbar() {
-    // 숨긴 상단 메뉴의 사용자 정보(힌트권·프로필 사진·오늘의 학습)를 작업 표시줄로 옮긴다
+    // 숨긴 상단 메뉴의 사용자 정보(프로필 사진·오늘의 학습)를 작업 표시줄로 옮긴다
     const widget = document.getElementById("user-status-widget");
     const tray = document.getElementById("xp-tray");
     if (widget && tray) tray.insertBefore(widget, tray.firstChild);

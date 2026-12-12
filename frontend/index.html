@@ -15,13 +15,13 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Press+Start+2P&family=Nanum+Gothic+Coding:wght@400;700&display=swap">
   <!-- 발표자료와 같은 픽셀 한글 글꼴 (제목용, SIL OFL) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
-  <link rel="stylesheet" href="css/style.css?v=20261211m">
+  <link rel="stylesheet" href="css/style.css?v=20261212q">
   <!-- XP 픽셀 테마: 이 줄을 지우면 예전 다크 화면으로 돌아가요 -->
-  <link rel="stylesheet" href="css/theme-xp.css?v=20261211m">
+  <link rel="stylesheet" href="css/theme-xp.css?v=20261212q">
   <!-- 코드깡 추가 화면(깡교수님 코치 · 레벨 테스트 · 밤 테마) -->
-  <link rel="stylesheet" href="css/kkang.css?v=20261211m">
+  <link rel="stylesheet" href="css/kkang.css?v=20261212q">
   <!-- 기획 발표자료 디자인 + 가독성 개선 (맨 마지막에 덮어쓰기) -->
-  <link rel="stylesheet" href="css/deck.css?v=20261211m">
+  <link rel="stylesheet" href="css/deck.css?v=20261212q">
 </head>
 
 <body data-editor="light" data-theme="day">
@@ -79,12 +79,12 @@
         <div class="profile-tier" id="profile-tier"></div>
       </div>
       <div class="profile-section">
-        <label class="form-label">🐱 깡냥이 색 고르기</label>
+        <label class="form-label">깡냥이 색 고르기</label>
         <div class="buddy-picker" id="profile-buddy-picker"></div>
       </div>
       <div class="form-error" id="profile-error" role="alert"></div>
-      <button class="btn btn-submit btn-modal-full" id="btn-open-account" type="button">🔑 정보 변경 (닉네임 · 비밀번호)</button>
-      <a class="btn btn-run btn-modal-full" id="btn-admin-page" href="admin.html" style="display:none;">🛠️ 관리자 페이지</a>
+      <button class="btn btn-submit btn-modal-full" id="btn-open-account" type="button">정보 변경 (닉네임 · 비밀번호)</button>
+      <a class="btn btn-run btn-modal-full" id="btn-admin-page" href="admin.html" style="display:none;">관리자 페이지</a>
       <button class="btn btn-secondary btn-modal-full btn-logout" id="btn-logout" type="button">로그아웃</button>
     </div>
   </div>
@@ -117,7 +117,7 @@
     </div>
   </div>
 
-  <!-- 첫 회원가입 튜토리얼: 코드깡 소개 · 사용법 (js/onboarding.js) · 작업 표시줄 ❓ 로 다시 보기 -->
+  <!-- 첫 회원가입 튜토리얼: 코드깡 소개 · 사용법 (js/onboarding.js) · 작업 표시줄 로 다시 보기 -->
   <div class="modal-overlay" id="tutorial-modal">
     <div class="modal-content tutorial-modal-content" role="dialog" aria-modal="true" aria-labelledby="tutorial-slide-title">
       <div class="daily-modal-header">
@@ -195,7 +195,7 @@
   <div class="modal-overlay" id="addword-modal">
     <div class="modal-content addword-modal-content">
       <div class="daily-modal-header">
-        <h2 class="daily-modal-title">📇 내 단어장에 추가</h2>
+        <h2 class="daily-modal-title">내 단어장에 추가</h2>
         <button class="btn-close-modal" id="btn-close-addword" type="button" aria-label="닫기">✕</button>
       </div>
       <form id="addword-form" class="auth-form">
@@ -244,8 +244,7 @@
             <button class="btn btn-secondary" id="w-btn-logout" type="button">로그아웃</button>
           </div>
           <div class="w-chips">
-            <span class="w-chip streak">🔥 <span id="w-streak">0일 연속</span></span>
-            <span class="w-chip hint">💡 <span id="w-hints">0</span></span>
+            <span class="w-chip streak"><span id="w-streak">0일 연속</span></span>
           </div>
           <div class="w-level" id="w-level">새싹 탐험가 Lv.1</div>
           <button class="w-skill" id="w-skill" type="button" data-open="tab-nav-coach">내 수준: 레벨 테스트 전</button>
@@ -262,6 +261,7 @@
             <small id="w-continue-sub">출근길 5분이면 끝나요. 단어 1 · 알고리즘 1 · 설계 1</small>
           </div>
           <button class="btn btn-submit w-open" type="button" data-open="tab-nav-daily">▶ 하루 3제 풀기</button>
+          <button class="w-unfinished" id="w-unfinished" type="button" hidden>하다 만 학습 <strong id="w-unfinished-count">0</strong>개 · 이어서 하기</button>
         </div>
       </section>
 
@@ -283,7 +283,7 @@
 
   <!-- 마우스 포인터 훈수 말풍선 -->
   <div class="cursor-tip" id="cursor-tip" role="status" aria-live="polite" hidden>
-    <span class="cursor-tip-head">💬 깡교수님의 훈수</span>
+    <span class="cursor-tip-head">깡교수님의 훈수</span>
     <span id="cursor-tip-text"></span>
   </div>
 
@@ -331,7 +331,6 @@
       </div>
 
       <div class="currency-pills">
-        <span class="currency-pill hint" title="힌트권: 코드 과제 힌트를 1개 열 때 1장 사용">💡 <span id="user-hint-display">0</span></span>
       </div>
 
       <div class="tier-profile" id="user-tier-profile">
@@ -368,10 +367,6 @@
       <div class="notes-header">
         <div>
           <h2 class="section-title">하루 3제</h2>
-          <p class="section-desc" id="daily3-desc">출근길·등굣길 5분! 개념 단어 1 · 알고리즘/자료구조 1 · 설계 1 문제예요.</p>
-        </div>
-        <div class="game-item-bar compact-bag">
-          <span class="game-item-chip" title="틀린 선택지 2개를 지워요">✂️ 반반 <strong data-bag="fifty">0</strong></span>
         </div>
       </div>
       <div class="daily3-progress" id="daily3-progress"></div>
@@ -383,16 +378,15 @@
       <div class="notes-header">
         <div>
           <h2 class="section-title">개념 단어장</h2>
-          <p class="section-desc">영단어장처럼 명령어·함수와 개념을 외워요. '알았어요'를 누를수록 복습 간격이 1일 → 3일 → 7일로 늘어나요. 퀴즈·과제에서 모르는 단어는 📇로 '내 단어'에 추가!</p>
         </div>
         <div class="vocab-stats" id="vocab-stats"></div>
       </div>
       <div class="games-subnav" id="vocab-mode-nav">
         <button class="game-subtab-btn active" type="button" data-vmode="card">🃏 카드 외우기</button>
-        <button class="game-subtab-btn" type="button" data-vmode="quiz">❓ 뜻 보고 고르기</button>
-        <button class="game-subtab-btn" type="button" data-vmode="list">📋 전체 목록</button>
+        <button class="game-subtab-btn" type="button" data-vmode="quiz">뜻 보고 고르기</button>
+        <button class="game-subtab-btn" type="button" data-vmode="list">전체 목록</button>
       </div>
-      <div class="stage-nav-bar" id="vocab-filter-pills"></div>
+      <div class="vocab-filter-pills" id="vocab-filter-pills"></div>
       <div class="game-area-box" id="vocab-view"></div>
     </section>
 
@@ -406,7 +400,6 @@
       <div class="notes-header">
         <div>
           <h2 class="section-title">알고리즘 모드</h2>
-          <p class="section-desc">개념 → 흐름도 → 한 단계씩 따라가기 → 핵심 코드 → 퀴즈 → 직접 만드는 과제 순서로 익혀요.</p>
         </div>
       </div>
       <div class="stage-nav-bar" id="algo-lesson-pills"></div>
@@ -418,7 +411,6 @@
       <div class="notes-header">
         <div>
           <h2 class="section-title">자료구조 모드</h2>
-          <p class="section-desc">데이터를 담는 '그릇'을 직접 넣고 빼보며 고르는 기준을 익혀요. 무엇을 자주 하는지가 그릇을 정해요.</p>
         </div>
       </div>
       <div class="stage-nav-bar" id="ds-lesson-pills"></div>
@@ -430,7 +422,6 @@
       <div class="notes-header">
         <div>
           <h2 class="section-title">설계 시뮬레이터</h2>
-          <p class="section-desc">코드보다 설계 먼저! 의뢰를 읽고 자료구조와 함수의 책임을 정한 뒤, 흐름도를 실행 순서대로 배치해요.</p>
         </div>
       </div>
       <div class="stage-nav-bar" id="design-pills"></div>
@@ -442,7 +433,6 @@
       <div class="notes-header">
         <div>
           <h2 class="section-title">스마트 오답 노트</h2>
-          <p class="section-desc">틀린 퀴즈·과제·설계가 자동으로 모여요. 카드를 펼치면 내 답이 왜 틀렸는지 설명이 나와요.</p>
         </div>
         <button class="btn btn-secondary" id="btn-refresh-notes" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
@@ -465,13 +455,12 @@
       <div class="notes-header">
         <div>
           <h2 class="section-title">깡교수님 코치</h2>
-          <p class="section-desc">레벨 테스트와 학습 기록(퀴즈·설계·코드 채점·스피치)으로 수준을 판단해서, 나에게 맞는 학습법을 추천해요.</p>
         </div>
         <span class="engine-tag" id="coach-engine-tag" title="지금은 규칙 기반으로 채점해요">규칙 기반 코치</span>
       </div>
       <div class="games-subnav" id="coach-tabs">
-        <button class="game-subtab-btn active" type="button" data-ctab="plan">🧭 내 수준 & 학습법</button>
-        <button class="game-subtab-btn" type="button" data-ctab="speech">🎤 말로 설명하기</button>
+        <button class="game-subtab-btn active" type="button" data-ctab="plan">내 수준 & 학습법</button>
+        <button class="game-subtab-btn" type="button" data-ctab="speech">말로 설명하기</button>
       </div>
       <div id="coach-view"><div class="room-note">불러오는 중...</div></div>
     </section>
@@ -481,7 +470,6 @@
       <div class="notes-header">
         <div>
           <h2 class="section-title">마이 룸</h2>
-          <p class="section-desc">출석·퀘스트·호칭으로 경험치와 힌트권을 모아 공부에 써보세요!</p>
         </div>
       </div>
 
@@ -496,38 +484,30 @@
                 <div class="room-tier" id="room-tier">-</div>
                 <div class="room-profile-btns">
                   <button class="btn btn-secondary" id="btn-room-edit-profile" type="button">프로필 편집</button>
-                  <button class="btn btn-secondary" id="btn-room-account" type="button">정보 변경</button>
+                  <button class="btn btn-secondary" id="btn-room-interest" type="button">관심사 변경</button>
                 </div>
               </div>
             </div>
             <!-- 내 기록 한눈에: 출석일 · 급수 -->
             <div class="room-stats" id="room-stats">
               <div class="room-stat"><span>총 출석</span><strong id="room-stat-attend">0일</strong></div>
-              <div class="room-stat"><span>연속 출석</span><strong id="room-stat-streak">0일</strong></div>
+              <div class="room-stat"><span>연속 학습일</span><strong id="room-stat-streak">0일</strong></div>
               <div class="room-stat"><span>급수</span><strong id="room-stat-grade">-</strong></div>
             </div>
-            <div class="room-buddy">
-              <div class="room-buddy-title">🐱 깡냥이 색</div>
-              <div class="buddy-picker" id="room-buddy-picker"></div>
-            </div>
+            <div class="level-box" id="room-level"></div>
           </div>
 
           <div class="card room-card">
-            <div class="room-card-title">📅 출석 & 연속 학습 <small class="text-dim">이번 주 (일 ~ 토)</small></div>
+            <div class="room-card-title">출석 & 연속 학습 <small class="text-dim">이번 주 (일 ~ 토)</small></div>
             <div class="streak-row">
-              <div class="streak-big"><span id="room-streak">0</span>일 연속 🔥</div>
-              <div class="streak-freeze" title="출석을 하루 놓쳐도 연속 기록을 지켜줘요">🧊 보호권 <span id="room-freezes">0</span>개</div>
-            </div>
-            <div class="streak-restore" id="room-streak-restore" hidden>
-              <span id="room-streak-restore-msg">연속 출석이 끊겼어요.</span>
-              <button class="btn btn-run" id="btn-streak-restore" type="button">🔥 복구권으로 되살리기</button>
+              <div class="streak-big"><span id="room-streak">0</span>일 연속</div>
+              <div class="streak-freeze" title="하루 첫 문제를 풀면 1개 (최대 2개) · 하루를 빠져도 연속 기록을 지켜줘요">출석 방어권 <span id="room-freezes">0</span>개</div>
             </div>
             <div class="week-dots" id="room-week-dots"></div>
-            <p class="room-note">출석은 <strong>학습을 해야</strong> 인정돼요. 퀴즈 · 코드 문제 · 단어 외우기 · 하루 3제 중 하나만 해도 자동으로 출석! (+25 EXP, 💡힌트권 1 · 7일 연속마다 힌트권 3장 더)</p>
           </div>
 
           <div class="card room-card">
-            <div class="room-card-title">🏆 주간 리그 <small class="text-dim">이번 주 월요일부터 모은 EXP</small></div>
+            <div class="room-card-title">주간 리그 <small class="text-dim">이번 주 월요일부터 모은 EXP</small></div>
             <div class="league-list" id="room-league-list"></div>
           </div>
         </div>
@@ -535,15 +515,16 @@
         <!-- 오른쪽: 오늘의 퀘스트 · 호칭 -->
         <div class="room-col">
           <div class="card room-card">
-            <div class="room-card-title">📜 오늘의 퀘스트 <small class="text-dim">(매일 바뀌어요)</small></div>
+            <div class="room-card-title">오늘의 퀘스트 <small class="text-dim">(매일 바뀌어요)</small></div>
             <div class="quest-list" id="room-quest-list"></div>
-            <button class="btn btn-run btn-modal-full" id="btn-claim-chest" type="button" disabled>🎁 보상 상자 열기</button>
+            <p class="quest-rule">퀘스트 3개를 <strong>모두</strong> 끝내야 오늘 출석이 <strong>연속 학습일</strong>로 인정돼요.</p>
+            <button class="btn btn-run btn-modal-full" id="btn-claim-chest" type="button" disabled>보상 상자 열기</button>
           </div>
 
           <!-- 호칭: 퀘스트 바로 아래 사각형 칸 (여러 줄로) -->
           <div class="card room-card room-badges">
-            <div class="room-card-title">🏅 호칭 <small class="text-dim" id="room-badge-count"></small>
-              <small class="text-dim room-badges-help">얻을 때마다 💡1 · 눌러서 닉네임 옆에 달기</small></div>
+            <div class="room-card-title">호칭 <small class="text-dim" id="room-badge-count"></small>
+              <small class="text-dim room-badges-help">눌러서 닉네임 옆에 달기</small></div>
             <div class="badge-grid badge-box" id="room-badge-grid"></div>
           </div>
         </div>
@@ -559,7 +540,7 @@
     <div class="xp-tray" id="xp-tray">
       <button class="xp-tray-btn" id="btn-tutorial" type="button" title="코드깡 사용법 다시 보기" aria-label="코드깡 사용법 다시 보기">❓</button>
       <button class="xp-tray-btn" id="btn-reset-icons" type="button" title="아이콘 · 오늘의 학습 · 오답 메모지 · 깡교수님을 원래 자리로" aria-label="아이콘, 오늘의 학습, 오답 메모지, 깡교수님을 원래 자리로">⊞</button>
-      <button class="xp-tray-btn" id="btn-toggle-tips" type="button" aria-pressed="true" title="마우스 훈수 말풍선 켜기/끄기">💬</button>
+      <button class="xp-tray-btn" id="btn-toggle-tips" type="button" aria-pressed="true" title="마우스 훈수 말풍선 켜기/끄기" aria-label="마우스 훈수 말풍선 켜기/끄기">💬</button>
       <div class="editor-theme-toggle compact" role="group" aria-label="화면 테마">
         <button type="button" data-site-mode="day" aria-pressed="true" title="낮 테마 (일반 모드)" aria-label="낮 테마"><svg class="theme-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2" fill="currentColor"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M8 1.2v1.9M8 12.9v1.9M1.2 8h1.9M12.9 8h1.9M3.2 3.2l1.35 1.35M11.45 11.45l1.35 1.35M3.2 12.8l1.35-1.35M11.45 4.55l1.35-1.35"/></g></svg></button>
         <button type="button" data-site-mode="night" aria-pressed="false" title="밤 테마 (다크 모드)" aria-label="밤 테마"><svg class="theme-ic" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M10.6 1.4A6.8 6.8 0 1 0 14.6 11 5.6 5.6 0 0 1 10.6 1.4z"/></svg></button>
@@ -599,6 +580,8 @@
         <button class="btn-close-modal" id="btn-close-daily-x" type="button" aria-label="닫기">✕</button>
       </div>
 
+      <!-- 스크롤은 이 본문 칸에서만 (제목줄 · 아래 버튼 줄은 고정, 닫기 버튼 옆에 스크롤바가 생기지 않게) -->
+      <div class="daily-modal-body" id="daily-modal-body">
       <!-- Welcome Banner -->
       <div class="daily-welcome-banner">
         <div class="daily-welcome-msg">
@@ -621,11 +604,12 @@
           <div class="daily-stat-sub" id="daily-exp-val">EXP: 0 / 100</div>
         </div>
         <div class="daily-stat-card">
-          <div class="daily-stat-label">학습 진도 (과제·설계·단어)</div>
+          <div class="daily-stat-label">오늘의 학습 진도 <small>(오늘의 퀘스트 기준)</small></div>
           <div class="daily-stat-val" id="daily-progress-val">-</div>
           <div class="daily-progress-bar-track">
             <div class="daily-progress-bar-fill" id="daily-progress-bar-fill" style="width: 0%;"></div>
           </div>
+          <div class="daily-stat-sub" id="daily-progress-sub"></div>
         </div>
         <div class="daily-stat-card">
           <div class="daily-stat-label">복습 대기 오답노트</div>
@@ -634,10 +618,17 @@
         </div>
       </div>
 
+      <!-- 하다 만 학습: 하루 3제 · 배정 프로젝트 · AI 맞춤 프로젝트 · 개념 연습 과제 · 다시 볼 단어 -->
+      <div class="daily-quest-section" id="daily-unfinished-section">
+        <div class="daily-recommend-title"><span>하다 만 학습 · 이어서 하기</span></div>
+        <div class="unfinished-list" id="daily-unfinished-list"><div class="room-note">확인하는 중...</div></div>
+      </div>
+
       <!-- Attendance & Quests -->
       <div class="daily-quest-section">
-        <div class="daily-recommend-title"><span>📜 오늘의 퀘스트</span></div>
+        <div class="daily-recommend-title"><span>오늘의 퀘스트</span></div>
         <div class="quest-list" id="daily-quest-list"></div>
+        <p class="quest-rule">퀘스트 3개를 <strong>모두</strong> 끝내야 오늘 출석이 <strong>연속 학습일</strong>로 인정돼요.</p>
       </div>
 
       <!-- Recommendation Section -->
@@ -682,33 +673,36 @@
         </div>
       </div>
 
+      </div>
       <!-- Modal Footer -->
       <div class="daily-modal-footer daily-modal-footer-end">
         <button class="btn btn-shutdown" id="btn-shutdown" type="button" title="코드깡 끄기">
           <span aria-hidden="true">⏻</span> 종료하기
         </button>
         <button class="btn btn-submit" id="btn-close-daily-dashboard" type="button">
-          <span>학습 시작하기 🚀</span>
+          <span>학습 시작하기</span>
         </button>
       </div>
     </div>
   </div>
 
   <!-- 설정 · API 요청 (USE_MOCK 이면 js/mock/ 의 임시 값 사용) -->
-  <script src="js/config.js?v=20261211m"></script>
-  <script src="js/mock/mock-data.js?v=20261211m"></script>
-  <script src="js/mock/mock-api.js?v=20261211m"></script>
-  <script src="js/backend-api.js?v=20261211m"></script>
-  <script src="js/api-client.js?v=20261211m"></script>
-  <script src="js/ai-loading.js?v=20261211m"></script>
-  <script src="js/xp-ui.js?v=20261211m"></script>
-  <script src="js/app.js?v=20261211m"></script>
+  <script src="js/config.js?v=20261212q"></script>
+  <script src="js/mock/mock-data.js?v=20261212q"></script>
+  <script src="js/mock/mock-api.js?v=20261212q"></script>
+  <script src="js/backend-api.js?v=20261212q"></script>
+  <script src="js/api-client.js?v=20261212q"></script>
+  <script src="js/ai-loading.js?v=20261212q"></script>
+  <script src="js/xp-ui.js?v=20261212q"></script>
+  <script src="js/app.js?v=20261212q"></script>
   <script src="js/learn.js"></script>
   <script src="js/backend-features.js?v=studio-rerolls"></script>
   <script src="js/coach.js"></script>
-  <script src="js/interest.js?v=20261211m"></script>
-  <script src="js/onboarding.js?v=20261211m"></script>
-  <script src="js/kkang-face.js?v=20261211m"></script>
+  <script src="js/interest.js?v=20261212q"></script>
+  <script src="js/onboarding.js?v=20261212q"></script>
+  <script src="js/kkang-face.js?v=20261212q"></script>
+  <script src="js/level.js?v=20261212q"></script>
+  <script src="js/grade-detail.js?v=20261212q"></script>
 </body>
 
 </html>

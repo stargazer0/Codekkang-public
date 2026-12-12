@@ -142,7 +142,8 @@ small, .form-hint, .room-note, .auth-help, .text-dim { font-size: max(13px, 0.85
   -webkit-tap-highlight-color: transparent;
 }
 .desk-icons:not(.icons-placed) .desk-icon { visibility: hidden; }
-.desk-icons.icons-placed .desk-icon:not(.dragging) { transition: left 0.14s steps(4), top 0.14s steps(4); }
+/* 미끄러지는 효과는 직접 끌어다 놓을 때만 (icons-snap): 처음 배치 때 왼쪽 위에서 미끄러져 와 움직여 보이던 문제 */
+.desk-icons.icons-snap .desk-icon:not(.dragging) { transition: left 0.14s steps(4), top 0.14s steps(4); }
 .desk-icon span { padding: 1px 5px; border-radius: 2px; background: rgba(8, 32, 110, 0.28); word-break: keep-all; }
 .desk-icon svg { width: 46px; height: 46px; }
 .desk-icon.dragging { z-index: 10; cursor: grabbing; opacity: 0.9; }
@@ -730,3 +731,239 @@ body[data-theme="night"] :is(.arr-cell.hl, .stack-cell.hl, .set-chip.hl, .flow-k
   color: #1d2433;
 }
 body[data-theme="night"] .xp-tray .btn-daily-dashboard { color: #ffd23f; }
+.currency-pills:empty { display: none !important; }
+
+/* 개념 단어장: 내 단어 삭제 버튼 */
+.vocab-tile-wrap { position: relative; display: flex; }
+.vocab-tile-wrap > .vocab-tile { flex: 1; }
+.vocab-del { position: absolute; top: 6px; right: 6px; padding: 2px 8px; font: 700 11.5px var(--font-sans, inherit); cursor: pointer;
+  color: var(--alert, #c43a20); background: #fff; border: 1px solid var(--alert, #c43a20); }
+.vocab-del:hover { background: #ffe7df; }
+body[data-theme="night"] .vocab-del { background: var(--card-2, #2a2f45); color: #ff9b85; border-color: #ff9b85; }
+/* 레벨 테스트 '모르겠어요' 선택지 */
+.tracer-option-card.opt-unknown { border-style: dashed; color: var(--text-muted, #4f5a70); }
+.tracer-option-card.opt-unknown .opt-no { color: var(--text-muted, #4f5a70); }
+
+/* 빈칸 문제: '___' 자리를 노란 점선 칸으로 */
+.blank-slot {
+  display: inline-block; min-width: 2.6em; margin: 0 2px; padding: 0 6px; text-align: center; vertical-align: baseline;
+  font-weight: 800; color: #9a3d00; background: #fff1a8; border: 2px dashed #e08a00; border-radius: 3px;
+  animation: blankPulse 1.6s steps(2) infinite;
+}
+@keyframes blankPulse { 50% { background: #ffe066; } }
+@media (prefers-reduced-motion: reduce) { .blank-slot { animation: none; } }
+body[data-theme="night"] .blank-slot { color: #1d2433; background: #ffd23f; border-color: #fff1a8; }
+
+/* AI 맞춤 프로젝트: 카드의 [리롤] 글자 대신 새로고침 아이콘 (버튼 코드는 백엔드 main 코드를 그대로 써서 모양만 바꾼다) */
+[data-studio-action="reroll"] { font-size: 0 !important; width: 30px; height: 28px; padding: 0 !important; display: inline-grid; place-items: center; margin-left: auto; }
+[data-studio-action="reroll"]::before { content: "🔄"; font-size: 15px; line-height: 1; }
+[data-studio-action="reroll"]:disabled { opacity: .4; }
+
+/* 글씨는 왼쪽 정렬 (아이콘 · 버튼 · 단어 카드 앞면 제외) */
+.modal-content, .modal-content .daily-modal-title, .modal-content .modal-desc,
+.flow-node, .notes-empty, .notes-empty h3, .notes-empty p,
+.badge-tile, .badge-tile .badge-name, .badge-tile small { text-align: left; }
+.badge-tile { align-items: flex-start; }
+.notes-empty { align-items: flex-start; }
+.flow-node { justify-content: flex-start; }
+
+/* 오답 메모지: 닫기(✕) 전까지 보기 위에 붙어 있는 노란 메모 */
+.miss-note {
+  position: absolute; left: 50%; z-index: 5; width: min(440px, calc(100% - 24px)); transform: translateX(-50%) rotate(-1deg);
+  background: #fff3a8; color: #1d2433; border: 2px solid var(--ink, #1d2433); box-shadow: 5px 5px 0 rgba(24, 52, 140, .45);
+  padding: 12px 16px 12px; text-align: left; animation: missIn .22s steps(4);
+}
+.miss-note::before { content: ""; position: absolute; top: -9px; left: 50%; width: 70px; height: 16px; transform: translateX(-50%) rotate(2deg); background: rgba(255, 255, 255, .65); border: 1px solid rgba(0, 0, 0, .12); }
+.miss-title { font-weight: 900; color: #c0392b; margin-bottom: 6px; padding-right: 26px; }
+.miss-body p { margin: 0 0 6px; font-size: 14px; line-height: 1.6; }
+.miss-body .miss-sub { font-size: 13px; color: #5a4a10; }
+.miss-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.miss-actions:empty { display: none; }
+.miss-x { position: absolute; top: 6px; right: 6px; width: 26px; height: 26px; border: 2px solid var(--ink, #1d2433); background: #fff; cursor: pointer; font-weight: 900; line-height: 1; }
+.miss-x:hover { background: #ffd9d2; }
+body[data-theme="night"] .miss-note { background: #3d3612; color: #fff2c4; }
+body[data-theme="night"] .miss-title { color: #ff9a8a; }
+body[data-theme="night"] .miss-body .miss-sub { color: #f0dc9a; }
+body[data-theme="night"] .miss-x { background: #2b3350; color: #fff; }
+@keyframes missIn { from { transform: translateX(-50%) rotate(-1deg) scale(.6); opacity: 0; } }
+.course-next { margin-top: 12px; }
+
+/* AI 맞춤 프로젝트 리롤: 버튼 모양 없이 새로고침 아이콘만 */
+.studio-card [data-studio-action="reroll"], [data-studio-action="reroll"] {
+  background: none !important; border: 0 !important; box-shadow: none !important; padding: 2px !important; min-width: 0 !important; min-height: 0 !important;
+}
+[data-studio-action="reroll"]::before { font-size: 22px; transition: transform .2s; display: inline-block; }
+[data-studio-action="reroll"]:hover:not(:disabled)::before { transform: rotate(90deg); }
+[data-studio-action="reroll"]:disabled { opacity: .35; }
+
+/* ---- 내 난이도 (마이 룸 · 코치) / 수준 직접 고르기 ---- */
+.level-box { margin-top: 12px; text-align: left; }
+.level-box:empty { display: none; }
+.level-box-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.level-box-title { font-weight: 800; }
+.level-box-now { font-size: 16px; }
+.level-box-now small { font-weight: 500; color: var(--text-dim, #5b6478); margin-left: 4px; }
+.level-box-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.level-note { margin: 0 0 8px; font-size: 13.5px; color: var(--text-dim, #5b6478); }
+.level-suggest { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 12px; margin-bottom: 10px; border: 2px solid var(--ink, #1d2433); background: #e7f6df; }
+.level-suggest.down { background: #fff1d6; }
+.level-suggest > div:first-child { flex: 1 1 220px; }
+.level-suggest p { margin: 4px 0 0; font-size: 13.5px; }
+.level-suggest-btns { display: flex; gap: 6px; flex-wrap: wrap; }
+.level-box-picker { margin-top: 10px; }
+.level-pick-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 10px 0; }
+.level-pick {
+  position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; text-align: left; cursor: pointer;
+  padding: 12px 14px; background: #fff; color: #1d2433; border: 2px solid var(--ink, #1d2433); box-shadow: 3px 3px 0 rgba(24, 52, 140, .35);
+}
+.level-pick:hover:not(:disabled) { background: #eef4ff; }
+.level-pick.picked { background: #fff3b0; }
+.level-pick-name { font-weight: 900; font-size: 17px; }
+.level-pick-name small { font-weight: 600; font-size: 12px; color: #5b6478; }
+.level-pick-task { font-weight: 700; color: #1d4fd6; font-size: 13.5px; }
+.level-pick-desc { font-size: 13px; line-height: 1.5; color: #3b4458; }
+.level-pick-now { position: absolute; top: 8px; right: 8px; font-size: 11px; font-weight: 800; padding: 1px 6px; background: #1d4fd6; color: #fff; }
+.placement-skip { display: block; margin: 10px auto 0; text-decoration: underline; color: var(--text-dim, #5b6478); }
+body[data-theme="night"] .level-suggest { background: #1f3a22; color: #e6f5df; }
+body[data-theme="night"] .level-suggest.down { background: #3d3612; color: #fff2c4; }
+body[data-theme="night"] .level-pick { background: #1f2740; color: #e8ecf6; }
+body[data-theme="night"] .level-pick:hover:not(:disabled) { background: #26345e; }
+body[data-theme="night"] .level-pick.picked { background: #4a3f12; }
+body[data-theme="night"] .level-pick-task { color: #8fb4ff; }
+body[data-theme="night"] .level-pick-desc, body[data-theme="night"] .level-pick-name small { color: #c3cbe0; }
+
+/* ---- 개념 퀴즈(스피치) 지난 답변 기록 ---- */
+.speech-history { margin-top: 16px; text-align: left; }
+.speech-history-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.speech-history-list details { border: 2px solid var(--xp-line, #9fb3d9); background: rgba(255, 255, 255, .6); }
+.speech-history-list summary { display: flex; gap: 10px; align-items: center; padding: 6px 10px; cursor: pointer; }
+.sh-date { font-size: 12.5px; color: var(--text-dim, #5b6478); flex: none; }
+.sh-score { flex: none; min-width: 44px; }
+.sh-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
+.sh-body { padding: 4px 12px 10px; font-size: 13.5px; }
+.sh-answer { white-space: pre-wrap; margin: 4px 0 8px; padding: 8px; background: rgba(36, 94, 219, .06); }
+.sh-fix ul { margin: 4px 0 0; padding-left: 18px; }
+body[data-theme="night"] .speech-history-list details { background: #1f2740; border-color: #3a4a78; }
+body[data-theme="night"] .sh-answer { background: #26345e; }
+
+/* ---- 채점 결과 상세 ---- */
+.grade-detail { margin-top: 10px; padding: 10px 12px; border: 2px dashed var(--xp-line, #9fb3d9); background: rgba(255, 255, 255, .7); color: #1d2433; text-align: left; }
+.gd-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.gd-verdict { padding: 2px 10px; border: 2px solid var(--ink, #1d2433); font-weight: 800; }
+.gd-verdict.ok { background: #d8f2cc; } .gd-verdict.bad { background: #ffd9d2; } .gd-verdict.intent { background: #fff3b0; }
+.gd-score { font-size: 18px; } .gd-score small { font-size: 12px; font-weight: 500; }
+.gd-intent-note { color: #8a4b00; }
+.gd-table { width: 100%; border-collapse: collapse; font-size: 13.5px; margin-bottom: 8px; }
+.gd-table th, .gd-table td { border: 1px solid var(--xp-line, #9fb3d9); padding: 5px 8px; text-align: left; vertical-align: top; }
+.gd-table th { background: #e4ecfb; }
+.gd-table tr.lost td:last-child { color: #b03a26; }
+.gd-pts { white-space: nowrap; font-weight: 700; }
+.gd-sec { margin-top: 8px; font-size: 13.5px; }
+.gd-sec p { margin: 4px 0 0; }
+.gd-sec ul { margin: 4px 0 0; padding-left: 18px; }
+.gd-reqs li.ok { color: #2e7d32; } .gd-reqs li.bad { color: #b03a26; }
+.gd-concepts { display: flex; gap: 6px; flex-wrap: wrap; margin: 4px 0; }
+.gd-concept { cursor: pointer; }
+body[data-theme="night"] .grade-detail { background: #1b2033; color: #e8ecf6; border-color: #3a4a78; }
+body[data-theme="night"] .gd-table th { background: #26345e; }
+body[data-theme="night"] .gd-table th, body[data-theme="night"] .gd-table td { border-color: #3a4a78; }
+body[data-theme="night"] .gd-verdict { color: #1d2433; }
+body[data-theme="night"] .gd-table tr.lost td:last-child { color: #ff9a8a; }
+body[data-theme="night"] .gd-intent-note { color: #ffc77a; }
+
+/* 다크 모드: 단어 카드의 공책 줄(밝은 노란 선)이 튀지 않게 어두운 줄로 */
+body[data-theme="night"] .flashcard { background-image: repeating-linear-gradient(transparent 0 27px, rgba(143, 180, 255, .08) 27px 28px); }
+
+/* 시작 리포트 등 모달: 스크롤해도 제목줄 위에 여백이 생기지 않게 (위쪽 안 여백을 없애고 제목줄을 맨 위에 붙인다) */
+.modal-content:has(> .daily-modal-header:first-child) { padding-top: 0; }
+.modal-content > .daily-modal-header:first-child { margin-top: 0; top: 0; }
+#daily-unfinished-section { scroll-margin-top: 44px; }
+
+/* 하다 만 학습 · 이어서 하기 */
+.unfinished-list { display: grid; gap: 6px; }
+.unfinished-item {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 12px; text-align: left; cursor: pointer; font: inherit;
+  background: #fff; color: #1d2433; border: 2px solid var(--ink, #1d2433); box-shadow: 3px 3px 0 rgba(24, 52, 140, .3);
+}
+.unfinished-item:hover { background: #eef4ff; }
+.uf-icon { font-size: 20px; flex: none; }
+.uf-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.uf-text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.uf-text small { color: #5b6478; }
+.uf-go { flex: none; font-weight: 800; color: #1d4fd6; }
+.w-unfinished {
+  display: block; width: 100%; margin-top: 6px; padding: 5px 8px; text-align: left; cursor: pointer; font: inherit; font-size: 13px;
+  background: #fff3b0; color: #1d2433; border: 2px dashed #b08a00;
+}
+.w-unfinished:hover { background: #ffe98a; }
+.w-unfinished[hidden] { display: none; }
+body[data-theme="night"] .unfinished-item { background: #1f2740; color: #e8ecf6; }
+body[data-theme="night"] .unfinished-item:hover { background: #26345e; }
+body[data-theme="night"] .uf-text small { color: #c3cbe0; }
+body[data-theme="night"] .uf-go { color: #8fb4ff; }
+body[data-theme="night"] .w-unfinished { background: #3d3612; color: #fff2c4; border-color: #8a7420; }
+
+.vocab-actions-help { margin: 6px 0 0; font-size: 13px; color: var(--text-dim, #5b6478); text-align: center; }
+body[data-theme="night"] .vocab-actions-help { color: #c3cbe0; }
+
+/* 창 오른쪽 위 버튼 크기 맞추기: [새로고침] · [규칙 기반 코치] 표시를 [＋ 내 단어 추가]와 같은 크기로 (높이 32px) */
+#btn-refresh-notes, #coach-engine-tag {
+  box-sizing: border-box; height: 32px; min-height: 32px; padding: 5px 12px; font-size: 13.5px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 113px; align-self: center;
+}
+#btn-refresh-notes svg { width: 15px; height: 15px; }
+
+/* 시작 리포트: 제목줄 · 아래 버튼 줄은 고정하고 본문만 스크롤 (닫기 버튼 옆에 스크롤바가 생기지 않게) */
+#daily-dashboard-modal .daily-modal-content { display: flex; flex-direction: column; overflow: hidden; }
+#daily-dashboard-modal .daily-modal-header { position: static; flex: none; }
+#daily-dashboard-modal .daily-modal-body {
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  margin: 0 calc(-1 * var(--mpx)); padding: 0 var(--mpx) 2px;
+}
+#daily-dashboard-modal .daily-modal-footer { flex: none; }
+
+/* 마이 룸: 왼쪽 마지막 칸(주간 리그)과 오른쪽 마지막 칸(호칭)의 아래 끝을 맞춘다 */
+#pane-room .room-grid { align-items: stretch; }
+#pane-room .room-col > .card:last-child { flex: 1 1 auto; }
+
+/* 오늘의 퀘스트 체크 칸 · 규칙 안내 */
+.quest-check {
+  flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px;
+  border: 2px solid #1d2433; background: #fff; font-weight: 900; font-size: 13px; line-height: 1; color: #fff;
+}
+.quest-check.on { background: #2f9e44; border-color: #1e7a32; }
+.quest-rule { margin: 8px 0 0; font-size: 13px; color: #3d4659; }
+body[data-theme="night"] .quest-rule { color: #c3cbe0; }
+body[data-theme="night"] .quest-check:not(.on) { background: #1f2740; border-color: #8fa0c8; }
+
+/* 개념 단어장 필터: 모아 보기 / 분류 두 줄 (줄 안에서 넘치면 다음 줄로 접힌다, 옆 스크롤 없음) */
+.vocab-filter-pills { display: grid; gap: 6px; margin: 0 0 12px; }
+.vocab-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.vocab-filter-row .stage-pill-btn { margin: 0; }
+.vocab-filter-label { flex: none; width: 64px; font-size: 12px; font-weight: 800; color: #5b6478; }
+body[data-theme="night"] .vocab-filter-label { color: #c3cbe0; }
+
+/* 출석한 날: 픽셀 불꽃 (체크보다 눈에 잘 띄게) */
+.week-dot .px-flame { display: block; width: 16px; height: 20px; }
+.week-dot.on > span { line-height: 0; }
+
+/* 보상 상자 개봉 → 연속 학습 축하창 */
+.streak-pop { position: fixed; inset: 0; z-index: 9000; display: grid; place-items: center; background: rgba(10, 20, 50, .45); animation: streakPopFade .2s ease-out; }
+.streak-pop-card {
+  width: min(360px, calc(100vw - 32px)); padding: 22px 22px 18px; text-align: center; color: #1d2433;
+  background: #fffbe8; border: 3px solid #1d2433; box-shadow: 6px 6px 0 rgba(24, 52, 140, .45); animation: streakPopIn .35s cubic-bezier(.2, 1.4, .4, 1);
+}
+.streak-pop-flame .px-flame { width: 56px; height: 70px; animation: streakFlicker .9s steps(2) infinite; }
+.streak-pop-card h3 { margin: 8px 0 6px; font-size: 26px; font-weight: 900; color: #d9480f; }
+.streak-pop-card p { margin: 4px 0; font-size: 14px; line-height: 1.5; }
+.streak-pop-reward { font-weight: 800; color: #1d4fd6; }
+.streak-pop-next { color: #5b6478; font-size: 13px !important; }
+.streak-pop-card .btn { margin-top: 12px; min-width: 120px; }
+body[data-theme="night"] .streak-pop-card { background: #1f2740; color: #e8ecf6; border-color: #8fa0c8; }
+body[data-theme="night"] .streak-pop-card h3 { color: #ffa94d; }
+body[data-theme="night"] .streak-pop-reward { color: #8fb4ff; }
+body[data-theme="night"] .streak-pop-next { color: #c3cbe0; }
+@keyframes streakPopFade { from { opacity: 0; } }
+@keyframes streakPopIn { from { transform: scale(.7); opacity: 0; } }
+@keyframes streakFlicker { 50% { transform: translateY(-2px) scaleY(1.05); } }
+@media (prefers-reduced-motion: reduce) { .streak-pop, .streak-pop-card, .streak-pop-flame .px-flame { animation: none; } }

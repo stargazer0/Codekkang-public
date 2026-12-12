@@ -626,3 +626,7 @@ body[data-theme="night"] .mic-btn svg { background: #dde4f3; }
   .axis-row { grid-template-columns: 80px minmax(0, 1fr) 56px; }
   .note-summary { flex-wrap: wrap; }
 }
+
+/* 흐름도 블록을 놓을 때: 그림자가 줄면서 제자리에 내려앉는다 */
+.flow-item.settling { position: relative; z-index: 4; box-shadow: 3px 3px 0 var(--xp-blue-deep); outline: 3px solid transparent; transition: box-shadow .18s, outline-color .18s; }
+.flow-item.dragging:not(.settling) { transition: box-shadow .12s; }

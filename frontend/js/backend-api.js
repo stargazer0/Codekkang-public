@@ -37,7 +37,7 @@
     2: {
       title: "읽고 고쳐 보기 (Middle-out)",
       desc: "기본 문법은 익숙해요. 완성된 코드를 읽고 일부를 바꿔 보면서 왜 그렇게 짰는지 이해할 때예요.",
-      steps: ["배정된 프로젝트의 코드를 먼저 읽고 결과 예상하기", "빈칸 · 순서 문제는 힌트 없이 먼저 도전하기", "틀린 개념은 단어장 ❗ 틀린 개념에서 복습하기"]
+      steps: ["배정된 프로젝트의 코드를 먼저 읽고 결과 예상하기", "빈칸 · 순서 문제는 힌트 없이 먼저 도전하기", "틀린 개념은 단어장 틀린 개념에서 복습하기"]
     },
     3: {
       title: "큰 그림부터 (Top-down)",
@@ -95,8 +95,9 @@
         // 백엔드에 관리자 권한이 아직 없어서, 화면 확인용으로 아이디가 admin 이면 관리자 화면을 보여준다
         // (관리자 API 는 임시 데이터로 동작. 실제 권한은 백엔드와 협의: D:\API_명세서.md)
         is_admin: account.username === "admin",
-        placement_done: placed,             // 레벨 테스트를 보면 프로젝트가 배정된다
-        skill_level: placed ? (local.skill_level || 1) : 0,
+        // 레벨 테스트를 보면 프로젝트가 배정된다. 테스트를 건너뛰고 수준을 직접 고른 경우(level_chosen)는 임시 값으로 기억한다
+        placement_done: placed || !!local.level_chosen,
+        skill_level: placed || local.level_chosen ? (local.skill_level || 1) : 0,
         has_interest: !!text,
         interest_text: text,
         project_slug: account.projectSlug
@@ -160,7 +161,7 @@
         })),
         experience: EXPERIENCE,
         done: !!me.data.projectSlug,
-        allow_skip: false                    // 백엔드는 모든 문항에 보기 하나를 골라야 채점한다
+        allow_skip: true                     // '모르겠어요'(-1)는 아래 제출에서 처리
       });
     },
 
@@ -170,8 +171,10 @@
       const answers = {};
       for (const [i, q] of form.questions.entries()) {
         const pick = Array.isArray(b.answers) ? b.answers[i] : undefined;
-        if (!Number.isInteger(pick) || pick < 0) return fail(400, "모든 문항에 답을 골라주세요.");
-        answers[q.id] = pick;
+        if (!Number.isInteger(pick) || pick < -1) return fail(400, "모든 문항에 답을 골라주세요.");
+        // '모르겠어요'(-1): 백엔드는 0 이상의 보기 번호만 받아서, 협의 전까지 첫 번째 보기로 보낸다.
+        // (첫 보기가 정답이면 맞힌 것으로 채점될 수 있다 → API 명세서 4장 '레벨 테스트 모르겠어요')
+        answers[q.id] = pick === -1 ? 0 : pick;
       }
       // 같은 제출을 다시 보내면(네트워크 재시도) 백엔드가 같은 결과를 돌려주도록 키를 유지한다
       form.submissionKey = form.submissionKey || newKey();
@@ -239,7 +242,7 @@
      ------------------------------------------------------------------ */
   const SECTION_LABEL = {
     python: "파이썬 기초", structures: "자료구조", algorithms: "알고리즘",
-    techniques: "문제 풀이 기법", other: "기타", mine: "⭐ 내 단어"
+    techniques: "문제 풀이 기법", other: "기타", mine: "내 단어"
   };
   const MASTERED_BOX = 3;
   const FAR_FUTURE = "9999-12-31";
@@ -282,7 +285,7 @@
     };
     for (const e of dictionary.items) add(e.id, e.name, e.section, e.summary || e.description, e.summary ? e.description : "");
     for (const c of mine.items) add(c.id, c.term, c.section, c.definition, "");
-    // 가상 프로젝트에서 틀린 개념 → ❗ 틀린 개념 (백엔드 오답 복습 기준)
+    // 가상 프로젝트에서 틀린 개념 → 틀린 개념 (백엔드 오답 복습 기준)
     for (const g of review.groups) {
       const w = add(g.concept.id, g.concept.term, "other", g.concept.definition, "");
       const last = g.items.map(it => localTime(it.attemptedAt)).sort().pop() || "";
@@ -392,6 +395,8 @@
         });
       }
     }
+    // 하루 3제처럼 아직 백엔드가 없는 곳의 오답 (이 브라우저에 임시 저장)
+    notes.push(...MockApi.localWrongNotes());
     notes.sort((a, b) => (b.updated_at || "").localeCompare(a.updated_at || ""));
     return ok(notes);
   }
@@ -476,7 +481,12 @@
         422: "답을 다시 확인해주세요. (빈칸은 한 칸, 순서는 모든 항목, 함수는 def 로 시작하는 코드)"
       });
     }
-    return ok({ ...res.data, user: MockApi.patchUser({}) });
+    // 출석 · 연속 일수는 백엔드에 아직 없어서 임시 값으로 센다 (하루 첫 문제 풀이 = 출석)
+    const attendance = MockApi.markStudy ? MockApi.markStudy() : null;
+    // 난이도 조정 제안용 정답 기록 (백엔드 협의 전 임시)
+    if (MockApi.recordAnswer && typeof res.data.correct === "boolean") MockApi.recordAnswer(res.data.correct);
+    const streakUpdate = MockApi.checkQuestStreak ? MockApi.checkQuestStreak() : null;
+    return ok({ ...res.data, user: MockApi.patchUser({}), ...(attendance ? { attendance } : {}), ...(streakUpdate ? { streak_update: streakUpdate } : {}) });
   }
 
   // 배정 프로젝트 단계의 AI 힌트 (AI 서버가 없으면 백엔드가 기본 힌트를 준다)

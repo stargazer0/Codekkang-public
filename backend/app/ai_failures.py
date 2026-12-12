@@ -15,7 +15,7 @@ from .database import transaction
 PURPOSES = {"studio_generate", "studio_review", "coursework_generate", "coursework_grade"}
 STAGES = {"generate", "grade", "rubric", "topic", "coursework"}
 CODES = {
-    "bad_request", "unauthorized", "gpu_busy", "model_load_failed", "invalid_json", "timeout",
+    "bad_request", "unauthorized", "gpu_busy", "model_load_failed", "invalid_json", "timeout", "queue_timeout",
     "network_error", "internal", "invalid_response", "invalid_request", "unconfigured", "fake_provider",
     "unknown_concept", "concept_mismatch", "runner_unavailable", "unsupported_submission",
     "unusable_tests", "grading_example", "description_length", "description_code", "description_syntax",

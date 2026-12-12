@@ -36,6 +36,12 @@ def test_review_diagnostic_is_searchable_by_each_identifier(cursor):
                    review, "제목과 결과의 일치, 두 후보 풀이의 차이", None, None)
 
 
+def test_queue_timeout_is_distinct_from_a_model_timeout(cursor):
+    for code in ("grade: queue_timeout", "generate: queue_timeout", "grade: timeout"):
+        asyncio.run(ai_failures.record(str(uuid4()), "studio_review", code))
+        assert cursor.execute.call_args.args[1][2] == code
+
+
 def test_record_uses_only_the_submission_digest(cursor):
     assignment = str(uuid4())
     digest = sha256(b"private learner submission").digest()
@@ -81,5 +87,16 @@ def test_failure_schema_is_applied_before_version_is_recorded(monkeypatch):
                            env_file=None, file=None, project_name=None)
     assert provision_demo.provision(args, "x" * 64) == 0
     script = run.call_args.kwargs["input"].decode()
-    assert script.index("WHERE version = 16") < script.index("CREATE TABLE IF NOT EXISTS ai_failures")
+    # A v15 installation must skip all earlier portal DDL and the one-time
+    # study history import when adding diagnostics. A v16 rerun skips both.
+    guard = "IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = {}) THEN"
+    study_block = script.split(guard.format(15), 1)[1].split("END IF|", 1)[0]
+    for table in ("study_events", "admin_content", "word_cards", "practice_projects"):
+        assert f"CREATE TABLE IF NOT EXISTS {table}" in study_block
+    assert "ai_failures" not in study_block
+    failure_block = script.split(guard.format(16), 1)[1].split("END IF|", 1)[0]
+    assert "CREATE TABLE IF NOT EXISTS ai_failures" in failure_block
+    assert "study_events" not in failure_block
+    backfill = script.split("INSERT INTO study_events(", 1)[1].split(";", 1)[0]
+    assert "WHERE NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version=15)" in backfill
     assert script.index("GRANT INSERT ON `__M1_DB__`.ai_failures") < script.index("(15), (16)")

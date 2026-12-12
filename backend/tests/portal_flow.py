@@ -56,6 +56,13 @@ def run():
         project = student.request("POST", "/api/projects/generate", {"level": level})["project_id"]
         assert student.request("GET", "/api/trial/" + project)["level"] == level
         student.request("POST", f"/api/projects/{project}/step", {"step": "brief"})
+        topic_url = f"/api/trial/{project}/topic"
+        if level != 3:
+            student.request("POST", topic_url, {}, status=422)
+    challenge = student.request("POST", topic_url, {})
+    assert challenge["hints"] == ["같은 사람을 한 번만 세세요.", "집합을 활용해 보세요.", "집합의 크기를 구하세요."]
+    assert second.request("POST", topic_url, {}) == challenge
+    assert second.request("GET", "/api/trial/" + project)["topic"]["challenge"] == challenge
     assert student.request("GET", "/api/coach/recommend")["overall"] is not None
 
     admin, _ = register(port)

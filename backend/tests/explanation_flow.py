@@ -49,7 +49,8 @@ def run():
     other.request("POST", "/api/auth/login", credentials)
     outsider, _ = register(port)
     hint = client.request("POST", "/api/hints", ref)
-    assert hint["source"] == "ai" and hint["requestId"]
+    assert hint["source"] == "default" and hint["hint"] and hint["requestId"]
+    assert client.request("POST", "/api/hints", ref)["hint"] == hint["hint"]
     for fault in ("TIMEOUT", "JSON", "RANGE", "EXPIRED", "RESTART"):
         body = {**ref, "answer": "가로와 세로 거리의 제곱을 더합니다. M5_" + fault + " " + uuid4().hex,
                 "submissionKey": str(uuid4())}
@@ -108,7 +109,7 @@ def run():
     returning = Client(port)
     returning.request("POST", "/api/auth/login", credentials)
     assert returning.request("GET", path) == grade
-    print("AI hint, answer persistence, restart, concurrent retries and re-login verified.")
+    print("Saved hint, answer persistence, restart, concurrent retries and re-login verified.")
 
 
 def web_port():

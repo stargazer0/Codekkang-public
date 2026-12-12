@@ -4,6 +4,8 @@ import argparse
 import ast
 import asyncio
 from dataclasses import dataclass, field
+from functools import lru_cache
+from hashlib import sha256
 import getpass
 import ipaddress
 import json
@@ -16,6 +18,7 @@ import warnings
 
 import httpx
 
+from .. import ai_failures
 from ..coursework_store import enabled as _live_enabled
 from .department_ai import _object
 from . import coursework_cpython as cpython
@@ -33,6 +36,38 @@ PROBLEM = {
 REFERENCE_CODE = "def total_minutes(minutes: list[int]) -> int:\n    return sum(minutes)"
 TEST_CASES = [([], 0), ([4], 4), ([2, 3, 5], 10)]
 TEXT_BYTES = 65_535
+QUEUE_SECONDS = 110
+GPU_SLOTS = 4
+_sent_requests = set()
+
+
+@lru_cache(maxsize=1)
+def _slots(loop):
+    # The web container runs one Uvicorn event loop, including its pool worker.
+    # Standalone probes and tests may start a new loop after the last one closes.
+    return asyncio.BoundedSemaphore(GPU_SLOTS)
+
+
+async def _dispatch(step, send):
+    slots = _slots(asyncio.get_running_loop())
+    try:
+        async with asyncio.timeout(QUEUE_SECONDS):
+            await slots.acquire()
+    except TimeoutError:
+        raise CourseworkError(f"{step}: queue_timeout") from None
+
+    def finished(task):
+        slots.release()
+        _sent_requests.discard(task)
+        if not task.cancelled():
+            task.exception()  # Observe failures even if a speculative draft was discarded.
+
+    # Cancelling an HTTP caller does not stop inference. Drain the already sent
+    # response before reusing this slot. A cancelled waiter sends nothing.
+    task = asyncio.create_task(send())
+    _sent_requests.add(task)
+    task.add_done_callback(finished)
+    return await asyncio.shield(task)
 
 
 class CourseworkError(Exception):
@@ -47,6 +82,9 @@ class RejectedExercise(CourseworkError):
 
 class RejectedRunnerSyntax(RejectedExercise):
     """The generated exercise cannot be parsed or represented by the bounded runner."""
+
+    def __init__(self, feedback, reason="runner_syntax"):
+        super().__init__(feedback, reason)
 
 
 class RejectedGrade(CourseworkError):
@@ -118,6 +156,9 @@ class CourseworkClient:
         body = {**payload, "request_id": request_id, "step": step}
         if step == "grade" and not set(payload).isdisjoint({"answer", "solution"}):
             raise CourseworkError("grade: invalid_request")
+        return await _dispatch(step, lambda: self._send(step, payload, request_id, body))
+
+    async def _send(self, step, payload, request_id, body):
         try:
             async with asyncio.timeout(120):
                 transport = httpx.AsyncHTTPTransport(uds=self.uds) if self.uds else self.transport
@@ -327,20 +368,23 @@ def _prepare_exercise(result, concepts, *, use_cpython=False):
         # A generated declaration may include its docstring.
         declared = runner.parse(result["signature"].strip() + "\n    pass", runner.MAX_SOURCE).body
         if len(declared) != 1 or not isinstance(declared[0], ast.FunctionDef):
-            raise RejectedExercise("Use the same function name and parameters in signature, solution and tests.")
+            raise RejectedExercise("Use the same function name and parameters in signature, solution and tests.",
+                                   "signature_mismatch")
         if use_cpython:
             fn = cpython.reference_function(result["solution"], declared[0].name)
         sig = runner.signature(fn)
         if (declared[0].name != fn.name
                 or [a.arg for a in declared[0].args.args] != [a.arg for a in fn.args.args]
                 or use_cpython and runner.signature(declared[0]) != sig):
-            raise RejectedExercise("Use the same function name and parameters in signature, solution and tests.")
+            raise RejectedExercise("Use the same function name and parameters in signature, solution and tests.",
+                                   "signature_mismatch")
         blank_line = result.get("blank_line")
         if type(blank_line) is not int or not any(
             isinstance(n, ast.stmt) and not isinstance(n, ast.FunctionDef)
             and not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))
             and n.lineno == blank_line for n in ast.walk(fn)):
-            raise RejectedExercise("blank_line must point to the first line of an executable statement inside solution, counting from 1.")
+            raise RejectedExercise("blank_line must point to the first line of an executable statement inside solution, counting from 1.",
+                                   "invalid_blank_line")
         if use_cpython:
             sig = cpython.starter_signature(declared[0])
             tests = _reference_tests(result["solution"], result["tests"], fn.name)
@@ -392,18 +436,42 @@ async def _request_generation(client, step, payload):
     # Allow one replacement for an unknown automatic choice or unusable exercise.
     # A response that changed the learner's explicit choice fails immediately.
     for attempt in range(2):
+        request_id = str(uuid4())
         try:
-            result, meta = await client.request(step, payload)
+            result, meta = await client.request(step, payload, request_id=request_id)
         except CourseworkError as error:
+            await ai_failures.record(request_id, "coursework_generate", str(error), attempt=attempt+1)
             if not attempt and str(error) == f"{step}: unknown_concept":
                 continue
             raise
         try:
             _generation(result, step)
             return result, meta
-        except CourseworkError:
+        except CourseworkError as error:
+            await ai_failures.record(request_id, "coursework_generate", str(error), attempt=attempt+1)
             if attempt:
                 raise
+
+
+async def generate_topic(interest):
+    from ..learning_hints import safe_hints
+
+    result, _ = await _request_generation(configured_client(), "topic", {
+        "level": "고급", "interest": interest, "concept": "auto", "concept_list": CONCEPTS,
+        "recent_wrong_concepts": [], "recent_practiced_concepts": [],
+    })
+    features = [v.get("feature") if isinstance(v, dict) else None for v in result["requirements"]]
+    constraints = result["constraints"]
+    examples = result["examples"]
+    if (not 1 <= len(features) <= 12 or len(constraints) > 12 or len(examples) > 5
+            or len(result["title"]) > 150 or len(result["description"]) > 3000
+            or not all(isinstance(v, str) and v.strip() and len(v) <= 800 for v in features + constraints)
+            or not all(isinstance(e, dict) and all(isinstance(e.get(k), str) and len(e[k]) <= 1000
+                       for k in ("input", "output")) for e in examples)):
+        raise CourseworkError("topic: invalid_response")
+    return {"title": result["title"], "description": result["description"], "requirements": features,
+            "constraints": constraints, "examples": [{"input": e["input"], "output": e["output"]} for e in examples],
+            "hints": safe_hints(result["hints"], count=3)}
 
 
 async def _generate_exercise(client, payload):
@@ -413,15 +481,18 @@ async def _generate_exercise(client, payload):
     use_cpython = cpython.enabled()
     request = payload if use_cpython else {**payload, "interest": instructions}
     for attempt in (1, 2):
+        request_id = str(uuid4())
         try:
-            result, meta = await client.request("generate", request)
+            result, meta = await client.request("generate", request, request_id=request_id)
             snapshot = await asyncio.to_thread(
                 _prepare_exercise, result, payload["concept_list"], use_cpython=use_cpython,
             )
             return snapshot, {**meta, "runner_attempts": attempt}
         except cpython.RunnerUnavailable:
+            await ai_failures.record(request_id, "coursework_generate", "generate: runner_unavailable", attempt=attempt)
             raise CourseworkError("generate: runner_unavailable") from None
         except CourseworkError as error:
+            await ai_failures.record(request_id, "coursework_generate", str(error), attempt=attempt)
             if attempt == 2:
                 raise
             if isinstance(error, RejectedExercise):
@@ -456,7 +527,7 @@ async def generate_coursework(*, concept, concept_list, interest=None, recent_wr
     return snapshot
 
 
-async def _request_grade(client, snapshot, code, evidence):
+async def _request_grade(client, snapshot, code, evidence, *, assignment_id=None):
     rubric = snapshot["rubric"]
     if isinstance(rubric, list):
         rubric = {"criteria": rubric}
@@ -474,15 +545,18 @@ async def _request_grade(client, snapshot, code, evidence):
     payload["problem"]["intent"] = intent
     retry_metadata = {}
     for attempt in (1, 2):
+        request_id = str(uuid4())
         try:
-            result, meta = await client.request("grade", payload)
+            result, meta = await client.request("grade", payload, request_id=request_id)
             _grade(result, points)
             result["feedback"] = result["feedback"].replace(snapshot["solution"].strip(), "[풀이 코드 생략]")
             if _live_enabled() and len(result["feedback"].encode("utf-8")) > TEXT_BYTES:
                 raise RejectedGrade("feedback에 학습자가 읽을 짧은 피드백을 작성하세요.")
             return result, {**meta, **retry_metadata, "grade_attempts": attempt}
-        except RejectedGrade as error:
-            if attempt == 2:
+        except CourseworkError as error:
+            await ai_failures.record(request_id, "coursework_grade", str(error), attempt=attempt,
+                                     assignment_id=assignment_id, code_hash=sha256(code.encode()).digest())
+            if attempt == 2 or not isinstance(error, RejectedGrade):
                 raise
             retry_metadata["repair_feedback"] = error.feedback
             payload["problem"]["intent"] = (
@@ -498,7 +572,7 @@ def _execute_tests(snapshot, code):
     raise cpython.RunnerUnavailable()
 
 
-async def grade_coursework(snapshot, code, *, save_evidence=None):
+async def grade_coursework(snapshot, code, *, save_evidence=None, assignment_id=None):
     client = configured_client() if save_evidence is None else None
     try:
         evidence = await asyncio.to_thread(_execute_tests, snapshot, code)
@@ -509,7 +583,7 @@ async def grade_coursework(snapshot, code, *, save_evidence=None):
     if save_evidence is not None:
         await asyncio.to_thread(save_evidence, evidence)
         client = configured_client()
-    result, meta = await _request_grade(client, snapshot, code, evidence)
+    result, meta = await _request_grade(client, snapshot, code, evidence, assignment_id=assignment_id)
     graded = {k: result[k] for k in ("score", "verdict", "feedback", "items", "errors", "improvements")}
     if evidence["passed"] != evidence["total"] and graded["verdict"] == "정답":
         graded["verdict"] = "오류"

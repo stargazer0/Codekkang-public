@@ -75,6 +75,20 @@ python backend/migrations/provision_demo.py --check
 검사용 릴리스는 `--manifest path/to/manifest.json`으로 지정합니다. 오프라인 검사는 파일 형식과 참조 관계를 확인합니다. 실제 발행 단계는 DB에 이미 등록된 동일 버전의 내용까지 비교합니다.
 
 
+## AI 실패 이력
+
+버전 16은 `018_ai_failures.sql`을 적용합니다. `ai_failures`에는 실패한 요청의 ID, 호출 용도, 사유 코드, 시도 번호를 저장합니다. 후보 반려 시에는 배치와 검수 ID, 검수 항목을 함께 남기고 과제 채점 실패 시에는 과제 ID와 제출 코드의 SHA-256을 남깁니다. 원문과 비밀 키는 저장하지 않습니다. 기록 시각은 UTC이고 웹 DB 계정에는 추가 권한만 있습니다. 기록에 실패해도 학습 요청은 계속 처리합니다.
+
+운영자는 읽기 권한이 있는 DB 연결에서 다음과 같이 실패를 조회할 수 있습니다. 배포 이전의 실패는 소급 기록되지 않습니다.
+
+```sql
+SELECT created_at, request_id, purpose, reason, batch_id, slot, attempt, review_id, criteria,
+       assignment_id, HEX(code_hash) AS submission_hash
+FROM ai_failures
+WHERE request_id = ? OR review_id = ?
+ORDER BY created_at;
+```
+
 ## 학습 서비스 v0.5
 
 버전 15는 `017_study.sql`과 `portal_admin.sql`, `portal_words.sql`, `portal_practice.sql`을 한 마이그레이션 잠금 아래 적용합니다. 기존 계정은 모두 일반 회원으로 유지하며 가입일이 기록되지 않은 계정은 가입일을 비워 둡니다. 과거 배정 프로젝트 풀이 중 시각이 있는 기록은 통계에 포함합니다. 과거 보상과 출석은 소급 적용하지 않습니다.

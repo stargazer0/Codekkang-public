@@ -1750,10 +1750,52 @@ function renderProjectBrief(body, P) {
         <small class="text-dim">과제를 모두 통과하면 ⑥ 완성 실행에서 내 코드가 합쳐진 프로그램을 돌려볼 수 있어요.</small>
       </div>
     </div>
+    ${P.level === 3 && P.topic && window.BackendFeatures ? '<section class="card room-card" data-role="advanced-topic"></section>' : ""}
     <div class="room-card-title">완성 결과 미리보기 (큰 그림)</div>
     <div class="terminal-card runner-terminal"><div class="terminal-header"><span class="terminal-tag">python main.py</span></div>
       <div class="terminal-content success">${escapeHtml(P.preview || "(미리보기를 만들지 못했어요)")}</div></div>`;
+  const extra = body.querySelector('[data-role="advanced-topic"]');
+  if (extra) showAdvancedTopic(extra, P);
   markProjectStep(P, "brief");
+}
+
+function showAdvancedTopic(box, project) {
+  const task = project.topic.challenge;
+  if (!task) {
+    box.innerHTML = `
+      <div class="room-card-title">고급 응용 연습</div>
+      <p class="room-note">같은 주제로 자유롭게 풀어 볼 AI 과제를 받아 보세요. 의뢰 완성에는 영향을 주지 않아요.</p>
+      <button type="button" class="btn btn-secondary" data-act="topic">AI 응용 과제 받기</button>
+      <span role="status" class="room-note"></span>`;
+    const btn = box.querySelector("button");
+    const status = box.querySelector('[role="status"]');
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      status.textContent = "요구사항과 힌트 3개를 준비하고 있어요.";
+      try {
+        const challenge = await api(`/api/trial/${encodeURIComponent(project.id)}/topic`, { method: "POST", body: {} });
+        if (project !== LEARN.project) return;
+        project.topic.challenge = challenge;
+        const target = document.querySelector('#project-view [data-role="advanced-topic"]');
+        if (target) showAdvancedTopic(target, project);
+      } catch (err) {
+        btn.disabled = false;
+        status.textContent = err.message;
+      }
+    });
+    return;
+  }
+  box.innerHTML = `
+    <div class="room-card-title">고급 응용 연습 · ${escapeHtml(task.title)}</div>
+    <p>${fmt(task.description)}</p>
+    <ol>${task.requirements.map(r => `<li>${escapeHtml(r)}</li>`).join("")}</ol>
+    ${task.constraints.map(r => `<p class="room-note">${escapeHtml(r)}</p>`).join("")}
+    ${task.examples.map(e => `<p>예시 입력 <code>${escapeHtml(e.input)}</code> → 출력 <code>${escapeHtml(e.output)}</code></p>`).join("")}
+    ${window.BackendFeatures.renderHints(task.hints)}
+    <div data-role="practice-runner"></div>`;
+  mountCodeRunner(box.querySelector('[data-role="practice-runner"]'), "", {
+    title: "응용 과제 실행", note: "과제와 힌트는 저장돼요. 이 연습 창의 코드는 자동 저장되지 않아요."
+  });
 }
 
 function bpAnswer(type) {
@@ -2258,9 +2300,7 @@ function renderCourse() {
             : '<button class="btn btn-secondary btn-sm" type="button" data-act="save-word">단어장에 담기</button>'}</div>
           <p class="room-note">${escapeHtml(word.definition)}</p>` : ""}
       </div>
-      <details class="card room-card course-hint"><summary>힌트 보기</summary><p>${fmt(C.step.hint)}</p>
-        ${window.BackendFeatures ? `<button class="btn btn-secondary btn-sm" type="button" data-act="ai-hint">AI 힌트 받기</button>
-        <div data-role="ai-hint"></div>` : ""}</details>
+      <details class="card room-card course-hint"><summary>힌트 보기</summary><p>${fmt(C.step.hint)}</p></details>
       <div data-role="quiz"></div>
       ${C.explanation && window.BackendFeatures ? '<div class="card room-card" data-role="explain"></div>' : ""}
       ${C.attribution ? courseSourceHtml(C.attribution) : ""}

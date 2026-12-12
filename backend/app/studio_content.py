@@ -11,6 +11,7 @@ from random import Random, choice
 from time import monotonic
 from uuid import uuid4
 
+from . import ai_failures
 from .integrations import coursework_runner as runner
 from .learning_hints import safe_hints
 from .studio_rules import grading_rules
@@ -510,6 +511,10 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
                             detail = _different_operation_feedback(duplicate)
                         transient = reason in TRANSIENT_GENERATION_ERRORS
                         retry = attempt < MAX_CANDIDATE_ATTEMPTS and (detail is not None or transient)
+                        await ai_failures.record(
+                            request_id, "studio_generate", reason, batch_id=batch_id, slot=slot, attempt=attempt,
+                            review_id=getattr(error, "review_id", None), criteria=getattr(error, "review_criteria", None),
+                        )
                         log.warning("Studio candidate rejected batch=%s slot=%s attempt=%s upstream=%s "
                                     "retry=%s reason=%s detail=%s review=%s", batch_id, slot, attempt, request_id,
                                     retry, reason, getattr(error, "review_criteria", detail) or "-",

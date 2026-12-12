@@ -18,6 +18,7 @@ CODES = {
     "bad_request", "unauthorized", "gpu_busy", "model_load_failed", "invalid_json", "timeout", "queue_timeout",
     "network_error", "internal", "invalid_response", "invalid_request", "unconfigured", "fake_provider",
     "unknown_concept", "concept_mismatch", "runner_unavailable", "unsupported_submission",
+    "runner_syntax", "signature_mismatch", "invalid_blank_line",
     "unusable_tests", "grading_example", "description_length", "description_code", "description_syntax",
     "duplicate_project", "semantic_review", "metric_role", "physical_input", "title_operation",
     "unused_input", "input_length", "input_range", "empty_list", "list_policy",

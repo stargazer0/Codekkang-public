@@ -28,12 +28,12 @@ router = APIRouter(prefix="/api/coursework", responses=UNAUTHORIZED | {
 })
 BUSY = {409: {"description": "Another request is in progress"}}
 # Up to two generation calls, a rubric call and bounded local validation.
-GENERATION_LEASE_SECONDS = 390
+GENERATION_LEASE_SECONDS = 390 + 3 * coursework_ai.QUEUE_SECONDS
 # Two department requests of up to 120s, plus time to run tests and commit the grade.
-GRADING_LEASE_SECONDS = 270
+GRADING_LEASE_SECONDS = 270 + 2 * coursework_ai.QUEUE_SECONDS
 # The host runner can add two bounded requests to either path.
-CPYTHON_GENERATION_LEASE_SECONDS = 450
-CPYTHON_GRADING_LEASE_SECONDS = 335
+CPYTHON_GENERATION_LEASE_SECONDS = GENERATION_LEASE_SECONDS + 60
+CPYTHON_GRADING_LEASE_SECONDS = GRADING_LEASE_SECONDS + 65
 log = logging.getLogger("uvicorn.error")
 
 
@@ -44,7 +44,7 @@ def _log_failure(error):
     safe_reasons = coursework_ai.UPSTREAM_ERRORS | {
         "invalid_request", "invalid_response", "network_error", "unconfigured",
         "unusable_tests", "unsupported_submission", "fake_provider", "concept_mismatch", "unknown_concept",
-        "runner_unavailable",
+        "runner_unavailable", "queue_timeout",
     }
     if reason not in safe_reasons and not re.fullmatch(r"http_[345][0-9]{2}", reason):
         reason = "unknown_error"
@@ -503,7 +503,7 @@ async def submit(id: UUID, body: CodeSubmission, token: SessionToken, response: 
     user_id, snapshot = work
     try:
         save = partial(_record_evidence, user_id, key, code_hash, lease) if _live_enabled() else None
-        grade = await coursework_ai.grade_coursework(snapshot, body.code, save_evidence=save)
+        grade = await coursework_ai.grade_coursework(snapshot, body.code, save_evidence=save, assignment_id=key)
     except coursework_ai.CourseworkError as error:
         _log_failure(error)
         await run_in_threadpool(_finish_grade, user_id, key, code_hash, lease, None)

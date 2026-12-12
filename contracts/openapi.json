@@ -594,6 +594,13 @@
               }
             ]
           },
+          "hints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hints",
+            "type": "array"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -649,6 +656,7 @@
           "intent",
           "signature",
           "starter_code",
+          "hints",
           "status",
           "submission_code",
           "grade"
@@ -2874,6 +2882,13 @@
             ],
             "title": "Feedback"
           },
+          "hints": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Hints",
+            "type": "array"
+          },
           "instruction": {
             "title": "Instruction",
             "type": "string"
@@ -2901,6 +2916,7 @@
           "instruction",
           "starterCode",
           "examples",
+          "hints",
           "code",
           "passed",
           "feedback"
@@ -7776,6 +7792,77 @@
           }
         ],
         "summary": "Trial"
+      }
+    },
+    "/api/trial/{project_id}/topic": {
+      "post": {
+        "description": "Keep the generated open-ended exercise separate from the fixed, tested walkthrough.",
+        "operationId": "advanced_topic_api_trial__project_id__topic_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Advanced Topic"
       }
     },
     "/api/user": {

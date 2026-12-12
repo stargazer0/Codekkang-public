@@ -7,6 +7,7 @@ import json
 import re
 from uuid import uuid4
 
+from . import ai_failures
 from .integrations import coursework_runner as runner
 from .integrations.coursework_ai import CourseworkError, RejectedExercise, RejectedGrade, _grade
 
@@ -232,6 +233,8 @@ async def _require_pass(client, payload, rubric):
                 return meta["request_id"]
             break
         except CourseworkError as error:
+            error.review_id = review_id
+            await ai_failures.record(review_id, "studio_review", str(error), attempt=attempt+1)
             if attempt or (not isinstance(error, RejectedGrade) and str(error) not in {
                 "grade: gpu_busy", "grade: timeout", "grade: network_error", "grade: invalid_response",
                 "grade: http_429", "grade: http_502", "grade: http_503", "grade: http_504",

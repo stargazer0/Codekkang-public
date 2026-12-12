@@ -82,6 +82,9 @@ def test_slow_generation_stops_within_the_studio_lease(monkeypatch, caplog):
 
 
 def test_repeated_repair_feedback_is_scoped_to_the_failed_candidate_and_traceable(monkeypatch, caplog):
+    from unittest.mock import AsyncMock
+    trace = AsyncMock()
+    monkeypatch.setattr(studio.ai_failures, "record", trace)
     invalid = {**TOTAL, "signature": "def wrong_name(tracks):"}
     bad_line = {**TOTAL, "blank_line": 1}
     requests = provider(monkeypatch, [invalid, bad_line, TOTAL, LONGEST])
@@ -96,6 +99,11 @@ def test_repeated_repair_feedback_is_scoped_to_the_failed_candidate_and_traceabl
     assert "signature" in requests[1]["repair_feedback"]
     assert "blank_line" in requests[2]["repair_feedback"]
     assert batch in caplog.text
+    assert [call.args for call in trace.await_args_list] == [
+        (requests[0]["request_id"], "studio_generate", "generate: signature_mismatch"),
+        (requests[1]["request_id"], "studio_generate", "generate: invalid_blank_line"),
+    ]
+    assert all(call.kwargs["batch_id"] == batch and call.kwargs["slot"] == 1 for call in trace.await_args_list)
     for field, request in zip(("signature", "blank_line"), requests):
         assert any(request["request_id"] in entry and field in entry for entry in caplog.messages)
     assert topic not in caplog.text and invalid["signature"] not in caplog.text

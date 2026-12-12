@@ -6,11 +6,14 @@ import json
 from pathlib import Path
 import random
 from typing import Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
+from starlette.concurrency import run_in_threadpool
 
 from ..database import transaction
+from ..integrations import coursework_ai
 from ..personal_projects import read_interest
 from ..practice_grading import grade_task
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
@@ -518,6 +521,8 @@ def generate(body: Generate, token: SessionToken):
         labels = [part.strip() for part in interest.split(",") if part.strip()]
         topic = ({"text": random.choice(labels), "source": "interest"} if labels else
                  {"text": CATALOG["themes"][project["theme"]], "source": "random"})
+        if level == 3:
+            topic["revision"] = str(uuid4())
         save_project(cursor, learner, project["id"], topic, project["steps_done"])
         situation = {
             "school": "수업의 학생별 성적을 정리하고 등급과 석차를 알려 주세요.",
@@ -528,6 +533,43 @@ def generate(body: Generate, token: SessionToken):
         return {"project_id": project["id"], "project": project, "client": topic["text"] + " 동아리 운영자",
                 "topic": topic, "situation": topic["text"] + " " + situation,
                 "requirements": requirements(project, topic)}
+
+
+def _trial_topic(token, project_id, original=None, challenge=None):
+    with session(token, write=challenge is not None) as (cursor, learner):
+        if item(PROJECTS, project_id)["level"] != 3:
+            raise HTTPException(422, "고급 의뢰에서만 주제 과제를 받을 수 있어요.")
+        saved = project_states(cursor, learner).get(project_id, {})
+        topic = saved.get("topic")
+        if not topic or (original and topic.get("revision") != original.get("revision")):
+            raise HTTPException(409, "의뢰가 바뀌었어요. 새 의뢰를 확인해 주세요.")
+        if challenge is not None and "challenge" not in topic:
+            topic["challenge"] = challenge
+            save_project(cursor, learner, project_id, topic, saved["steps"])
+        return learner.id, topic
+
+
+_in_progress = set()
+
+
+@router.post("/trial/{project_id}/topic", dependencies=mutation, responses=MUTATION_ERRORS)
+async def advanced_topic(project_id: str, token: SessionToken):
+    """Keep the generated open-ended exercise separate from the fixed, tested walkthrough."""
+    uid, topic = await run_in_threadpool(_trial_topic, token, project_id)
+    if "challenge" in topic:
+        return topic["challenge"]
+    key = (uid, project_id)
+    if key in _in_progress:
+        raise HTTPException(409, "이미 주제 과제를 만들고 있어요. 잠시 후 다시 확인해 주세요.")
+    _in_progress.add(key)
+    try:
+        challenge = await coursework_ai.generate_topic(topic["text"])
+        _, saved = await run_in_threadpool(_trial_topic, token, project_id, topic, challenge)
+        return saved["challenge"]
+    except coursework_ai.CourseworkError as exc:
+        raise HTTPException(503, "AI 주제 과제를 만들지 못했어요. 잠시 후 다시 시도해 주세요.") from exc
+    finally:
+        _in_progress.discard(key)
 
 
 @router.get("/trial/{project_id}")

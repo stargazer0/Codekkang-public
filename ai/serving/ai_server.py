@@ -15,7 +15,7 @@
 #
 # 이 폴더(~/codekkang-ai)만으로 동작한다. llama.cpp/ 와 models/ 도 이 폴더 안에 있다 (벤치 폴더 ~/bench 와 무관).
 #
-# 사용: ./start.sh / ./stop.sh   (start.sh 가 CODEKKANG_GPU=1 을 붙이고 pid 를 logs/ai_server.pid 에 남긴다)
+# 사용: ./start.sh / ./stop.sh   (모델을 띄울 때마다 GPU 0번을 먼저 보고, 못 쓰면 1번을 본다. pid 는 logs/ai_server.pid)
 #       ./start.sh --fake          GPU·모델 없이 가짜 AI(fake_ai.py)로 AWS 통신 시험.
 #                                  응답 meta 에 "fake": true 가 붙는다
 # 받은 요청과 돌려준 응답은 모드와 상관없이 logs/received/ 에 한 건씩 남는다 (최근 3000건)
@@ -29,7 +29,7 @@ env = os.environ.get
 MODEL_NAME = "qwen3.8-27b-UD-Q4_K_M"
 CONF = {
     "port": int(env("CODEKKANG_PORT", "18080")),           # example-user 팀 포트
-    "gpu": env("CODEKKANG_GPU", "0"),                        # 가이드 16쪽: t26211~15 -> 0번
+    "gpu": env("CODEKKANG_GPU", "0,1"),                      # 확인할 GPU 순서. 앞에서부터 비어 있는 GPU 에 띄운다 (가이드 16쪽: example-user -> 0번이 먼저)
     "gpu_policy": env("CODEKKANG_GPU_POLICY", "strict"),     # strict: 다른 프로세스가 하나라도 있으면 안 띄움 (가이드 규칙, 사용자 결정) / memory: 여유 메모리만 봄
     "need_mb": int(env("CODEKKANG_NEED_MB", "20000")),       # 27B, CTX 32768 기준 여유
     "idle_sec": int(env("CODEKKANG_IDLE_SEC", "60")),        # 이만큼 요청이 없으면 GPU 에서 내림 (1분. 가이드 30쪽 "사용 즉시 GPU 해제".
@@ -90,9 +90,11 @@ def llama_request(method, path, body=None, timeout=10):
         conn.close()
 
 
-def gpu_state():
+GPUS = [g.strip() for g in CONF["gpu"].split(",") if g.strip()]
+
+
+def gpu_state(gpu):
     """(다른 프로세스 [(pid, MB)], 여유 MB). 우리 llama-server 는 뺀다"""
-    gpu = CONF["gpu"]
     apps = subprocess.check_output(["nvidia-smi", "-i", gpu, "--query-compute-apps=pid,used_memory",
                                     "--format=csv,noheader,nounits"], timeout=15).decode()
     mine = llama.pid()
@@ -141,15 +143,7 @@ class Llama:
         if self.proc is not None:           # 죽어 있던 프로세스 정리
             log("llama-server 가 꺼져 있음 (종료 코드 %s), 다시 띄움" % self.proc.poll())
             self.proc = None
-        try:
-            others, free = gpu_state()
-        except Exception as e:
-            raise AIError("model_load_failed", "nvidia-smi 실패: %r" % e)
-        if CONF["gpu_policy"] == "strict" and others:
-            raise AIError("gpu_busy", "GPU %s 를 다른 프로세스가 사용 중 (%s)" % (
-                CONF["gpu"], ", ".join("pid %d %dMB" % o for o in others)))
-        if free < CONF["need_mb"]:
-            raise AIError("gpu_busy", "GPU %s 여유 %dMB < 필요 %dMB" % (CONF["gpu"], free, CONF["need_mb"]))
+        gpu = self._pick_gpu()
 
         os.makedirs(RUN_DIR, mode=0o700, exist_ok=True)
         os.chmod(RUN_DIR, 0o700)
@@ -161,12 +155,12 @@ class Llama:
         t0 = time.time()
         # llama-server 는 ~/bench 에서 빌드해 라이브러리 경로(RPATH)가 그 폴더로 박혀 있다. 이 폴더의 라이브러리를 쓰게 한다
         lib = os.path.dirname(SERVER_BIN)
-        env_ = dict(os.environ, CUDA_VISIBLE_DEVICES=CONF["gpu"],
+        env_ = dict(os.environ, CUDA_VISIBLE_DEVICES=gpu,
                     LD_LIBRARY_PATH=lib + (":" + os.environ["LD_LIBRARY_PATH"] if os.environ.get("LD_LIBRARY_PATH") else ""))
         self.proc = subprocess.Popen(cmd, env=env_,
                                      stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)
         logf.close()
-        log("llama-server 시작 pid %d (GPU %s)" % (self.proc.pid, CONF["gpu"]))
+        log("llama-server 시작 pid %d (GPU %s)" % (self.proc.pid, gpu))
         while True:
             if self.proc.poll() is not None:
                 code, self.proc = self.proc.returncode, None
@@ -181,6 +175,25 @@ class Llama:
                 self._stop("로딩 제한시간 초과")
                 raise AIError("timeout", "모델 로딩이 제한시간 안에 끝나지 않음")
             time.sleep(0.3)
+
+    def _pick_gpu(self):
+        """GPUS 순서대로 확인해 처음으로 쓸 수 있는 GPU 번호. 모두 안 되면 gpu_busy (2026-12-12 사용자 결정: 0번 먼저, 안 되면 1번)"""
+        busy = []
+        for gpu in GPUS:
+            try:
+                others, free = gpu_state(gpu)
+            except Exception as e:
+                busy.append("GPU %s nvidia-smi 실패 %r" % (gpu, e))
+                continue
+            if CONF["gpu_policy"] == "strict" and others:
+                busy.append("GPU %s 다른 프로세스 사용 중 (%s)" % (gpu, ", ".join("pid %d %dMB" % o for o in others)))
+            elif free < CONF["need_mb"]:
+                busy.append("GPU %s 여유 %dMB < 필요 %dMB" % (gpu, free, CONF["need_mb"]))
+            else:
+                if busy:
+                    log("다른 GPU 사용: " + " / ".join(busy))
+                return gpu
+        raise AIError("gpu_busy", " / ".join(busy))
 
     def _stop(self, why):
         if self.proc is None:

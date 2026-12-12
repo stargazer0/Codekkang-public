@@ -515,6 +515,8 @@ async def grade_coursework(snapshot, code, *, save_evidence=None):
         graded["verdict"] = "오류"
     graded["concepts_to_review"] = [x for x in result["concepts_to_review"]
                                     if isinstance(x, dict) and x.get("concept") in snapshot["concept_list"]]
+    if isinstance(result.get("requirements"), list):
+        graded["requirements"] = result["requirements"]
     graded["fixed_code"] = ""
     if result["fixed_code"].strip():
         try:

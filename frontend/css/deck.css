@@ -827,13 +827,13 @@ body[data-theme="night"] .level-pick-desc, body[data-theme="night"] .level-pick-
 
 /* ---- 개념 퀴즈(스피치) 지난 답변 기록 ---- */
 .speech-history { margin-top: 16px; text-align: left; }
-.speech-history-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.speech-history-list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
 .speech-history-list details { border: 2px solid var(--xp-line, #9fb3d9); background: rgba(255, 255, 255, .6); }
 .speech-history-list summary { display: flex; gap: 10px; align-items: center; padding: 6px 10px; cursor: pointer; }
 .sh-date { font-size: 12.5px; color: var(--text-dim, #5b6478); flex: none; }
 .sh-score { flex: none; min-width: 44px; }
 .sh-preview { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; }
-.sh-body { padding: 4px 12px 10px; font-size: 13.5px; }
+.sh-body { padding: 4px 12px 10px; font-size: 13.5px; overflow-wrap: anywhere; }
 .sh-answer { white-space: pre-wrap; margin: 4px 0 8px; padding: 8px; background: rgba(36, 94, 219, .06); }
 .sh-fix ul { margin: 4px 0 0; padding-left: 18px; }
 body[data-theme="night"] .speech-history-list details { background: #1f2740; border-color: #3a4a78; }

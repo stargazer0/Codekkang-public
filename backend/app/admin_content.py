@@ -110,11 +110,12 @@ def content_items(cursor, kind: Kind, defaults=None):
     if defaults is None:
         defaults = _defaults(cursor, kind)
     items = {item["id"]: item for item in defaults}
-    cursor.execute("SELECT item_id, document FROM admin_content WHERE kind=%s ORDER BY item_id", (kind,))
+    cursor.execute("SELECT item_id, document FROM admin_content WHERE kind=%s ORDER BY edited_at, item_id", (kind,))
     for key, raw in cursor.fetchall():
         if raw is None:
             items.pop(key, None)
         else:
+            items.pop(key, None)
             items[key] = json.loads(raw)
     return list(items.values())
 
@@ -134,6 +135,8 @@ def write_item(cursor, kind: Kind, key: str | None, body: ContentItem | None):
         size = len(items) + int(key is None) - int(body is None)
         if not 1 <= size <= 100:
             raise HTTPException(422, "수준 테스트는 1~100문항이어야 해요.")
+    if body is None and ((kind == "concepts" and len(items) <= 4) or (kind == "quiz" and len(items) <= 1)):
+        raise HTTPException(409, "하루 3제를 위해 기본 개념 4개와 퀴즈 1개 이상이 필요해요.")
     if isinstance(body, Concept) and any(i != key and item["term"].casefold() == body.term.casefold()
                                          for i, item in items.items()):
         raise HTTPException(409, "같은 이름의 개념이 있어요.")

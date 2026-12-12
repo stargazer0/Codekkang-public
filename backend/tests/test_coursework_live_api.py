@@ -46,6 +46,8 @@ def test_live_generate_grade_retry_and_replay(monkeypatch, cursor):
     ai = coursework.coursework_ai
     monkeypatch.setenv("CODEGANG_COURSEWORK_ENABLED", "1")
     monkeypatch.setattr(coursework, "transaction", transaction)
+    monkeypatch.setattr(coursework, "_lock_owner", lambda *args: SimpleNamespace(id=31))
+    monkeypatch.setattr(coursework.study, "record", lambda *args, **kwargs: {})
     monkeypatch.setattr(coursework, "current_learner", lambda *args, **kwargs: SimpleNamespace(id=31))
     monkeypatch.setattr(coursework, "_concept_titles", lambda *args: ["함수"])
     monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(
@@ -65,7 +67,9 @@ def test_live_generate_grade_retry_and_replay(monkeypatch, cursor):
         status, evidence = cursor.execute("SELECT status,test_result FROM codegang.problem_attempts").fetchone()
         assert status == "FAILED" and json.loads(evidence)["passed"] == 1
         retry = client.post(submit, json={"code": partial})
-        assert retry.json()["assignment"]["grade"] == {"score": 30, "verdict": "오류", "feedback": "통과"}
+        grade = retry.json()["assignment"]["grade"]
+        assert (grade["score"], grade["verdict"], grade["feedback"]) == (30, "오류", "통과")
+        assert sum(c["points"] for c in grade["criteria"]) == 30
 
         # Interrupt the next worker after its claim. Only its exact answer may resume the active lease.
         digest = sha256(correct.encode()).digest()

@@ -73,3 +73,12 @@ python backend/migrations/provision_demo.py --check
 ```
 
 검사용 릴리스는 `--manifest path/to/manifest.json`으로 지정합니다. 오프라인 검사는 파일 형식과 참조 관계를 확인합니다. 실제 발행 단계는 DB에 이미 등록된 동일 버전의 내용까지 비교합니다.
+
+
+## 학습 서비스 v0.5
+
+버전 15는 `017_study.sql`과 `portal_admin.sql`, `portal_words.sql`, `portal_practice.sql`을 한 마이그레이션 잠금 아래 적용합니다. 기존 계정은 모두 일반 회원으로 유지하며 가입일이 기록되지 않은 계정은 가입일을 비워 둡니다. 과거 배정 프로젝트 풀이 중 시각이 있는 기록은 통계에 포함합니다. 과거 보상과 출석은 소급 적용하지 않습니다.
+
+`study_events`의 시각과 학습 날짜는 한국 시간입니다. 계정·관리자 감사 로그의 시각은 UTC입니다. 학습 기록, 일별 합계, 경험치와 호칭은 학습자별 잠금을 잡은 같은 트랜잭션에서 변경합니다. 기존 `codegang`의 AI 저장소 연결과 출제 버전은 유지합니다.
+
+전용 CI Compose 스택의 신규 설치에서 `python -m backend.tests.words_flow`와 `python -m backend.tests.portal_flow`로 재로그인, 오답 기록, 동시 제출과 운영 권한을 검증합니다. 두 검사는 임시 회원을 만들며 운영 DB에서 실행하지 않습니다.

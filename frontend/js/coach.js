@@ -63,7 +63,7 @@ async function renderPlan() {
           <div class="coach-level-title">${R.overall === null ? "아직 판단할 기록이 없어요" : `종합 점수 ${R.overall}점`}</div>
           <div class="room-note">판단 근거: ${escapeHtml(R.level_source)}${R.weakest ? ` · 가장 보완할 부분: <strong>${escapeHtml(R.weakest)}</strong>` : ""}</div>
           <div class="coach-level-actions">
-            <button class="btn ${R.needs_placement ? "btn-submit" : "btn-secondary"}" type="button" data-act="placement">${R.needs_placement ? "레벨 테스트 보기 (3분)" : "레벨 테스트 다시 보기"}</button>
+            <button class="btn ${R.needs_placement ? "btn-submit" : "btn-secondary"}" type="button" data-act="placement">${R.needs_placement ? "레벨 테스트 보기 (3분)" : "수준 변경 안내"}</button>
           </div>
           <div class="level-box" data-role="level-box"></div>
         </div>
@@ -96,17 +96,10 @@ async function renderPlan() {
       </section>
 
       <section class="coach-code card">
-        <div class="room-card-title">가상 프로젝트 코드 채점 <small class="text-dim">어려운 프로젝트·큰 과제일수록 가중치가 커요</small></div>
-        ${R.project_code.projects.length ? `
-          <p class="room-note">과제 점수 = 통과 100점 − 힌트 단계당 15점 − 통과 전 실패 1회당 8점(최대 32점) · 미통과는 맞힌 테스트 비율 × 50점<br>가중치 = 과제 EXP × 프로젝트 난이도(하 1 · 중 2 · 상 3)</p>
-          <div class="code-score-list">${R.project_code.projects.map(p => `
-            <details class="code-score">
-              <summary><span>${escapeHtml(p.title)} ${levelBadge({ 하: 1, 중: 2, 상: 3 }[p.level], "")}</span><strong>${p.score}점</strong></summary>
-              <table><thead><tr><th>과제</th><th>점수</th><th>가중치</th><th>힌트</th><th>실패</th></tr></thead>
-              <tbody>${p.tasks.map(t => `<tr><td>${t.passed ? "✓" : "·"} ${escapeHtml(t.title)}</td><td>${t.score}</td><td>×${t.weight}</td><td>${t.hints}</td><td>${t.fails}</td></tr>`).join("")}</tbody></table>
-            </details>`).join("")}</div>
-          <div class="code-score-total">프로젝트 가중 코드 점수 <strong>${R.project_code.score}점</strong>${R.lesson_score !== null && R.lesson_score !== undefined ? ` · 레슨 과제 ${R.lesson_score}점 (코드 점수 = 프로젝트 70% + 레슨 30%)` : ""}</div>`
-        : '<p class="room-note">아직 가상 프로젝트 과제를 제출한 기록이 없어요. 과제를 제출하면 코드 채점 결과가 수준 판정에 반영돼요.</p>'}
+        <div class="room-card-title">최근 코드 과제 채점</div>
+        ${R.code_attempts?.length ? R.code_attempts.map(t =>
+          `<p class="room-note">${escapeHtml(t.title)} · ${Number(t.score)}점</p>`).join("")
+          : '<p class="room-note">코드 과제를 제출하면 최근 채점 결과가 여기에 표시돼요.</p>'}
       </section>
     </div>`;
   view.querySelector('[data-act="placement"]').addEventListener("click", () => openPlacement(true));
@@ -289,7 +282,7 @@ async function submitPlacement(body) {
     });
     body.querySelector('[data-act="go"]').addEventListener("click", () => {
       closePlacement(false);
-      const first = res.recommend.actions.find(a => a.open) || { open: { tab: "tab-nav-daily" } };
+      const first = (res.recommend.actions || []).find(a => a.open) || { open: { tab: "tab-nav-daily" } };
       runCoachAction(first);
     });
     if (document.getElementById("pane-coach").classList.contains("active")) renderCoach();
@@ -485,7 +478,7 @@ async function gradeSpeech(view, T, btn) {
     box.innerHTML = `
       <div class="speech-result">
         <div class="speech-score grade-${R.grade}">
-          <strong>${R.score}</strong><small>/ 100 · ${R.grade}</small>
+          <strong>${R.score}</strong><small>/ 100 · ${R.grade} · ${R.engine === "rule" ? "규칙 기반" : "AI"}</small>
           ${R.best_before !== null && R.best_before !== undefined ? `<span>${R.score > R.best_before ? `▲ 지난 최고 ${R.best_before}점보다 올랐어요!` : `지난 최고 ${R.best_before}점`}</span>` : "<span>첫 도전!</span>"}
         </div>
         <div class="speech-breakdown">${Object.values(R.breakdown).map(b => `

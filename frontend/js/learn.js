@@ -117,7 +117,7 @@ function openAddWord({ term = "", source = "" } = {}) {
           term: termEl.value.trim(), meaning: meanEl.value.trim(), note: noteEl.value.trim(), source: form.dataset.source || ""
         } });
         modal.classList.remove("open");
-        showToast(`'${escapeHtml(res.word.term)}'을(를) 내 단어장에 넣었어요! 개념 단어장 > 내 단어에서 외워요.`, "success");
+        showToast(`'${escapeHtml(res.word.term)}'을(를) 내 단어장에 넣었어요! ${res.generated ? "AI가 작성한 뜻을 확인해 주세요." : "개념 단어장 > 내 단어에서 외워요."}`, "success");
         // 단어장에서 바로 보이게 '내 단어' 칸으로
         LEARN.vocabFilter = "mine";
         LEARN.vocabIdx = 0;
@@ -280,8 +280,8 @@ function renderQuizCard(box, quiz, { label = "", answered = null, onAnswer, open
   if (answered) reveal(answered.choice, answered);
 }
 
-async function checkQuiz(ref, choice) {
-  const res = await api("/api/quiz/check", { method: "POST", body: { ref, choice } });
+async function checkQuiz(ref, choice, revision) {
+  const res = await api("/api/quiz/check", { method: "POST", body: { ref, choice, revision } });
   applyRewardResponse(res, res.first_clear ? "퀴즈 첫 정답!" : null);
   if (!res.correct) loadWrongNotes();
   return res;
@@ -338,7 +338,7 @@ function mountCodeRunner(box, code, { title = "핵심 코드", note = "코드를
 }
 
 function draftKey(taskId) {
-  return `pystep_draft_${taskId}`;
+  return `pystep_${APP_CONFIG.USE_MOCK ? "mock" : "live"}_${STATE.user.id}_draft_${taskId}`;
 }
 
 // 코드 과제: 예시 테스트 + 숨은 테스트로 채점, 첫 통과 보상
@@ -456,10 +456,10 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
           ? `'${task.title}'에서 ${res.concept} 문제가 났어요. ${res.line ? `${res.line}번째 줄부터 ` : ""}값을 하나씩 print 해서 따라가 봐요.`
           : `'${task.title}' — 기대값과 내 결과가 다른 첫 테스트를 손으로 따라가 보세요. 빈 입력도 꼭 확인!`, { show: false });
       }
+      applyRewardResponse(res, res.first_clear ? "과제 첫 통과 보상!" : null);
       if (res.passed) {
         CcleCcleUI.clearError(textarea);
         CcleCcleUI.fx.good(box, res.first_clear ? `통과! ${formatRewards(res.rewards)}` : "통과!");
-        applyRewardResponse(res, res.first_clear ? "과제 첫 통과 보상!" : null);
         task.cleared = true;
         box.querySelector('[data-role="tag"]').innerHTML = rewardTag();
         if (res.project_completed) {
@@ -547,7 +547,7 @@ function renderDaily() {
       answered: it.result,
       open: it.open,
       onAnswer: async (choice) => {
-        const res = await api("/api/daily/answer", { method: "POST", body: { idx: it.idx, choice } });
+        const res = await api("/api/daily/answer", { method: "POST", body: { idx: it.idx, choice, date: d.date, revision: it.revision } });
         it.result = { choice, correct: res.correct, answer: res.answer, explain: res.explain };
         applyRewardResponse(res, res.completed ? "하루 3제 완주!" : null);
         if (res.completed) {
@@ -576,6 +576,10 @@ window.addEventListener("kkang:api", (e) => {
   added.forEach(w => showToast(w.is_new || w.wrong_count <= 1
     ? `틀린 개념 <strong>${escapeHtml(w.term)}</strong>을(를) 개념 단어장에 담았어요`
     : `<strong>${escapeHtml(w.term)}</strong> · ${w.wrong_count}번째 틀렸어요. 단어장 틀린 개념에서 복습해요`, "info", 4500));
+  if (LEARN.vocabMode === "quiz" && LEARN.vocab) {
+    api("/api/vocab").then(data => { LEARN.vocab = data; }).catch(() => {});
+    return;
+  }
   LEARN.vocab = null;   // 다음에 열 때 새로 불러온다
   const pane = document.getElementById("pane-vocab");
   if (pane && pane.classList.contains("active")) loadVocab(true);
@@ -602,12 +606,14 @@ function isDue(w) {
   return !w.progress || (w.progress.next_review || "") <= LEARN.vocab.today;
 }
 
-// '다시보기'로 모아 둔 헷갈리는 단어 (아이디별 · 이 브라우저에 저장). '외웠어요'를 누르면 빠진다
+// '다시보기'로 모아 둔 헷갈리는 단어 (서버에 저장, 체험 모드만 브라우저에 저장). '외웠어요'를 누르면 빠진다
 const vocabAgainKey = () => `kkang_vocab_again_${(STATE.user && STATE.user.username) || "guest"}`;
 function vocabAgainIds() {
+  if (!APP_CONFIG.USE_MOCK) return (LEARN.vocab?.words || []).filter(w => w.progress?.box === 1).map(w => w.id);
   try { return JSON.parse(localStorage.getItem(vocabAgainKey())) || []; } catch (e) { return []; }
 }
 function setVocabAgain(id, on) {
+  if (!APP_CONFIG.USE_MOCK) return;
   const ids = new Set(vocabAgainIds());
   if (on) ids.add(id); else ids.delete(id);
   try { localStorage.setItem(vocabAgainKey(), JSON.stringify([...ids])); } catch (e) { /* 저장 못 해도 이번 화면에서는 동작 */ }
@@ -922,7 +928,7 @@ function renderLesson(mode) {
         label: `퀴즈 ${i + 1}`,
         note: q.cleared ? "✓ 맞힌 문제" : "",
         onAnswer: async (choice) => {
-          const res = await checkQuiz(q.ref, choice);
+          const res = await checkQuiz(q.ref, choice, q.revision);
           if (res.correct && !q.cleared) {
             q.cleared = true;
             view.querySelector('[data-step="quiz"]').textContent = lessonSteps(mode, L)[4][1];
@@ -2323,6 +2329,8 @@ function renderCourseQuiz(box, C) {
     controls.forEach(c => { c.disabled = true; });
     try {
       const res = await api(`/api/projects/${encodeURIComponent(C.id)}/quiz`, { method: "POST", body: { questionId: q.id, answer } });
+      applyRewardResponse(res);
+      loadHome();
       C.progress = res.progress;
       const finished = res.progress.completed >= res.progress.total;
       // 정답이면 다음으로 가는 버튼만, 오답이면 닫기 전까지 남는 메모지 (아래 해설 칸 없음)

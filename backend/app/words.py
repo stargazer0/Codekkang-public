@@ -134,18 +134,25 @@ def require_word(words, word_id):
 def save_status(cursor, user_id, word, status):
     word_id = word["id"]
     if word_id.startswith(("managed-", "missed-", "mine-")):
+        cursor.execute("SELECT 1 FROM word_cards WHERE user_id=%s AND word_id=%s", (user_id, word_id))
+        if cursor.fetchone():
+            cursor.execute("UPDATE word_cards SET status=%s WHERE user_id=%s AND word_id=%s",
+                           (status, user_id, word_id))
+            return
         category = word_id.split("-", 1)[0]
         cursor.execute("""
             INSERT INTO word_cards(user_id,word_id,category,term,meaning,note,source,status)
             VALUES (%s,%s,%s,%s,%s,'','',%s)
-            ON DUPLICATE KEY UPDATE status=VALUES(status)
         """, (user_id, word_id, category, word["term"], word["meaning"], status))
     else:
-        if not word["progress"] and not vocabulary_term(cursor, word_id):
+        if word["progress"]:
+            cursor.execute("UPDATE user_vocabulary SET status=%s WHERE user_id=%s AND concept_id=%s",
+                           (status, user_id, word_id))
+            return
+        if not vocabulary_term(cursor, word_id):
             raise HTTPException(404, "단어를 찾을 수 없어요.")
         cursor.execute("""
             INSERT INTO user_vocabulary(user_id, concept_id, status) VALUES (%s,%s,%s)
-            ON DUPLICATE KEY UPDATE status=VALUES(status)
         """, (user_id, word_id, status))
 
 

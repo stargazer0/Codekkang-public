@@ -335,6 +335,8 @@
       btn.disabled = true;
       try {
         const next = await api(`/api/studio/${encodeURIComponent(project.id)}/steps/${current.number}/submit`, { method: "POST", body: { code: area.value } });
+        loadUserProfile();
+        loadHome();
         const passed = next.steps.find(s => s.number === current.number).passed;
         if (passed && window.CcleCcleUI && CcleCcleUI.fx) CcleCcleUI.fx.nice(view, "통과!");
         openStudio(next);
@@ -426,6 +428,8 @@
       btn.disabled = true;
       try {
         await api(`/api/coursework/${encodeURIComponent(a.id)}/submit`, { method: "POST", body: { code: area.value } });
+        loadUserProfile();
+        loadHome();
         renderCoursework(box);
       } catch (err) {
         btn.disabled = false;

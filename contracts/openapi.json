@@ -3,6 +3,30 @@
     "schemas": {
       "Account": {
         "properties": {
+          "created_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "is_admin": {
+            "title": "Is Admin",
+            "type": "boolean"
+          },
+          "nickname": {
+            "title": "Nickname",
+            "type": "string"
+          },
           "projectSlug": {
             "anyOf": [
               {
@@ -14,16 +38,63 @@
             ],
             "title": "Projectslug"
           },
+          "role": {
+            "enum": [
+              "user",
+              "admin"
+            ],
+            "title": "Role",
+            "type": "string"
+          },
           "username": {
             "title": "Username",
             "type": "string"
           }
         },
         "required": [
+          "id",
           "username",
-          "projectSlug"
+          "projectSlug",
+          "nickname",
+          "role",
+          "is_admin",
+          "created_at"
         ],
         "title": "Account",
+        "type": "object"
+      },
+      "AddWord": {
+        "additionalProperties": false,
+        "properties": {
+          "meaning": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Meaning",
+            "type": "string"
+          },
+          "note": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Note",
+            "type": "string"
+          },
+          "source": {
+            "default": "",
+            "maxLength": 512,
+            "title": "Source",
+            "type": "string"
+          },
+          "term": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term"
+        ],
+        "title": "AddWord",
         "type": "object"
       },
       "AnswerSubmission": {
@@ -228,6 +299,27 @@
         "title": "Attribution",
         "type": "object"
       },
+      "Buddy": {
+        "additionalProperties": false,
+        "properties": {
+          "color": {
+            "enum": [
+              "cheese",
+              "lemon",
+              "peach",
+              "sky",
+              "mint"
+            ],
+            "title": "Color",
+            "type": "string"
+          }
+        },
+        "required": [
+          "color"
+        ],
+        "title": "Buddy",
+        "type": "object"
+      },
       "CheckForm": {
         "properties": {
           "attribution": {
@@ -387,7 +479,42 @@
         "title": "CodeSubmission",
         "type": "object"
       },
-      "Concept": {
+      "Concept-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "default": "",
+            "maxLength": 30,
+            "title": "Category",
+            "type": "string"
+          },
+          "example": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Example",
+            "type": "string"
+          },
+          "meaning": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Meaning",
+            "type": "string"
+          },
+          "term": {
+            "maxLength": 60,
+            "minLength": 1,
+            "title": "Term",
+            "type": "string"
+          }
+        },
+        "required": [
+          "term",
+          "meaning"
+        ],
+        "title": "Concept",
+        "type": "object"
+      },
+      "Concept-Output": {
         "properties": {
           "definition": {
             "title": "Definition",
@@ -424,6 +551,31 @@
           "items"
         ],
         "title": "ConceptDictionary",
+        "type": "object"
+      },
+      "Correction": {
+        "properties": {
+          "line": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Line"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "reason"
+        ],
+        "title": "Correction",
         "type": "object"
       },
       "CourseworkAssignment": {
@@ -541,9 +693,35 @@
       },
       "CourseworkGrade": {
         "properties": {
+          "better_approach": {
+            "default": "",
+            "title": "Better Approach",
+            "type": "string"
+          },
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/Criterion-Output"
+            },
+            "title": "Criteria",
+            "type": "array"
+          },
           "feedback": {
             "title": "Feedback",
             "type": "string"
+          },
+          "missing_concepts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Missing Concepts",
+            "type": "array"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/Requirement"
+            },
+            "title": "Requirements",
+            "type": "array"
           },
           "score": {
             "maximum": 100.0,
@@ -559,6 +737,13 @@
             ],
             "title": "Verdict",
             "type": "string"
+          },
+          "wrong_lines": {
+            "items": {
+              "$ref": "#/components/schemas/Correction"
+            },
+            "title": "Wrong Lines",
+            "type": "array"
           }
         },
         "required": [
@@ -567,6 +752,57 @@
           "feedback"
         ],
         "title": "CourseworkGrade",
+        "type": "object"
+      },
+      "Criterion-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Item",
+            "type": "string"
+          },
+          "points": {
+            "maximum": 100.0,
+            "minimum": 0.0,
+            "title": "Points",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "item",
+          "points"
+        ],
+        "title": "Criterion",
+        "type": "object"
+      },
+      "Criterion-Output": {
+        "properties": {
+          "item": {
+            "title": "Item",
+            "type": "string"
+          },
+          "max_points": {
+            "title": "Max Points",
+            "type": "integer"
+          },
+          "points": {
+            "title": "Points",
+            "type": "integer"
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item",
+          "points",
+          "max_points",
+          "reason"
+        ],
+        "title": "Criterion",
         "type": "object"
       },
       "CriterionScore": {
@@ -595,6 +831,82 @@
           "maxPoints"
         ],
         "title": "CriterionScore",
+        "type": "object"
+      },
+      "Daily": {
+        "additionalProperties": false,
+        "properties": {
+          "choice": {
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Choice",
+            "type": "integer"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "maxLength": 10,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "idx": {
+            "maximum": 2.0,
+            "minimum": 0.0,
+            "title": "Idx",
+            "type": "integer"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "required": [
+          "choice",
+          "idx"
+        ],
+        "title": "Daily",
+        "type": "object"
+      },
+      "Design": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "items": {
+              "type": "integer"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "title": "Choices",
+            "type": "array"
+          },
+          "flow": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "title": "Flow",
+            "type": "array"
+          }
+        },
+        "required": [
+          "choices",
+          "flow"
+        ],
+        "title": "Design",
         "type": "object"
       },
       "DictionaryEntry": {
@@ -727,6 +1039,29 @@
         "title": "Example",
         "type": "object"
       },
+      "Explain": {
+        "additionalProperties": false,
+        "properties": {
+          "func": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Func",
+            "type": "string"
+          },
+          "text": {
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "func",
+          "text"
+        ],
+        "title": "Explain",
+        "type": "object"
+      },
       "Explanation": {
         "properties": {
           "id": {
@@ -782,6 +1117,20 @@
           "starterCode"
         ],
         "title": "FunctionQuiz",
+        "type": "object"
+      },
+      "Generate": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "default": 0,
+            "maximum": 3.0,
+            "minimum": 0.0,
+            "title": "Level",
+            "type": "integer"
+          }
+        },
+        "title": "Generate",
         "type": "object"
       },
       "GenerateRequest": {
@@ -889,7 +1238,36 @@
         "title": "HealthStatus",
         "type": "object"
       },
-      "Hint": {
+      "Hint-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "maximum": 2.0,
+            "minimum": 1.0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "scope": {
+            "const": "task",
+            "title": "Scope",
+            "type": "string"
+          },
+          "target_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Target Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "scope",
+          "target_id",
+          "level"
+        ],
+        "title": "Hint",
+        "type": "object"
+      },
+      "Hint-Output": {
         "properties": {
           "hint": {
             "title": "Hint",
@@ -937,6 +1315,32 @@
           "interest"
         ],
         "title": "InterestPreference",
+        "type": "object"
+      },
+      "Level": {
+        "additionalProperties": false,
+        "properties": {
+          "level": {
+            "maximum": 3.0,
+            "minimum": 1.0,
+            "title": "Level",
+            "type": "integer"
+          },
+          "source": {
+            "default": "self",
+            "enum": [
+              "self",
+              "placement_skip",
+              "suggestion"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "level"
+        ],
+        "title": "Level",
         "type": "object"
       },
       "LeveledProject": {
@@ -990,7 +1394,7 @@
           "quiz": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Quiz"
+                "$ref": "#/components/schemas/Quiz-Output"
               },
               {
                 "$ref": "#/components/schemas/FunctionQuiz"
@@ -1003,7 +1407,7 @@
             "type": "string"
           },
           "step": {
-            "$ref": "#/components/schemas/Step"
+            "$ref": "#/components/schemas/Step-Output"
           },
           "stepNumber": {
             "title": "Stepnumber",
@@ -1055,6 +1459,44 @@
         "title": "LoginRequest",
         "type": "object"
       },
+      "Memo": {
+        "additionalProperties": false,
+        "properties": {
+          "memo": {
+            "maxLength": 2000,
+            "title": "Memo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "memo"
+        ],
+        "title": "Memo",
+        "type": "object"
+      },
+      "PasswordChange": {
+        "additionalProperties": false,
+        "properties": {
+          "current_password": {
+            "maxLength": 256,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChange",
+        "type": "object"
+      },
       "PastProject": {
         "properties": {
           "slug": {
@@ -1076,6 +1518,57 @@
           "title"
         ],
         "title": "PastProject",
+        "type": "object"
+      },
+      "Placement": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Answer",
+            "type": "integer"
+          },
+          "code": {
+            "default": "",
+            "maxLength": 2000,
+            "title": "Code",
+            "type": "string"
+          },
+          "level": {
+            "enum": [
+              "하",
+              "중",
+              "상"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Options",
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "options",
+          "answer",
+          "level"
+        ],
+        "title": "Placement",
         "type": "object"
       },
       "PlacementForm": {
@@ -1128,9 +1621,31 @@
             "title": "Choices",
             "type": "array"
           },
+          "code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Code"
+          },
           "id": {
             "title": "Id",
             "type": "string"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Level"
           },
           "prompt": {
             "title": "Prompt",
@@ -1238,6 +1753,23 @@
         "title": "PlacementSubmission",
         "type": "object"
       },
+      "Profile": {
+        "additionalProperties": false,
+        "properties": {
+          "nickname": {
+            "maxLength": 32,
+            "minLength": 1,
+            "pattern": "^[^\\x00-\\x1f\\x7f]+$",
+            "title": "Nickname",
+            "type": "string"
+          }
+        },
+        "required": [
+          "nickname"
+        ],
+        "title": "Profile",
+        "type": "object"
+      },
       "Progress": {
         "properties": {
           "completed": {
@@ -1304,7 +1836,7 @@
           "quiz": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Quiz"
+                "$ref": "#/components/schemas/Quiz-Output"
               },
               {
                 "$ref": "#/components/schemas/FunctionQuiz"
@@ -1317,7 +1849,7 @@
             "type": "string"
           },
           "step": {
-            "$ref": "#/components/schemas/Step"
+            "$ref": "#/components/schemas/Step-Output"
           },
           "stepNumber": {
             "title": "Stepnumber",
@@ -1375,7 +1907,7 @@
         "title": "QuestionRef",
         "type": "object"
       },
-      "Quiz": {
+      "Quiz-Output": {
         "properties": {
           "choices": {
             "items": {
@@ -1412,12 +1944,84 @@
       },
       "QuizResult": {
         "properties": {
+          "attendance": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attendance"
+          },
           "correct": {
             "title": "Correct",
             "type": "boolean"
           },
+          "new_badges": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "New Badges"
+          },
           "progress": {
             "$ref": "#/components/schemas/Progress"
+          },
+          "rewards": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rewards"
+          },
+          "streak_update": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Streak Update"
+          },
+          "user": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User"
+          },
+          "vocab_added": {
+            "anyOf": [
+              {
+                "items": {},
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vocab Added"
           }
         },
         "required": [
@@ -1616,6 +2220,19 @@
             ],
             "title": "Interest"
           },
+          "nickname": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nickname"
+          },
           "password": {
             "maxLength": 128,
             "minLength": 8,
@@ -1637,6 +2254,24 @@
         "title": "RegisterRequest",
         "type": "object"
       },
+      "Requirement": {
+        "properties": {
+          "met": {
+            "title": "Met",
+            "type": "boolean"
+          },
+          "text": {
+            "title": "Text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text",
+          "met"
+        ],
+        "title": "Requirement",
+        "type": "object"
+      },
       "Review": {
         "properties": {
           "groups": {
@@ -1656,7 +2291,7 @@
       "ReviewGroup": {
         "properties": {
           "concept": {
-            "$ref": "#/components/schemas/Concept"
+            "$ref": "#/components/schemas/Concept-Output"
           },
           "items": {
             "items": {
@@ -1759,6 +2394,85 @@
         "title": "ReviewItem",
         "type": "object"
       },
+      "ReviewWord": {
+        "additionalProperties": false,
+        "properties": {
+          "known": {
+            "title": "Known",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "known"
+        ],
+        "title": "ReviewWord",
+        "type": "object"
+      },
+      "RoleChange": {
+        "additionalProperties": false,
+        "properties": {
+          "is_admin": {
+            "title": "Is Admin",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "is_admin"
+        ],
+        "title": "RoleChange",
+        "type": "object"
+      },
+      "Rubric": {
+        "additionalProperties": false,
+        "properties": {
+          "criteria": {
+            "items": {
+              "$ref": "#/components/schemas/Criterion-Input"
+            },
+            "maxItems": 30,
+            "minItems": 1,
+            "title": "Criteria",
+            "type": "array"
+          },
+          "level": {
+            "enum": [
+              "초급",
+              "중급",
+              "고급"
+            ],
+            "title": "Level",
+            "type": "string"
+          },
+          "target": {
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "target",
+          "level",
+          "criteria"
+        ],
+        "title": "Rubric",
+        "type": "object"
+      },
+      "Run": {
+        "properties": {
+          "code": {
+            "maxLength": 6500,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "Run",
+        "type": "object"
+      },
       "SaveVocabulary": {
         "additionalProperties": false,
         "properties": {},
@@ -1827,6 +2541,36 @@
         "title": "SetVocabularyStatus",
         "type": "object"
       },
+      "Speech": {
+        "additionalProperties": false,
+        "properties": {
+          "duration_sec": {
+            "default": 0,
+            "maximum": 86400.0,
+            "minimum": 0.0,
+            "title": "Duration Sec",
+            "type": "integer"
+          },
+          "topic_id": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Topic Id",
+            "type": "string"
+          },
+          "transcript": {
+            "maxLength": 4000,
+            "minLength": 2,
+            "title": "Transcript",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic_id",
+          "transcript"
+        ],
+        "title": "Speech",
+        "type": "object"
+      },
       "StartRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1860,7 +2604,29 @@
         "title": "StartedProject",
         "type": "object"
       },
-      "Step": {
+      "Step-Input": {
+        "additionalProperties": false,
+        "properties": {
+          "step": {
+            "enum": [
+              "brief",
+              "blueprint",
+              "code",
+              "core",
+              "tasks",
+              "final"
+            ],
+            "title": "Step",
+            "type": "string"
+          }
+        },
+        "required": [
+          "step"
+        ],
+        "title": "Step",
+        "type": "object"
+      },
+      "Step-Output": {
         "properties": {
           "code": {
             "title": "Code",
@@ -1885,7 +2651,7 @@
           "vocabulary": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/Concept"
+                "$ref": "#/components/schemas/Concept-Output"
               },
               {
                 "type": "null"
@@ -2142,47 +2908,51 @@
         "title": "StudioStep",
         "type": "object"
       },
-      "Submission": {
+      "Suspension": {
         "additionalProperties": false,
         "properties": {
-          "answer": {
-            "maxLength": 4000,
+          "days": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Days"
+          },
+          "reason": {
+            "maxLength": 200,
             "minLength": 1,
-            "title": "Answer",
+            "title": "Reason",
             "type": "string"
-          },
-          "projectSlug": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Projectslug",
-            "type": "string"
-          },
-          "questionId": {
-            "maxLength": 64,
-            "minLength": 1,
-            "title": "Questionid",
-            "type": "string"
-          },
-          "submissionKey": {
-            "format": "uuid",
-            "title": "Submissionkey",
-            "type": "string"
-          },
-          "version": {
-            "maximum": 4294967295.0,
-            "minimum": 1.0,
-            "title": "Version",
-            "type": "integer"
           }
         },
         "required": [
-          "projectSlug",
-          "version",
-          "questionId",
-          "answer",
-          "submissionKey"
+          "days",
+          "reason"
         ],
-        "title": "Submission",
+        "title": "Suspension",
+        "type": "object"
+      },
+      "Title": {
+        "additionalProperties": false,
+        "properties": {
+          "title_id": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title Id"
+          }
+        },
+        "title": "Title",
         "type": "object"
       },
       "UnavailableStatus": {
@@ -2245,6 +3015,33 @@
         "title": "ValidationError",
         "type": "object"
       },
+      "Visibility": {
+        "additionalProperties": false,
+        "properties": {
+          "hidden": {
+            "title": "Hidden",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "hidden"
+        ],
+        "title": "Visibility",
+        "type": "object"
+      },
       "Vocabulary": {
         "properties": {
           "items": {
@@ -2282,6 +3079,141 @@
         ],
         "title": "VocabularyStatusResult",
         "type": "object"
+      },
+      "backend__app__admin_content__Quiz": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Answer",
+            "type": "integer"
+          },
+          "concept": {
+            "default": "",
+            "maxLength": 60,
+            "title": "Concept",
+            "type": "string"
+          },
+          "options": {
+            "items": {
+              "maxLength": 1000,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Options",
+            "type": "array"
+          },
+          "question": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Question",
+            "type": "string"
+          }
+        },
+        "required": [
+          "question",
+          "options",
+          "answer"
+        ],
+        "title": "Quiz",
+        "type": "object"
+      },
+      "backend__app__api__explanations__Submission": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "maxLength": 4000,
+            "minLength": 1,
+            "title": "Answer",
+            "type": "string"
+          },
+          "projectSlug": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Projectslug",
+            "type": "string"
+          },
+          "questionId": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Questionid",
+            "type": "string"
+          },
+          "submissionKey": {
+            "format": "uuid",
+            "title": "Submissionkey",
+            "type": "string"
+          },
+          "version": {
+            "maximum": 4294967295.0,
+            "minimum": 1.0,
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "projectSlug",
+          "version",
+          "questionId",
+          "answer",
+          "submissionKey"
+        ],
+        "title": "Submission",
+        "type": "object"
+      },
+      "backend__app__api__practice__Quiz": {
+        "additionalProperties": false,
+        "properties": {
+          "choice": {
+            "maximum": 5.0,
+            "minimum": 0.0,
+            "title": "Choice",
+            "type": "integer"
+          },
+          "ref": {
+            "maxLength": 160,
+            "minLength": 1,
+            "title": "Ref",
+            "type": "string"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "maxLength": 32,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
+          }
+        },
+        "required": [
+          "choice",
+          "ref"
+        ],
+        "title": "Quiz",
+        "type": "object"
+      },
+      "backend__app__api__practice__Submission": {
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "maxLength": 8000,
+            "minLength": 1,
+            "title": "Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "Submission",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -2298,6 +3230,1101 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/admin/audit-logs": {
+      "get": {
+        "operationId": "logs_api_admin_audit_logs_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Logs Api Admin Audit Logs Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Logs"
+      }
+    },
+    "/api/admin/content/{kind}": {
+      "get": {
+        "operationId": "content_api_admin_content__kind__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "concepts",
+                "quiz",
+                "placement",
+                "rubrics"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Content Api Admin Content  Kind  Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Content"
+      },
+      "post": {
+        "operationId": "create_content_api_admin_content__kind__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "concepts",
+                "quiz",
+                "placement",
+                "rubrics"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Concept-Input"
+                  },
+                  {
+                    "$ref": "#/components/schemas/backend__app__admin_content__Quiz"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Placement"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Rubric"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Create Content Api Admin Content  Kind  Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Create Content"
+      }
+    },
+    "/api/admin/content/{kind}/{item_id}": {
+      "delete": {
+        "operationId": "delete_content_api_admin_content__kind___item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "concepts",
+                "quiz",
+                "placement",
+                "rubrics"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Content Api Admin Content  Kind   Item Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Delete Content"
+      },
+      "put": {
+        "operationId": "update_content_api_admin_content__kind___item_id__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "concepts",
+                "quiz",
+                "placement",
+                "rubrics"
+              ],
+              "title": "Kind",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "title": "Item Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/Concept-Input"
+                  },
+                  {
+                    "$ref": "#/components/schemas/backend__app__admin_content__Quiz"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Placement"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Rubric"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Update Content Api Admin Content  Kind   Item Id  Put",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Update Content"
+      }
+    },
+    "/api/admin/stats": {
+      "get": {
+        "operationId": "stats_api_admin_stats_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Stats Api Admin Stats Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Stats"
+      }
+    },
+    "/api/admin/studio-projects": {
+      "get": {
+        "operationId": "studio_projects_api_admin_studio_projects_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Studio Projects Api Admin Studio Projects Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Studio Projects"
+      }
+    },
+    "/api/admin/studio-projects/{project_id}": {
+      "get": {
+        "operationId": "studio_detail_api_admin_studio_projects__project_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Studio Detail Api Admin Studio Projects  Project Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Studio Detail"
+      }
+    },
+    "/api/admin/studio-projects/{project_id}/hide": {
+      "post": {
+        "operationId": "visibility_api_admin_studio_projects__project_id__hide_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Visibility"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Visibility Api Admin Studio Projects  Project Id  Hide Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Visibility"
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "operationId": "users_api_admin_users_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Users Api Admin Users Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Users"
+      }
+    },
+    "/api/admin/users/{user_id}": {
+      "delete": {
+        "operationId": "delete_user_api_admin_users__user_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete User Api Admin Users  User Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Delete User"
+      },
+      "get": {
+        "operationId": "user_detail_api_admin_users__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response User Detail Api Admin Users  User Id  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Administrator access required"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "User Detail"
+      }
+    },
+    "/api/admin/users/{user_id}/admin": {
+      "post": {
+        "operationId": "change_role_api_admin_users__user_id__admin_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RoleChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Change Role Api Admin Users  User Id  Admin Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Change Role"
+      }
+    },
+    "/api/admin/users/{user_id}/reset-password": {
+      "post": {
+        "operationId": "reset_password_api_admin_users__user_id__reset_password_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Reset Password Api Admin Users  User Id  Reset Password Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Reset Password"
+      }
+    },
+    "/api/admin/users/{user_id}/suspend": {
+      "post": {
+        "operationId": "suspend_api_admin_users__user_id__suspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Suspension"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Suspend Api Admin Users  User Id  Suspend Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Suspend"
+      }
+    },
+    "/api/admin/users/{user_id}/unsuspend": {
+      "post": {
+        "operationId": "unsuspend_api_admin_users__user_id__unsuspend_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "title": "User Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Unsuspend Api Admin Users  User Id  Unsuspend Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Member, project or content item not found"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Unsuspend"
+      }
+    },
     "/api/auth/login": {
       "post": {
         "operationId": "login_api_auth_login_post",
@@ -2514,6 +4541,27 @@
           }
         },
         "summary": "Register"
+      }
+    },
+    "/api/coach/recommend": {
+      "get": {
+        "operationId": "coach_api_coach_recommend_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Coach"
       }
     },
     "/api/concept-dictionary": {
@@ -2768,6 +4816,259 @@
         "summary": "Submit"
       }
     },
+    "/api/daily": {
+      "get": {
+        "operationId": "daily_api_daily_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Daily"
+      }
+    },
+    "/api/daily/answer": {
+      "post": {
+        "operationId": "answer_daily_api_daily_answer_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Daily"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Answer Daily"
+      }
+    },
+    "/api/design": {
+      "get": {
+        "operationId": "designs_api_design_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Designs"
+      }
+    },
+    "/api/design/{scenario_id}": {
+      "get": {
+        "operationId": "design_api_design__scenario_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Design"
+      }
+    },
+    "/api/design/{scenario_id}/grade": {
+      "post": {
+        "operationId": "submit_design_api_design__scenario_id__grade_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "scenario_id",
+            "required": true,
+            "schema": {
+              "title": "Scenario Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Design"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Submit Design"
+      }
+    },
     "/api/explanation-attempts": {
       "get": {
         "operationId": "latest_api_explanation_attempts_get",
@@ -2867,7 +5168,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Submission"
+                "$ref": "#/components/schemas/backend__app__api__explanations__Submission"
               }
             }
           },
@@ -3105,7 +5406,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Hint"
+                  "$ref": "#/components/schemas/Hint-Output"
                 }
               }
             },
@@ -3143,6 +5444,262 @@
           }
         ],
         "summary": "Hint"
+      }
+    },
+    "/api/hints/unlock": {
+      "post": {
+        "operationId": "unlock_api_hints_unlock_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Hint-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Unlock"
+      }
+    },
+    "/api/hints/unlocked": {
+      "get": {
+        "operationId": "unlocked_api_hints_unlocked_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Unlocked"
+      }
+    },
+    "/api/home": {
+      "get": {
+        "operationId": "home_api_home_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Home"
+      }
+    },
+    "/api/interests/topics": {
+      "get": {
+        "operationId": "interests_api_interests_topics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Interests"
+      }
+    },
+    "/api/league": {
+      "get": {
+        "operationId": "league_api_league_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "League"
+      }
+    },
+    "/api/lessons": {
+      "get": {
+        "operationId": "lessons_api_lessons_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "mode",
+            "required": true,
+            "schema": {
+              "enum": [
+                "algo",
+                "ds"
+              ],
+              "title": "Mode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Lessons"
+      }
+    },
+    "/api/lessons/{lesson_id}": {
+      "get": {
+        "operationId": "lesson_api_lessons__lesson_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "lesson_id",
+            "required": true,
+            "schema": {
+              "title": "Lesson Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Lesson"
       }
     },
     "/api/my-projects/previous": {
@@ -3289,6 +5846,104 @@
         "summary": "Submit Placement"
       }
     },
+    "/api/projects": {
+      "get": {
+        "operationId": "projects_api_projects_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Projects"
+      }
+    },
+    "/api/projects/generate": {
+      "post": {
+        "operationId": "generate_api_projects_generate_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Generate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Generate"
+      }
+    },
     "/api/projects/interest": {
       "get": {
         "operationId": "get_interest_api_projects_interest_get",
@@ -3389,6 +6044,214 @@
         "summary": "Set Interest"
       }
     },
+    "/api/projects/{project_id}/explain": {
+      "post": {
+        "operationId": "explain_api_projects__project_id__explain_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Explain"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Explain"
+      }
+    },
+    "/api/projects/{project_id}/final": {
+      "get": {
+        "operationId": "final_api_projects__project_id__final_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Final"
+      }
+    },
+    "/api/projects/{project_id}/step": {
+      "post": {
+        "operationId": "mark_step_api_projects__project_id__step_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Step-Input"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Mark Step"
+      }
+    },
     "/api/projects/{slug}": {
       "get": {
         "operationId": "project_api_projects__slug__get",
@@ -3482,10 +6345,90 @@
         "summary": "Project"
       }
     },
+    "/api/quests": {
+      "get": {
+        "operationId": "quests_api_quests_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Quests"
+      }
+    },
+    "/api/quests/claim": {
+      "post": {
+        "operationId": "claim_api_quests_claim_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Claim"
+      }
+    },
     "/api/quiz-attempts": {
       "post": {
         "operationId": "submit_quiz_api_quiz_attempts_post",
         "parameters": [
+          {
+            "in": "query",
+            "name": "receipt",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Receipt",
+              "type": "boolean"
+            }
+          },
           {
             "in": "header",
             "name": "X-Codekkang-Request",
@@ -3567,6 +6510,77 @@
           }
         ],
         "summary": "Submit Quiz"
+      }
+    },
+    "/api/quiz/check": {
+      "post": {
+        "operationId": "check_quiz_api_quiz_check_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/backend__app__api__practice__Quiz"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Check Quiz"
       }
     },
     "/api/ready": {
@@ -3842,6 +6856,249 @@
           }
         ],
         "summary": "Review"
+      }
+    },
+    "/api/room": {
+      "get": {
+        "operationId": "room_api_room_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Room"
+      }
+    },
+    "/api/run": {
+      "post": {
+        "operationId": "run_api_run_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Run"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Run"
+      }
+    },
+    "/api/speech/evaluate": {
+      "post": {
+        "operationId": "evaluate_speech_api_speech_evaluate_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Speech"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Evaluate Speech Api Speech Evaluate Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Evaluate Speech"
+      }
+    },
+    "/api/speech/history": {
+      "get": {
+        "operationId": "speech_history_api_speech_history_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "topic_id",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 64,
+              "title": "Topic Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Speech History Api Speech History Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Speech History"
+      }
+    },
+    "/api/speech/topics": {
+      "get": {
+        "operationId": "speech_topics_api_speech_topics_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Speech Topics Api Speech Topics Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Speech Topics"
       }
     },
     "/api/studio": {
@@ -4393,6 +7650,929 @@
         "summary": "Submit"
       }
     },
+    "/api/tasks/{task_id}/submit": {
+      "post": {
+        "operationId": "submit_task_api_tasks__task_id__submit_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "task_id",
+            "required": true,
+            "schema": {
+              "title": "Task Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/backend__app__api__practice__Submission"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Submit Task"
+      }
+    },
+    "/api/trial/{project_id}": {
+      "get": {
+        "operationId": "trial_api_trial__project_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "title": "Project Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Trial"
+      }
+    },
+    "/api/user": {
+      "get": {
+        "operationId": "me_api_user_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Me"
+      }
+    },
+    "/api/user/buddy": {
+      "post": {
+        "operationId": "buddy_api_user_buddy_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Buddy"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Buddy"
+      }
+    },
+    "/api/user/level": {
+      "post": {
+        "operationId": "change_level_api_user_level_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Level"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Change Level"
+      }
+    },
+    "/api/user/level/suggestion": {
+      "get": {
+        "operationId": "suggestion_api_user_level_suggestion_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Suggestion"
+      }
+    },
+    "/api/user/level/suggestion/dismiss": {
+      "post": {
+        "operationId": "dismiss_api_user_level_suggestion_dismiss_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Dismiss"
+      }
+    },
+    "/api/user/me": {
+      "get": {
+        "operationId": "me_api_user_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Me"
+      }
+    },
+    "/api/user/password": {
+      "post": {
+        "operationId": "change_password_api_user_password_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Change Password Api User Password Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Change Password"
+      }
+    },
+    "/api/user/profile": {
+      "post": {
+        "operationId": "edit_profile_api_user_profile_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Profile"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Edit Profile"
+      }
+    },
+    "/api/user/title": {
+      "post": {
+        "operationId": "title_api_user_title_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Title"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Title"
+      }
+    },
+    "/api/vocab": {
+      "get": {
+        "operationId": "vocabulary_api_vocab_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Vocabulary Api Vocab Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Vocabulary"
+      }
+    },
+    "/api/vocab/custom": {
+      "post": {
+        "operationId": "add_word_api_vocab_custom_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddWord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Add Word Api Vocab Custom Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "409": {
+            "description": "Duplicate word"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Add Word"
+      }
+    },
+    "/api/vocab/custom/{word_id}": {
+      "delete": {
+        "operationId": "delete_word_api_vocab_custom__word_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "word_id",
+            "required": true,
+            "schema": {
+              "title": "Word Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Delete Word Api Vocab Custom  Word Id  Delete",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Delete Word"
+      }
+    },
+    "/api/vocab/lookup": {
+      "get": {
+        "operationId": "lookup_api_vocab_lookup_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Lookup Api Vocab Lookup Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Lookup"
+      }
+    },
+    "/api/vocab/{word_id}/quiz": {
+      "get": {
+        "operationId": "vocabulary_quiz_api_vocab__word_id__quiz_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "word_id",
+            "required": true,
+            "schema": {
+              "title": "Word Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Vocabulary Quiz Api Vocab  Word Id  Quiz Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Vocabulary Quiz"
+      }
+    },
+    "/api/vocab/{word_id}/review": {
+      "post": {
+        "operationId": "review_word_api_vocab__word_id__review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "word_id",
+            "required": true,
+            "schema": {
+              "title": "Word Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReviewWord"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Review Word Api Vocab  Word Id  Review Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Review Word"
+      }
+    },
     "/api/vocabulary": {
       "get": {
         "operationId": "vocabulary_api_vocabulary_get",
@@ -4556,7 +8736,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Concept"
+                  "$ref": "#/components/schemas/Concept-Output"
                 }
               }
             },
@@ -4594,6 +8774,124 @@
           }
         ],
         "summary": "Save Vocabulary"
+      }
+    },
+    "/api/wrong-notes": {
+      "get": {
+        "operationId": "notes_api_wrong_notes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "title": "Response Notes Api Wrong Notes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Notes"
+      }
+    },
+    "/api/wrong-notes/{note_id}/memo": {
+      "post": {
+        "operationId": "note_memo_api_wrong_notes__note_id__memo_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "note_id",
+            "required": true,
+            "schema": {
+              "title": "Note Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Memo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Note Memo Api Wrong Notes  Note Id  Memo Post",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Note Memo"
       }
     }
   }

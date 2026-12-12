@@ -116,7 +116,7 @@ def detail(cursor, user_id):
               for ref, title, menu, stamp in cursor.fetchall()]
     scores = dict(quiz_attempts=attempts, quiz_correct=result["solved"], accuracy=result["accuracy"],
                   tasks_passed=tasks, designs_passed=designs, vocab_mastered=mastered, projects_completed=completed)
-    return dict(**result, skill=("테스트 전", "하", "중", "상")[level], total_attendance=attendance, stats=scores,
+    return dict(**result, skill=("테스트 전", "하", "중", "상")[int(level)], total_attendance=attendance, stats=scores,
                 weak_concepts=weak, recent_wrong=recent, suspension=suspension, admin_log=logs(cursor, user_id))
 
 

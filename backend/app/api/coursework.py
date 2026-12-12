@@ -14,12 +14,12 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import coursework_store
+from .. import coursework_store, study
 from ..coursework_store import enabled as _live_enabled
 from ..concept_catalog import coursework_concept_names
 from ..database import DatabaseUnavailable, transaction
 from ..integrations import coursework_ai, coursework_cpython
-from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
+from .auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_learner, mutation, require_token
 
 
 router = APIRouter(prefix="/api/coursework", responses=UNAUTHORIZED | {
@@ -72,10 +72,55 @@ class CodeSubmission(BaseModel):
         return value
 
 
+class Criterion(BaseModel):
+    item: str
+    points: int
+    max_points: int
+    reason: str
+
+
+class Correction(BaseModel):
+    line: int | None
+    reason: str
+
+
+class Requirement(BaseModel):
+    text: str
+    met: bool
+
+
 class CourseworkGrade(BaseModel):
     score: int = Field(ge=0, le=100)
     verdict: Literal["정답", "오류", "의도와 다름"]
     feedback: str
+    criteria: list[Criterion] = Field(default_factory=list)
+    wrong_lines: list[Correction] = Field(default_factory=list)
+    better_approach: str = ""
+    missing_concepts: list[str] = Field(default_factory=list)
+    requirements: list[Requirement] = Field(default_factory=list)
+
+    @classmethod
+    def public(cls, grade):
+        # Explicit whitelist excludes reference/fixed code, hidden tests and provider metadata.
+        criteria = [Criterion(item=r["item"], points=r["earned"], max_points=r["max"], reason=r["reason"])
+                    for r in grade.get("items", []) if isinstance(r, dict)
+                    and {"item", "earned", "max", "reason"} <= r.keys()]
+        errors = [Correction(line=r["line"] if type(r.get("line")) is int and r["line"] > 0 else None,
+                             reason=r["explanation"]) for r in grade.get("errors", [])
+                  if isinstance(r, dict) and isinstance(r.get("explanation"), str)]
+        advice = [r["explanation"] for r in grade.get("improvements", [])
+                  if isinstance(r, dict) and isinstance(r.get("explanation"), str)]
+        concepts = [r["concept"] for r in grade.get("concepts_to_review", [])
+                    if isinstance(r, dict) and isinstance(r.get("concept"), str)]
+        requirements = [Requirement(text=r["text"], met=r["met"]) for r in grade.get("requirements", [])
+                        if isinstance(r, dict) and isinstance(r.get("text"), str) and type(r.get("met")) is bool]
+        evidence = grade.get("run_result")
+        if not requirements and isinstance(evidence, dict) and evidence.get("total"):
+            requirements = [Requirement(text="제출한 함수가 모든 실행 테스트를 통과한다",
+                                        met=evidence.get("passed") == evidence["total"])]
+        return cls(score=grade["score"], verdict=grade["verdict"], feedback=grade["feedback"],
+                   criteria=criteria, wrong_lines=errors, better_approach="\n".join(advice),
+                   missing_concepts=list(dict.fromkeys(concepts)), requirements=requirements)
 
 
 class CourseworkAssignment(BaseModel):
@@ -115,7 +160,7 @@ class StoredAssignment:
             id=self.id, concept=problem["concept"], title=problem["title"], story=problem["story"], intent=problem["intent"],
             signature=problem["signature"], starter_code=self.snapshot["starter_code"],
             status=status, submission_code=self.code,
-            grade=CourseworkGrade.model_validate(self.grade) if self.grade is not None else None,
+            grade=CourseworkGrade.public(self.grade) if self.grade is not None else None,
         ))
 
 
@@ -406,8 +451,17 @@ def _record_evidence(user_id, key, code_hash, lease, evidence):
         coursework_store.save_evidence(cursor, user_id, key, code_hash, evidence)
 
 
+def _lock_owner(cursor, user_id):
+    cursor.execute("""SELECT u.id,u.username,a.project_slug,a.version,u.nickname,u.role,u.created_at
+                              FROM users u LEFT JOIN assignments a ON u.id=a.user_id
+                              WHERE u.id=%s FOR UPDATE""", (user_id,))
+    return Learner(*cursor.fetchone())
+
+
 def _finish_grade(user_id, key, code_hash, lease, grade):
     with transaction() as cursor:
+        if grade is not None:
+            learner = _lock_owner(cursor, user_id)
         saved = json.dumps(grade) if grade is not None else None
         cursor.execute("""
             UPDATE coursework_submissions SET grade_json=%s, grading_token=NULL, lease_until=NULL,
@@ -418,7 +472,14 @@ def _finish_grade(user_id, key, code_hash, lease, grade):
             raise HTTPException(409, "Grading request expired. Reload the assignment.")
         if _live_enabled():
             coursework_store.sync_submission(cursor, user_id, key, code_hash)
-        return _read(cursor, user_id, key=key).public()
+        current = _read(cursor, user_id, key=key).public()
+        if grade is not None:
+            task = current.assignment
+            study.record(cursor, learner, kind="coursework", menu="project", ref="cw:" + key, title=task.title,
+                         correct=grade["verdict"] == "정답", concept=task.concept,
+                         data={"score": grade["score"], "why": grade["feedback"], "failed_code": task.submission_code,
+                               "detail": {"kind": "task", "task_desc": task.title, "message": grade["feedback"]}})
+        return current
 
 
 @router.post("/{id}/submit", dependencies=mutation, responses=MUTATION_ERRORS | BUSY | {

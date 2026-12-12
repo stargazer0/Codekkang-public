@@ -123,7 +123,10 @@ def _enrollments(cursor, user, initial_level):
 
 def _decision(cursor, user):
     cursor.execute("""
-        SELECT level, form_version, project_slug, project_version FROM placement_results WHERE user_id = %s
+        SELECT COALESCE(ELT(p.skill_level, 'beginner', 'basic', 'intermediate'),r.level,'beginner'),
+               r.form_version, r.project_slug, r.project_version
+        FROM users u LEFT JOIN study_profiles p ON p.user_id=u.id
+        LEFT JOIN placement_results r ON r.user_id=u.id WHERE u.id = %s
     """, (user.id,))
     placement = cursor.fetchone()
     initial_level = placement[0] if placement else "beginner"

@@ -10,6 +10,7 @@ from .api.auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, curr
 from .attribution import Attribution
 from .database import transaction
 from .history import Concept, step_concept
+from . import study
 from .integrations import coursework_runner
 
 
@@ -91,6 +92,12 @@ class AnswerSubmission(QuizSubmission):
 class QuizResult(BaseModel):
     correct: bool
     progress: Progress
+    user: dict | None = None
+    rewards: dict | None = None
+    new_badges: list | None = None
+    attendance: dict | None = None
+    streak_update: dict | None = None
+    vocab_added: list | None = None
 
 
 def _progress(score: int) -> Progress:
@@ -220,7 +227,7 @@ def project(slug: str, token: SessionToken, version: int | None = None, stepId: 
     )
 
 
-def _legacy_attempt(cursor, user, body: ChoiceSubmission) -> QuizResult:
+def _legacy_attempt(cursor, user, body: ChoiceSubmission, receipt=False) -> QuizResult:
     key = str(body.submissionKey)
     intent = (body.projectSlug, body.version, body.questionId, body.choiceIndex)
     cursor.execute(
@@ -264,7 +271,22 @@ def _legacy_attempt(cursor, user, body: ChoiceSubmission) -> QuizResult:
         (user.id, key, *intent, correct, score),
     )
     _save_step(cursor, user, step_id, score)
-    return QuizResult(correct=correct, progress=_progress(score))
+    return _record_answer(cursor, user, body, correct, _progress(score), body.questionId, receipt, step_id)
+
+
+def _record_answer(cursor, user, body, correct, progress, title, receipt, step_id):
+    ref = f"project:{user.slug}:{user.version}:{body.questionId}"
+    data = {}
+    if correct and progress.completed == progress.total:
+        data["completed_project"] = f"{user.slug}:{user.version}"
+    word = step_concept(cursor, user.slug, user.version, step_id)
+    reward = study.record(cursor, user, kind="project", menu="project", ref=ref, title=title,
+                          correct=correct, concept=word.term if word else "", data=data)
+    if receipt and reward.get("user"):
+        # A previous version can be practiced without changing the current pin.
+        cursor.execute("SELECT project_slug FROM assignments WHERE user_id=%s", (user.id,))
+        reward["user"]["project_slug"] = cursor.fetchone()[0]
+    return QuizResult(correct=correct, progress=progress, **(reward if receipt else {}))
 
 
 def _save_step(cursor, user, step_id, score) -> None:
@@ -307,7 +329,7 @@ def _grade(quiz, answer: int | str | list[int]) -> bool:
     return answer == quiz["answer"]
 
 
-def _course_attempt(cursor, user, document, body: ChoiceSubmission | AnswerSubmission) -> QuizResult:
+def _course_attempt(cursor, user, document, body: ChoiceSubmission | AnswerSubmission, receipt=False) -> QuizResult:
     key = str(body.submissionKey)
     answer = body.choiceIndex if isinstance(body, ChoiceSubmission) else body.answer
     cursor.execute(
@@ -348,25 +370,25 @@ def _course_attempt(cursor, user, document, body: ChoiceSubmission | AnswerSubmi
         (user.id, key, user.slug, user.version, body.questionId, json.dumps(answer),
          correct, progress.score, progress.completed, progress.total),
     )
-    return QuizResult(correct=correct, progress=progress)
+    return _record_answer(cursor, user, body, correct, progress, step["title"], receipt, step["id"])
 
 
 @router.post(
-    "/quiz-attempts",
+    "/quiz-attempts", response_model_exclude_none=True,
     dependencies=mutation,
     responses=UNAUTHORIZED | MUTATION_ERRORS | {
         404: {"description": "Quiz not found"},
         409: {"description": "Submission key reused or earlier step incomplete"},
     },
 )
-def submit_quiz(body: ChoiceSubmission | AnswerSubmission, token: SessionToken) -> QuizResult:
+def submit_quiz(body: ChoiceSubmission | AnswerSubmission, token: SessionToken, receipt: bool = False) -> QuizResult:
     digest = require_token(token)
     with transaction() as cursor:
         user = current_learner(cursor, digest, lock=True)
         user = _enrolled_project(cursor, user, body.projectSlug, body.version)
         document = _course_document(cursor, user)
         if document is not None:
-            return _course_attempt(cursor, user, document, body)
+            return _course_attempt(cursor, user, document, body, receipt)
         if not isinstance(body, ChoiceSubmission):
             raise HTTPException(422, "Select one of the choices.")
-        return _legacy_attempt(cursor, user, body)
+        return _legacy_attempt(cursor, user, body, receipt)

@@ -263,7 +263,7 @@ def _record_speech(digest, body, result):
         passed = result["score"] >= 75
         reward = record(cursor, user, kind="speech", menu="vocab", ref=body.topic_id,
                         title=topic["title"], correct=passed, concept=topic["title"],
-                        exp=15 if passed and (best or 0) < 75 else 0)
+                        data={"score": result["score"]}, exp=15 if passed and (best or 0) < 75 else 0)
         return {**result, "best_before": best, **reward}
 
 

@@ -186,7 +186,7 @@ def check_runtime_grants():
         assert delimiter and set(privileges.split(", ")).issubset(allowed), "Unexpected runtime privileges"
         assert "WITH GRANT OPTION" not in grant.upper(), "Runtime account can grant privileges"
     assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == [
-        "1", "2", "3", "4", "5", "6", "8", "9", "10", "11", "12", "13", "14",
+        "1", "2", "3", "4", "5", "6", "8", "9", "10", "11", "12", "13", "14", "15",
     ]
     query("UPDATE user_vocabulary SET status='REVIEW' WHERE 1=0", app_user=True)
     for column in ("user_id", "concept_id"):

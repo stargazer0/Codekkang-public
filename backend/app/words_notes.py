@@ -96,7 +96,10 @@ def save_memo(cursor, user_id, note_id, memo):
         raise HTTPException(404, "오답을 찾을 수 없어요.")
     if not cursor.fetchone():
         raise HTTPException(404, "오답을 찾을 수 없어요.")
+    cursor.execute("SELECT 1 FROM wrong_memos WHERE user_id=%s AND note_id=%s", (user_id, note_id))
+    if cursor.fetchone():
+        cursor.execute("UPDATE wrong_memos SET memo=%s WHERE user_id=%s AND note_id=%s", (memo, user_id, note_id))
+        return
     cursor.execute("""
         INSERT INTO wrong_memos(user_id,note_id,memo) VALUES (%s,%s,%s)
-        ON DUPLICATE KEY UPDATE memo=VALUES(memo)
     """, (user_id, note_id, memo))

@@ -120,7 +120,7 @@ def test_public_legacy_and_private_cards_merge_with_managed_content(monkeypatch,
 def test_review_awards_first_mastery_once(client, session, study, monkeypatch):
     word = words.private_card("mine-1", "term", "meaning", "", "", None)
     monkeypatch.setattr(api, "cards", lambda *_: {word["id"]: word})
-    session.fetchone.side_effect = [None, (1,)]
+    session.fetchone.side_effect = [None, (1,), (1,), (1,), (1,)]
     for known, first in ((True, True), (False, False), (True, False)):
         result = client.post("/api/vocab/mine-1/review", headers=HEADERS, json={"known": known}).json()
         assert result["first_mastered"] is first

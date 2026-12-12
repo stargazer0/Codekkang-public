@@ -15,7 +15,7 @@ from .. import studio_bank, studio_content, studio_store
 from ..database import DatabaseUnavailable, transaction
 from ..history import load_recent_misses
 from ..integrations.coursework_ai import CourseworkError
-from ..level_check import read_result
+from .. import study
 from ..personal_projects import Interest, read_interest
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
 from .coursework import CodeSubmission
@@ -282,8 +282,7 @@ def _reserve_generation(digest, body, batch, lease):
                 INSERT INTO studio_generation_state(user_id, lease_token, lease_until)
                 VALUES (%s,%s,TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)))
             """, (user.id, lease, GENERATION_LEASE_SECONDS))
-        assessment = read_result(cursor, user.id)
-        level = "INTERMEDIATE" if assessment and assessment["qualified"] else "BEGINNER"
+        level = pool.level_for_user(cursor, user.id)
         recent = load_recent_misses(cursor, user.id, 8)
         weak = list(dict.fromkeys(a.concept.term for a in recent if a.concept and not a.recovered))[:2]
         return None, (user.id, interest, level, weak)
@@ -447,6 +446,13 @@ def submit(id: UUID, number: int, body: CodeSubmission, token: SessionToken) -> 
         if project.already_checked(number, body.code):
             return project.public()
         project.record(number, body.code, checked)
+        detail = {"why": checked["feedback"], "failed_code": body.code if not checked["passed"] else ""}
+        detail["detail"] = {"kind": "task", "task_desc": project.snapshot["steps"][number - 1]["title"],
+                            "message": checked["feedback"]}
+        if project.status == "completed":
+            detail["completed_project"] = key
+        study.record(cursor, user, kind="studio", menu="project", ref=f"studio:{key}:{number}",
+                     title=project.public().title, correct=checked["passed"], data=detail)
         cursor.execute("""
             UPDATE studio_projects SET status=%s, progress_json=%s, final_output_json=%s WHERE user_id=%s AND id=%s
         """, (project.status, _json(project.progress), _json(project.output) if project.status == "completed" else None,

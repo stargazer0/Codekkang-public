@@ -56,7 +56,7 @@ def panel(cursor, monkeypatch):
         CREATE TABLE word_cards(user_id,status,word_id);
         CREATE TABLE studio_projects(id,user_id,status,interest,snapshot_json,progress_json,created_at STAMP DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE studio_hidden(studio_id,reason,hidden_by,hidden_at STAMP DEFAULT CURRENT_TIMESTAMP);
-        CREATE TABLE admin_content(kind,item_id,document,PRIMARY KEY(kind,item_id));
+        CREATE TABLE admin_content(kind,item_id,document,edited_at DEFAULT CURRENT_TIMESTAMP,PRIMARY KEY(kind,item_id));
     """)
     for key in (1, 2):
         cur.execute("INSERT INTO sessions VALUES (%s,%s,'2100-01-01')", (auth.require_token(str(key)*43), key))

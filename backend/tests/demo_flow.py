@@ -26,7 +26,7 @@ class Client:
 
     def request(self, method, path, data=None, *, status=200):
         headers = {"Cookie": self.cookie} if self.cookie else {}
-        if method in {"POST", "PUT", "PATCH"}:
+        if method in {"POST", "PUT", "PATCH", "DELETE"}:
             headers.update({"Content-Type": "application/json", "X-Codekkang-Request": "1"})
         with closing(HTTPConnection("127.0.0.1", self.port, timeout=10)) as connection:
             connection.request(method, path, json.dumps(data) if data is not None else None, headers)

@@ -309,10 +309,15 @@ def submit_design(scenario_id: str, body: Design, token: SessionToken):
         result = grade_design(source, body.choices, body.flow)
         first = result["passed"] and scenario_id not in cleared(cursor, learner)
         concept = next((d["concept"]["name"] for d in result["decisions"] if not d["ok"]), "흐름도")
+        mistakes = [{"question": q["question"], "picked": q["options"][d["picked"]],
+                     "answer": q["options"][d["answer"]], "why": d["explain"]}
+                    for q, d in zip(source["decisions"], result["decisions"]) if not d["ok"]]
+        detail = dict(kind="design", items=mistakes, score=result["score"], total=result["total"],
+                      takeaway=result["takeaway"])
         rewards = record(cursor, learner, kind="design", menu="design", ref=scenario_id, title=source["title"],
                          concept=concept, correct=result["passed"], exp=30 if first else 0,
-                         data={"why": result["takeaway"], "open": {"kind": "design", "id": scenario_id},
-                               "flow": body.flow, "choices": body.choices})
+                         data={"score": round(100*result["score"]/result["total"]), "why": result["takeaway"], "open": {"kind": "design", "id": scenario_id},
+                               "flow": body.flow, "choices": body.choices, "detail": detail})
         return {**result, "first_clear": first, **rewards}
 
 
@@ -395,22 +400,25 @@ def submit_task(task_id: str, body: Submission, token: SessionToken):
         project = parent["id"] in PROJECTS
         completed = first and project and all(t["id"] in done or t["id"] == task_id for t in parent["tasks"])
         concept = parent["uses"][0] if project else parent["title"]
-        details = {"why": task["desc"], "open": {
+        details = {"score": outcome["grade_detail"]["score"], "why": task["desc"], "open": {
             "kind": "project" if project else "lesson", "id": parent["id"], "task": task_id,
         }}
         if outcome["passed"]:
             details["code"] = body.code
         else:
+            details["detail"] = dict(kind="task", task_desc=task["desc"], message=outcome["message"],
+                                     line=outcome["line"], failed=[r for r in outcome["results"]
+                                                                   if not r.get("hidden") and not r.get("ok")])
             details.update(failed_code=body.code, line=outcome["line"], error_concept=outcome["message"])
             outcome["grade_detail"]["missing_concepts"] = [concept]
         rewards = record(cursor, learner, kind="task", menu=parent.get("mode", "project"),
                          ref=task_id, title=task["title"], concept=concept, correct=outcome["passed"],
-                         exp=task["exp"] if first else 0, data=details)
+                         exp=(task["exp"] if first else 0) + (50 if completed else 0), data=details)
         if first and project:
             saved = project_states(cursor, learner).get(parent["id"], {})
             save_project(cursor, learner, parent["id"], saved.get("topic"), saved.get("steps", []))
         return {**outcome, "concept": concept, "first_clear": first, "project_completed": completed,
-                "project_rewards": rewards["rewards"] if completed else {}, **rewards}
+                "project_rewards": {"exp": 50} if completed else {}, **rewards}
 
 
 def project_states(cursor, learner):
@@ -423,11 +431,15 @@ def project_states(cursor, learner):
 
 
 def save_project(cursor, learner, key, topic, steps):
+    cursor.execute("SELECT 1 FROM practice_projects WHERE user_id=%s AND project_id=%s", (learner.id, key))
+    if cursor.fetchone():
+        cursor.execute("""UPDATE practice_projects SET topic_json=%s,steps_json=%s,
+                          updated_at=TIMESTAMPADD(HOUR,9,UTC_TIMESTAMP(6)) WHERE user_id=%s AND project_id=%s""",
+                       (json.dumps(topic, ensure_ascii=False), json.dumps(steps), learner.id, key))
+        return
     cursor.execute("""
         INSERT INTO practice_projects(user_id, project_id, topic_json, steps_json, updated_at)
         VALUES (%s,%s,%s,%s,TIMESTAMPADD(HOUR,9,UTC_TIMESTAMP(6)))
-        ON DUPLICATE KEY UPDATE topic_json=VALUES(topic_json), steps_json=VALUES(steps_json),
-            updated_at=VALUES(updated_at)
     """, (learner.id, key, json.dumps(topic, ensure_ascii=False), json.dumps(steps)))
 
 
@@ -580,7 +592,7 @@ def explain(project_id: str, body: Explain, token: SessionToken):
         ref = f"explain:{project_id}:{body.func}"
         first = passed and ref not in cleared(cursor, learner)
         rewards = record(cursor, learner, kind="explain", menu="project", ref=ref,
-                         title=function["name"], correct=passed, exp=10 if first else 0, data={"text": body.text})
+                         title=function["name"], correct=passed, exp=10 if first else 0, data={"text": body.text, "score": score})
         return {"score": score, "passed": passed, "first_clear": first, "engine": "rule",
                 "covered": covered, "missing": missing, "model_answer": function["role"],
                 "tips": [f"'{term}'도 설명에 포함해 보세요." for term in missing], **rewards}

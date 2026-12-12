@@ -34,6 +34,8 @@ def client():
 @pytest.fixture
 def cursor(monkeypatch):
     cursor = Mock()
+    monkeypatch.setattr(learning, "_record_answer", lambda c, u, b, correct, progress, *args:
+                        learning.QuizResult(correct=correct, progress=progress))
     for module in (auth, learning):
         monkeypatch.setattr(module, "transaction", lambda: nullcontext(cursor))
     return cursor

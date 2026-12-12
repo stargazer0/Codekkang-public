@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS admin_content (
     kind ENUM('concepts','quiz','placement','rubrics') NOT NULL,
     item_id VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
     document JSON NULL,
+    edited_at TIMESTAMP(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
     PRIMARY KEY (kind, item_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

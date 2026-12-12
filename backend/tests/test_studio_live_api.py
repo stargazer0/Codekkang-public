@@ -69,7 +69,7 @@ def studio_db(cursor, monkeypatch):
     monkeypatch.setattr(studio_candidate_pool, "level_for_user", lambda *_: "INTERMEDIATE")
     monkeypatch.setattr(studio, "current_learner", lambda cursor, digest, **kwargs:
                         SimpleNamespace(id=31 if digest == owner else 32))
-    monkeypatch.setattr(studio, "read_result", lambda *_: {"qualified": True})
+    monkeypatch.setattr(studio.study, "record", lambda *args, **kwargs: {})
     monkeypatch.setattr(studio, "load_recent_misses", lambda *_: [])
     return cur
 

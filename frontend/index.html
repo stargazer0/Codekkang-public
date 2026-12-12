@@ -15,13 +15,13 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&family=Press+Start+2P&family=Nanum+Gothic+Coding:wght@400;700&display=swap">
   <!-- 발표자료와 같은 픽셀 한글 글꼴 (제목용, SIL OFL) -->
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri@2.40.3/dist/galmuri.css">
-  <link rel="stylesheet" href="css/style.css?v=20261212t">
+  <link rel="stylesheet" href="css/style.css?v=portal-v5">
   <!-- XP 픽셀 테마: 이 줄을 지우면 예전 다크 화면으로 돌아가요 -->
-  <link rel="stylesheet" href="css/theme-xp.css?v=20261212t">
+  <link rel="stylesheet" href="css/theme-xp.css?v=portal-v5">
   <!-- 코드깡 추가 화면(깡교수님 코치 · 레벨 테스트 · 밤 테마) -->
-  <link rel="stylesheet" href="css/kkang.css?v=20261212t">
+  <link rel="stylesheet" href="css/kkang.css?v=portal-v5">
   <!-- 기획 발표자료 디자인 + 가독성 개선 (맨 마지막에 덮어쓰기) -->
-  <link rel="stylesheet" href="css/deck.css?v=20261212t">
+  <link rel="stylesheet" href="css/deck.css?v=portal-v5">
 </head>
 
 <body data-editor="light" data-theme="day">
@@ -212,7 +212,7 @@
         <input class="form-input" id="addword-term" maxlength="40" required placeholder="예: popleft, 해시, 재귀">
         <div class="addword-match" id="addword-match" hidden></div>
         <label class="form-label" for="addword-meaning">뜻 (한 줄)</label>
-        <input class="form-input" id="addword-meaning" maxlength="200" required placeholder="예: 큐의 맨 앞에서 하나를 꺼낸다">
+        <input class="form-input" id="addword-meaning" maxlength="200" placeholder="비워 두면 AI가 뜻을 작성해요">
         <label class="form-label" for="addword-note">메모 <small>(선택)</small></label>
         <textarea class="form-input" id="addword-note" maxlength="500" rows="3" placeholder="어디서 나왔는지, 헷갈린 점"></textarea>
         <div class="form-hint" id="addword-source"></div>
@@ -696,22 +696,22 @@
   </div>
 
   <!-- 설정 · API 요청 (USE_MOCK 이면 js/mock/ 의 임시 값 사용) -->
-  <script src="js/config.js?v=20261212t"></script>
-  <script src="js/mock/mock-data.js?v=20261212t"></script>
-  <script src="js/mock/mock-api.js?v=20261212t"></script>
-  <script src="js/backend-api.js?v=20261212t"></script>
-  <script src="js/api-client.js?v=20261212t"></script>
-  <script src="js/ai-loading.js?v=20261212t"></script>
-  <script src="js/xp-ui.js?v=20261212t"></script>
-  <script src="js/app.js?v=20261212t"></script>
-  <script src="js/learn.js"></script>
-  <script src="js/backend-features.js?v=studio-rerolls"></script>
-  <script src="js/coach.js"></script>
-  <script src="js/interest.js?v=20261212t"></script>
-  <script src="js/onboarding.js?v=20261212t"></script>
-  <script src="js/kkang-face.js?v=20261212t"></script>
-  <script src="js/level.js?v=20261212t"></script>
-  <script src="js/grade-detail.js?v=20261212t"></script>
+  <script src="js/config.js?v=portal-v5"></script>
+  <script src="js/mock/mock-data.js?v=portal-v5"></script>
+  <script src="js/mock/mock-api.js?v=portal-v5"></script>
+  <script src="js/backend-api.js?v=portal-v5"></script>
+  <script src="js/api-client.js?v=portal-v5"></script>
+  <script src="js/ai-loading.js?v=portal-v5"></script>
+  <script src="js/xp-ui.js?v=portal-v5"></script>
+  <script src="js/app.js?v=portal-v5"></script>
+  <script src="js/learn.js?v=portal-v5"></script>
+  <script src="js/backend-features.js?v=portal-v5"></script>
+  <script src="js/coach.js?v=portal-v5"></script>
+  <script src="js/interest.js?v=portal-v5"></script>
+  <script src="js/onboarding.js?v=portal-v5"></script>
+  <script src="js/kkang-face.js?v=portal-v5"></script>
+  <script src="js/level.js?v=portal-v5"></script>
+  <script src="js/grade-detail.js?v=portal-v5"></script>
 </body>
 
 </html>

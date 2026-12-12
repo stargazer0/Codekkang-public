@@ -146,6 +146,11 @@ jobs:
         run: python -m backend.tests.explanation_flow
       - name: Verify coursework generation, grading and re-login against the test AI
         run: python -m backend.tests.coursework_flow
+      - name: Verify study records, isolated accounts and administrator actions
+        if: matrix.baseline == 'fresh'
+        run: |
+          python -m backend.tests.words_flow
+          python -m backend.tests.portal_flow
       - name: Verify the design dictionary switch and existing learner progress
         if: matrix.baseline == 'fresh'
         run: python -m backend.tests.design.catalog_flow

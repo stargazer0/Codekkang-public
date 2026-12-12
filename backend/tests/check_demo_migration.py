@@ -209,6 +209,11 @@ def verify(mode):
                       WHERE u.username='v2_learner' AND v.concept_id='ci-old-word'"""
         assert query(old_word) == ["REVIEW"]
         query("UPDATE user_vocabulary SET status='MEMORIZED' WHERE concept_id='ci-old-word'", app_user=True)
+    if mode == "existing-v2":
+        # Make a legacy row eligible for the v15 backfill only AFTER v15
+        # completed. Redeploying the application must never import it again.
+        query("UPDATE quiz_attempts SET attempted_at=UTC_TIMESTAMP(6) WHERE attempted_at IS NULL")
+    study_count = query("SELECT COUNT(*) FROM study_events")
     # Failed attempts must persist through a second deployment. A runtime worker
     # may append diagnostic IDs but cannot read, rewrite or delete history.
     query("""
@@ -217,6 +222,7 @@ def verify(mode):
     """, app_user=True)
     provision(secrets.token_urlsafe(32))
     check_row_counts(mode, failures=1)
+    assert query("SELECT COUNT(*) FROM study_events") == study_count
     assert query("SELECT purpose, reason FROM ai_failures") == ["studio_review\tgrade: timeout"]
     for sql in ("SELECT id FROM ai_failures", "UPDATE ai_failures SET slot=1 WHERE 1=0",
                 "DELETE FROM ai_failures WHERE 1=0"):

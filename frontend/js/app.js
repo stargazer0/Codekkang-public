@@ -1296,30 +1296,37 @@ async function loadLeague() {
 }
 
 
-// 로그아웃 확인창 (XP 스타일, 끄기 창과 같은 모양)
-function openLogoutConfirm(onYes) {
-  let box = document.getElementById("kkang-logout");
-  if (!box) {
-    box = document.createElement("div");
-    box.id = "kkang-logout";
-    box.className = "kkang-shutdown";
-    document.body.appendChild(box);
-  }
-  box.innerHTML = `
-    <div class="kkang-off-dialog" role="dialog" aria-modal="true" aria-labelledby="kkang-logout-title">
-      <div class="kkang-off-head"><span id="kkang-logout-title">로그아웃</span></div>
-      <div class="kkang-off-body kkang-confirm-body"><p>로그아웃할까요?<br><small>학습 기록은 계정에 그대로 저장돼요.</small></p></div>
-      <div class="kkang-off-foot">
-        <button type="button" class="btn btn-secondary" data-act="no">취소</button>
-        <button type="button" class="btn btn-submit" data-act="yes">로그아웃</button>
-      </div>
-    </div>`;
-  box.hidden = false;
-  const close = () => { box.hidden = true; document.removeEventListener("keydown", onKey); };
-  const onKey = (e) => { if (e.key === "Escape") close(); };
-  document.addEventListener("keydown", onKey);
-  box.addEventListener("click", (e) => { if (e.target === box) close(); }, { once: true });
-  box.querySelector('[data-act="no"]').addEventListener("click", close);
-  box.querySelector('[data-act="yes"]').addEventListener("click", () => { close(); onYes(); });
-  box.querySelector('[data-act="yes"]').focus();
+// 화면 안 확인창 (XP 스타일, 끄기 창과 같은 모양). 브라우저 기본 confirm 대신 쓴다 → Promise<boolean>
+function kkConfirm(message, { title = "확인", yes = "확인", no = "취소", sub = "", danger = false } = {}) {
+  return new Promise((resolve) => {
+    let box = document.getElementById("kkang-confirm");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "kkang-confirm";
+      box.className = "kkang-shutdown";
+      document.body.appendChild(box);
+    }
+    box.innerHTML = `
+      <div class="kkang-off-dialog" role="dialog" aria-modal="true" aria-labelledby="kkang-confirm-title">
+        <div class="kkang-off-head"><span id="kkang-confirm-title">${escapeHtml(title)}</span></div>
+        <div class="kkang-off-body kkang-confirm-body"><p>${escapeHtml(message)}${sub ? `<br><small>${escapeHtml(sub)}</small>` : ""}</p></div>
+        <div class="kkang-off-foot">
+          <button type="button" class="btn btn-secondary" data-act="no">${escapeHtml(no)}</button>
+          <button type="button" class="btn ${danger ? "btn-danger" : "btn-submit"}" data-act="yes">${escapeHtml(yes)}</button>
+        </div>
+      </div>`;
+    box.hidden = false;
+    const done = (v) => { box.hidden = true; document.removeEventListener("keydown", onKey); box.onclick = null; resolve(v); };
+    const onKey = (e) => { if (e.key === "Escape") done(false); };
+    document.addEventListener("keydown", onKey);
+    box.onclick = (e) => { if (e.target === box) done(false); };
+    box.querySelector('[data-act="no"]').addEventListener("click", () => done(false));
+    box.querySelector('[data-act="yes"]').addEventListener("click", () => done(true));
+    box.querySelector('[data-act="yes"]').focus();
+  });
+}
+
+// 로그아웃 확인창
+async function openLogoutConfirm(onYes) {
+  if (await kkConfirm("로그아웃할까요?", { title: "로그아웃", yes: "로그아웃", sub: "학습 기록은 계정에 그대로 저장돼요." })) onYes();
 }

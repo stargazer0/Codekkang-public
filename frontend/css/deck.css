@@ -782,7 +782,16 @@ body[data-theme="night"] .miss-x { background: #2b3350; color: #fff; }
 .studio-card [data-studio-action="reroll"], [data-studio-action="reroll"] {
   background: none !important; border: 0 !important; box-shadow: none !important; padding: 2px !important; min-width: 0 !important; min-height: 0 !important;
 }
-[data-studio-action="reroll"]::before { font-size: 22px; transition: transform .2s; display: inline-block; }
+/* 아이콘: 파란 이모지 대신 바탕색 그대로 + 검은 선 새로고침 (mask라서 글자색을 따라간다) */
+[data-studio-action="reroll"]::before {
+  content: "" !important; width: 22px; height: 22px; display: inline-block; transition: transform .2s;
+  background: currentColor;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4'/%3E%3Cpath d='M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4'/%3E%3Cpath d='M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+[data-studio-action="reroll"] { color: #1d2433 !important; cursor: pointer; }
+[data-studio-action="reroll"]:disabled { cursor: not-allowed; }
+body[data-theme="night"] [data-studio-action="reroll"] { color: #e8ecf6 !important; }
 [data-studio-action="reroll"]:hover:not(:disabled)::before { transform: rotate(90deg); }
 [data-studio-action="reroll"]:disabled { opacity: .35; }
 

@@ -70,8 +70,8 @@ async function renderLevelBox(box) {
     catch (err) { showToast(escapeHtml(err.message), "error"); }
   };
   const up = box.querySelector('[data-act="up"]');
-  if (up) up.addEventListener("click", () => {
-    if (confirm(`난이도를 ${LEVEL_INFO[cur + 1].label}(으)로 올릴까요?\n${LEVEL_INFO[cur + 1].desc}`)) run(cur + 1, "self");
+  if (up) up.addEventListener("click", async () => {
+    if (await kkConfirm(`난이도를 ${LEVEL_INFO[cur + 1].label}(으)로 올릴까요?`, { title: "난이도 올리기", yes: "올리기", sub: LEVEL_INFO[cur + 1].desc })) run(cur + 1, "self");
   });
   box.querySelector('[data-act="choose"]').addEventListener("click", () => {
     const p = box.querySelector('[data-role="picker"]');

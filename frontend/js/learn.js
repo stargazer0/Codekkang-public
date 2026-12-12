@@ -402,8 +402,8 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
     });
   });
 
-  box.querySelector('[data-act="reset"]').addEventListener("click", () => {
-    if (!confirm("코드를 처음 상태로 되돌릴까요?")) return;
+  box.querySelector('[data-act="reset"]').addEventListener("click", async () => {
+    if (!(await kkConfirm("코드를 처음 상태로 되돌릴까요?", { title: "코드 초기화", yes: "되돌리기", sub: "지금 작성한 코드는 지워져요.", danger: true }))) return;
     textarea.value = task.starter;
     try { localStorage.removeItem(draftKey(task.id)); } catch (e) { /* 무시 */ }
     resultBox.style.display = "none";
@@ -738,7 +738,7 @@ function renderVocabCard() {
 
 // 내 단어 삭제 (카드 · 목록 공용)
 async function deleteMyWord(w) {
-  if (!confirm(`'${w.term}'을(를) 내 단어에서 삭제할까요?`)) return;
+  if (!(await kkConfirm(`'${w.term}'을(를) 내 단어에서 삭제할까요?`, { title: "내 단어 삭제", yes: "삭제", danger: true }))) return;
   try {
     await api(`/api/vocab/custom/${encodeURIComponent(w.id)}`, { method: "DELETE" });
     showToast(`'${escapeHtml(w.term)}'을(를) 내 단어에서 삭제했어요.`, "info", 2000);

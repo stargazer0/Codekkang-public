@@ -4,7 +4,7 @@
 # 이 파일이 원본이다. ~/bench/service_prompts.py 는 재검증(reval.py)용 사본이라, 벤치로 다시 재려면 이 파일을 복사해 간다.
 # 원문은 docgen/service.js(서비스용 Word 문서)와 같다. 프롬프트를 고치면 두 곳을 함께 고친다.
 # 입력 값의 형식은 코드깡_AWS_학과서버_요청형식.docx 의 요청 JSON 과 같다.
-import ast, json, random
+import ast, json, os, random, threading
 
 SYS_GEN = """너는 파이썬 학습 서비스 '코드깡'의 문제 출제 AI다. 학습자의 관심사(게임, 투두리스트 같은 주제) 속 상황을 배경으로, '연습 개념'을 익히는 함수 문제 하나를 만든다.
 규칙:
@@ -18,9 +18,11 @@ SYS_GEN = """너는 파이썬 학습 서비스 '코드깡'의 문제 출제 AI�
 - solution 은 signature 를 그대로 포함한 정답 함수 전체다. print 와 input 을 쓰지 않고, 표준 라이브러리만 쓰며 Python 3.9 에서 실행되어야 한다.
 - blank_text 는 solution 안에서 연습 개념이 가장 잘 드러나는 한 줄을 글자 그대로 옮겨 쓴 것이다 (들여쓰기는 빼도 된다). def 줄, docstring, 빈 줄, 주석은 고르지 않는다.
 - tests 는 함수를 검사하는 한 줄짜리 assert 문 5~8개다. 빈 입력·0·경계값 같은 특수한 경우를 하나 이상 넣는다.
+- 목록의 중복 제거·정렬·순서 유지 조건은 반환값을 주어로 한 문장에 쓴다 (예: "반환하는 목록은 중복 없이 처음 나온 순서를 따른다"). 입력에 같은 값이 섞일 수 있다는 설명은 '중복'이라는 말 없이 따로 쓴다 (예: "같은 이름이 여러 번 들어 있을 수 있다"). tests 와 docstring 예시는 쓴 조건을 그대로 지킨다.
 - intent 는 "연습 목표: 개념. 방법" 형식의 한 문장이다. 방법에는 학습자가 반드시 써야 하는 방식을 적는다.
+- hints 는 학습자가 막혔을 때 보여 줄 간단한 힌트 정확히 1개(한두 문장)다. 어떤 개념이나 방법을 떠올리면 되는지 방향만 짚고, 정답 코드나 blank_text 줄을 그대로 쓰지 않는다. 입문이면 빈칸 한 줄을 채우는 데 맞춘 힌트를 쓴다.
 반드시 아래 형식의 JSON 객체 하나만 출력하고 그 밖의 글은 쓰지 마라.
-{"concept": "고른 연습 개념", "title": "문제 제목", "story": "문제 지문", "intent": "연습 목표: 개념. 방법", "signature": "def 줄과 docstring", "solution": "정답 함수 전체", "blank_text": "빈칸으로 만들 한 줄의 코드", "tests": ["assert 함수(...) == ..."], "concepts": ["이 문제에 쓰이는 개념"]}"""
+{"concept": "고른 연습 개념", "title": "문제 제목", "story": "문제 지문", "intent": "연습 목표: 개념. 방법", "signature": "def 줄과 docstring", "solution": "정답 함수 전체", "blank_text": "빈칸으로 만들 한 줄의 코드", "tests": ["assert 함수(...) == ..."], "concepts": ["이 문제에 쓰이는 개념"], "hints": ["간단한 힌트 한 개"]}"""
 
 SYS_TOPIC = """너는 파이썬 학습 서비스 '코드깡'의 프로젝트 출제 AI다. 고급 학습자가 처음부터 직접 코드를 짤 미니 프로젝트 주제를 학습자의 관심사에 맞춰 낸다. 코드는 쓰지 않는다.
 규칙:
@@ -32,9 +34,9 @@ SYS_TOPIC = """너는 파이썬 학습 서비스 '코드깡'의 프로젝트 출
 - intent 는 "연습 목표: 개념. 방법" 형식의 한 문장이다.
 - examples 는 프로그램 실행 예시 1~3개다 (입력 데이터와 기대 출력).
 - constraints 는 지켜야 할 조건이다. input() 대신 코드 안의 데이터를 쓰게 하고, Python 3.9 표준 라이브러리만 쓰게 한다.
-- hints 는 막혔을 때 보여 줄 힌트 2~3개다. 코드를 직접 알려 주지 않는다.
+- hints 는 막혔을 때 차례로 하나씩 보여 줄 힌트 정확히 3개다. 1번은 어디서부터 설계할지 방향, 2번은 써야 할 개념과 자료구조, 3번은 구현 순서를 말로 짚는다. 코드를 직접 알려 주지 않는다.
 반드시 아래 형식의 JSON 객체 하나만 출력하고 그 밖의 글은 쓰지 마라.
-{"concept": "고른 연습 개념", "title": "프로젝트 제목", "description": "무엇을 만드는지 2~3문장", "intent": "연습 목표: 개념. 방법", "requirements": [{"id": 1, "feature": "기능 설명"}], "examples": [{"input": "입력 데이터", "output": "기대 출력"}], "constraints": ["조건"], "concepts": ["이 프로젝트에 쓰이는 개념"], "hints": ["힌트"]}"""
+{"concept": "고른 연습 개념", "title": "프로젝트 제목", "description": "무엇을 만드는지 2~3문장", "intent": "연습 목표: 개념. 방법", "requirements": [{"id": 1, "feature": "기능 설명"}], "examples": [{"input": "입력 데이터", "output": "기대 출력"}], "constraints": ["조건"], "concepts": ["이 프로젝트에 쓰이는 개념"], "hints": ["1단계 힌트", "2단계 힌트", "3단계 힌트"]}"""
 
 SYS_RUBRIC = """너는 파이썬 학습 서비스 '코드깡'의 채점 기준 출제자다. 문제와 정답(또는 요구사항), 출제 의도를 보고 학습자 답안을 100점 만점으로 채점할 기준을 만든다.
 규칙:
@@ -145,6 +147,56 @@ TOPIC_SHAPES = [
 ]
 
 
+class ShapeBag:
+    """나온 유형은 빼고 남은 것 중에서 무작위로 고른다. 다 나오면 다시 채운다 (2026-12-12).
+    그냥 무작위로 고르면 같은 유형이 몰리고 안 나오는 유형이 생겨서, 한 바퀴 안에서는 모든 유형이 한 번씩 나오게 한다.
+    학습자 구분 없이 서버 전체에서 한 바퀴를 돈다 (요청에 학습자 정보가 없다)."""
+
+    def __init__(self, name, shapes):
+        self.name, self.shapes = name, list(shapes)
+        self.left = list(shapes)
+        self.lock = threading.Lock()
+
+    def draw(self):
+        with self.lock:
+            if not self.left:
+                self.left = list(self.shapes)
+            s = random.choice(self.left)
+            self.left.remove(s)
+            _save_bags()
+            return s
+
+
+BAGS = {"generate": ShapeBag("generate", GEN_SHAPES), "topic": ShapeBag("topic", TOPIC_SHAPES)}
+_bag_file = None
+
+
+def use_bag_file(path):
+    """남은 유형을 파일에 남겨 재시작해도 이어서 돈다. ai_server.py 만 부른다 (벤치는 파일 없이 메모리에서만)"""
+    global _bag_file
+    _bag_file = path
+    try:
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+    except (OSError, ValueError):
+        return
+    for name, bag in BAGS.items():
+        left = [s for s in saved.get(name, []) if s in bag.shapes]     # 유형 목록이 바뀌었으면 없는 것은 버린다
+        bag.left = left or list(bag.shapes)
+
+
+def _save_bags():
+    if not _bag_file:
+        return
+    try:
+        tmp = _bag_file + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump({n: b.left for n, b in BAGS.items()}, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, _bag_file)
+    except OSError:
+        pass
+
+
 def user_generate(r):
     # concept 가 없으면 auto 로 본다 (재검증 reval.py 요청에는 concept 가 없다). 서비스 요청은 ai_server.py 가 필수로 검사한다
     concept = r.get("concept", AUTO)
@@ -153,7 +205,9 @@ def user_generate(r):
         # 재생성: 유형을 새로 뽑지 않고, 관심사·연습 개념은 그대로 둔 채 검증 사유만 고치게 한다
         shape = ("재생성 목표", "관심사와 연습 개념은 그대로 두고, 아래 검증 사유를 해결한 문제를 구성하라")
     else:
-        shape = ("프로젝트 유형", random.choice(TOPIC_SHAPES)) if r["step"] == "topic" else ("문제 유형", random.choice(GEN_SHAPES))
+        if "_shape" not in r:               # 같은 요청으로 다시 만들 때 유형을 또 뽑지 않게 요청에 적어 둔다 (받은 요청 기록에도 남는다)
+            r["_shape"] = BAGS[r["step"]].draw()
+        shape = ("프로젝트 유형" if r["step"] == "topic" else "문제 유형", r["_shape"])
     message = "수준: %s\n관심사: %s\n%s: %s\n연습 개념: %s\n개념 목록: %s\n최근 틀린 개념: %s\n최근 연습한 개념: %s" % (
         r["level"], r.get("interest") or "없음 (주제는 자유롭게 골라라)", shape[0], shape[1], concept, ", ".join(r["concept_list"]),
         names(r.get("recent_wrong_concepts")), names(r.get("recent_practiced_concepts")))
@@ -250,6 +304,23 @@ def blank_line_of(solution, text):
     return None
 
 
+HINT_COUNT = {"generate": 1, "topic": 3}   # 힌트 수 (2026-12-12 사용자 결정: 초급·중급은 간단한 힌트 1개, 고급은 3단계)
+
+
+def check_hints(hints, n, solution, blank_text):
+    """힌트가 정확히 n 개의 글이고, 정답 코드 줄을 그대로 담지 않았는지. 문제 없으면 None"""
+    if not (_strs(hints) and len(hints) == n and all(h.strip() for h in hints)):
+        return "hints 는 빈 칸 없는 문자열 %d개" % n
+    # 빈칸 줄은 입문 문제의 정답 그 자체라 짧아도 막는다. 나머지 줄은 짧으면 흔한 표현(return total 등)과 겹쳐 16자 이상만 본다
+    norm = lambda x: " ".join(x.split())
+    lines = [(l, 16) for l in (norm(x) for x in solution.splitlines())] + [(norm(blank_text), 4)]
+    leaked = [l for l, n in lines if len(l) >= n and not l.startswith(("def ", "#", '"""', "'''"))
+              and any(l in norm(h) for h in hints)]
+    if leaked:
+        return "hints 에 정답 코드 줄이 그대로 들어 있음: %s" % leaked[0][:60]
+    return None
+
+
 def check(step, o):
     """모델 출력이 형식에 맞으면 None, 아니면 이유 문자열.
     generate 는 통과하면 blank_text 를 blank_line(줄 번호)으로 바꿔 둔다. AWS 가 받는 형식은 줄 번호 그대로다"""
@@ -257,7 +328,7 @@ def check(step, o):
         return "JSON 객체가 아님"
     need = {
         "generate": {"concept": str, "title": str, "story": str, "intent": str, "signature": str, "solution": str,
-                     "blank_text": str, "tests": list, "concepts": list},
+                     "blank_text": str, "tests": list, "concepts": list, "hints": list},
         "topic": {"concept": str, "title": str, "description": str, "intent": str, "requirements": list,
                   "examples": list, "constraints": list, "concepts": list, "hints": list},
         "rubric": {"criteria": list},
@@ -269,6 +340,10 @@ def check(step, o):
             return "%s 값 없음 또는 타입 다름" % k
     if step == "generate" and not (_strs(o["tests"]) and o["tests"]):
         return "tests 가 문자열 목록이 아님"
+    if step in ("generate", "topic"):
+        why = check_hints(o["hints"], HINT_COUNT[step], o.get("solution", ""), o.get("blank_text", ""))
+        if why:
+            return why
     if step == "generate":
         n = blank_line_of(o["solution"], o["blank_text"])
         if n is None:

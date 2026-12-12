@@ -73,6 +73,8 @@ def test_new_python_coursework_grades_and_persists_without_changing_legacy(monke
     monkeypatch.setenv("COURSEWORK_RUNNER_UDS", "/run/ccleccle-runner/runner.sock")
     monkeypatch.delenv("COURSEWORK_RUNNER_ENABLED", raising=False)
     monkeypatch.setattr(coursework, "transaction", transaction)
+    monkeypatch.setattr(coursework, "_lock_owner", lambda *args: SimpleNamespace(id=31))
+    monkeypatch.setattr(coursework.study, "record", lambda *args, **kwargs: {})
     monkeypatch.setattr(coursework, "current_learner", lambda *a, **kw: SimpleNamespace(id=31))
     monkeypatch.setattr(coursework, "_concept_titles", lambda *a: ["함수"])
     monkeypatch.setattr(ai, "configured_client", lambda: ai.CourseworkClient(

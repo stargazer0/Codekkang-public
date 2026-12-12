@@ -80,6 +80,7 @@ def run():
     task = student.request("POST", BASE + "/generate", auto)["assignment"]
     assert task["status"] == "ready" and task["grade"] is None and task["submission_code"] is None
     assert task["concept"] == concepts[0]
+    assert task["hints"] == ["입력 목록에서 처리할 값을 먼저 찾아보세요."]
     assert task["signature"] == "def total(minutes):" and "sum(" not in task["starter_code"]
     assert {"solution", "tests", "rubric"}.isdisjoint(task)
     assert student.request("POST", BASE + "/generate", auto) == {"assignment": task}
@@ -98,8 +99,10 @@ def run():
         latest = student.request("POST", submit, {"code": code})
         saved = latest["assignment"]
         assert saved["id"] == str(key) and saved["status"] == "graded" and saved["submission_code"] == code
-        assert saved["grade"] == {"score": 100 * passed // 3, "verdict": verdict,
+        assert {k: saved["grade"][k] for k in ("score", "verdict", "feedback")} == {"score": 100 * passed // 3, "verdict": verdict,
                                   "feedback": f"테스트 3개 중 {passed}개 통과 (시험용 채점)."}
+        assert sum(r["points"] for r in saved["grade"]["criteria"]) == saved["grade"]["score"]
+        assert not {"fixed_code", "metadata", "run_result"} & saved["grade"].keys()
         assert student.request("GET", BASE + "/current") == latest
         if code == wrong:
             assert student.request("POST", submit, {"code": wrong}) == latest
@@ -119,6 +122,13 @@ def run():
     assert sorted(row[1:] for row in stored) == [
         ["coursework-ci-stub", "1", "3", "2"], ["coursework-ci-stub", "3", "3", "1"]]
     assert len({UUID(row[0]) for row in stored}) == 2
+    failures = query(f"""
+        SELECT f.request_id FROM ai_failures f
+        JOIN coursework_submissions s USING(assignment_id, code_hash)
+        WHERE f.assignment_id='{key}' AND f.purpose='coursework_grade'
+          AND f.reason='grade: invalid_response' AND f.attempt=1
+    """)
+    assert len(failures) == 1 and UUID(failures[0]) not in {UUID(row[0]) for row in stored}
     assert student.request("POST", submit, {"code": CORRECT}) == latest
     assert [line.split("\t") for line in query(sql)] == stored
     student.request("POST", "/api/auth/logout", {}, status=204)

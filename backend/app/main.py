@@ -10,6 +10,10 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .api.admin import router as admin_router
+from .api.portal import router as portal_router
+from .api.practice import router as practice_router
+from .api.words import router as words_router
 from .api.auth import router as auth_router
 from .api.coursework import router as coursework_router
 from .api.explanations import router as explanation_router
@@ -42,6 +46,10 @@ app.include_router(auth_router)
 app.include_router(coursework_router)
 app.include_router(placement_router)
 app.include_router(project_interest_router)
+app.include_router(portal_router)
+app.include_router(admin_router)
+app.include_router(practice_router)
+app.include_router(words_router)
 app.include_router(learning_router)
 app.include_router(explanation_router)
 app.include_router(insights_router)
@@ -75,6 +83,9 @@ async def validation_error(request: Request, exc: RequestValidationError) -> JSO
         message = "Invalid coursework request."
     if request.url.path.startswith("/api/studio/"):
         message = "Invalid project studio request."
+    if request.url.path.startswith(("/api/admin/", "/api/user/", "/api/tasks/", "/api/speech/",
+                                    "/api/vocab/", "/api/run", "/api/wrong-notes/")):
+        message = "입력값을 다시 확인해 주세요."
     if message:
         return JSONResponse(status_code=422, content={"detail": [
             {"loc": ["body"], "type": "value_error", "msg": message}

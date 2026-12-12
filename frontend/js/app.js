@@ -8,7 +8,7 @@ const STATE = {
   // 메뉴별 진행 현황 (/api/home): 바탕화면 위젯 · 오늘의 학습 창에서 사용
   home: null,
   wrongNotes: [],
-  // 이미 힌트권으로 연 힌트 { "task:t_algo_min": [1, 2] }
+  // 이미 열어 본 힌트 { "task:t_algo_min": [1, 2] }
   unlockedHints: {},
 
   // My Room
@@ -120,7 +120,8 @@ async function api(path, { method = "GET", body } = {}) {
 
   if (res.status === 401 && !path.startsWith("/api/auth/")) {
     setToken(null);
-    showAuthModal();
+    if (STATE.appStarted) location.reload();
+    else showAuthModal();
   }
   if (!res.ok) {
     let msg = data && data.detail;
@@ -130,7 +131,7 @@ async function api(path, { method = "GET", body } = {}) {
     throw err;
   }
   // 학습 결과(정답 · 오답 · 과제 실패 등)를 깡교수님 표정(kkang-face.js) 등이 듣는다
-  try { window.dispatchEvent(new CustomEvent("kkang:api", { detail: { path, method, body, data } })); } catch (e) { /* 무시 */ }
+  try { if (!path.startsWith("/api/auth/") && path !== "/api/user/password") window.dispatchEvent(new CustomEvent("kkang:api", { detail: { path, method, body, data } })); } catch (e) { /* 무시 */ }
   return data;
 }
 
@@ -587,7 +588,7 @@ async function collectUnfinished(home) {
     items.push({ icon: "", title: `개념 연습 과제 · ${a.title}`, sub: a.status === "grading" ? "채점 중이에요" : a.status === "retryable" ? "채점하지 못했어요 · 다시 제출" : "아직 제출하지 않았어요",
       go: () => { LEARN.project = null; LEARN.projTab = "practice"; openPane("tab-nav-project"); } });
   }
-  const again = typeof vocabAgainIds === "function" ? vocabAgainIds().length : 0;
+  const again = APP_CONFIG.USE_MOCK ? vocabAgainIds().length : (home.vocab?.due || 0);
   if (again) {
     items.push({ icon: "", title: "개념 단어장 · 다시 볼 단어", sub: `다시보기로 모아 둔 단어 ${again}개`, go: () => { LEARN.vocabFilter = "again"; LEARN.vocabMode = "card"; LEARN.vocabIdx = 0; openPane("tab-nav-vocab"); } });
   }
@@ -1136,11 +1137,14 @@ function renderFreezeSlots(n) {
   box.innerHTML = [0, 1].map(i => `<span class="freeze-slot ${i < n ? "on" : ""}">${FREEZE_ICON}</span>`).join("");
 }
 
-// 출석 방어권 보상(그날 처음 맞힌 문제): 방패가 솟아오르는 효과 + 알림
+// 출석 방어권 보상: 백엔드가 그날 첫 학습(출석)에 주는 방어권(attendance.rewards.streak_freeze)을 아이템 획득 효과로 보여준다
 window.addEventListener("kkang:api", (e) => {
-  const fr = e.detail && e.detail.data && e.detail.data.freeze_reward;
-  if (!fr) return;
-  if (STATE.user) STATE.user.streak_freezes = fr.streak_freezes;
+  const data = e.detail && e.detail.data;
+  const att = data && data.attendance;
+  if (!att || !att.rewards || !(att.rewards.streak_freeze > 0)) return;
+  const owned = (data.user && data.user.streak_freezes) || ((STATE.user && STATE.user.streak_freezes) || 0);
+  const fr = { streak_freezes: owned, max: 2 };
+  if (STATE.user) STATE.user.streak_freezes = owned;
   setTimeout(() => {
     const pop = document.createElement("div");
     pop.className = "freeze-pop";

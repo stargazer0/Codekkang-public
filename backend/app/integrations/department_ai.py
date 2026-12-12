@@ -25,13 +25,11 @@ class Settings:
 def settings(operation: str) -> Settings | None:
     base_url = os.getenv("AI_BASE_URL", "").strip().rstrip("/")
     model = os.getenv("AI_MODEL", "").strip()
-    limit = 6 if operation == "hint" else 25
-    default = 3 if operation == "hint" else 12
     try:
         url = urlsplit(base_url)
-        timeout = float(os.getenv(f"AI_{operation.upper()}_TIMEOUT", str(default)))
+        timeout = float(os.getenv(f"AI_{operation.upper()}_TIMEOUT", "12"))
         if (url.scheme not in ("https", "http") or not url.hostname or url.username is not None
-                or url.query or url.fragment or not model or not 0.1 <= timeout <= limit):
+                or url.query or url.fragment or not model or not 0.1 <= timeout <= 25):
             return None
     except ValueError:
         return None

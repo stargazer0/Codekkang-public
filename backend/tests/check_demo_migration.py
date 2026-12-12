@@ -147,7 +147,7 @@ def prepare_v3():
     """)
 
 
-def check_row_counts(mode):
+def check_row_counts(mode, *, failures=0):
     manifest_path = Path("content/manifest.json")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     projects = [json.loads((manifest_path.parent / p).read_text(encoding="utf-8"))
@@ -168,6 +168,7 @@ def check_row_counts(mode):
         "level_check_attempts": 0, "user_project_interests": 0, "interest_projects": 0,
         "studio_projects": 0, "studio_generation_state": 0,
         "studio_candidate_pools": 0, "studio_candidate_rounds": 0,
+        "ai_failures": failures,
         "studio_ai_bank": 0, "studio_ai_seen": 0, "studio_ai_topics": 0,
         "recommendation_candidates": sum(len(pool) for pool in manifest["candidates"].values()),
     }
@@ -186,7 +187,7 @@ def check_runtime_grants():
         assert delimiter and set(privileges.split(", ")).issubset(allowed), "Unexpected runtime privileges"
         assert "WITH GRANT OPTION" not in grant.upper(), "Runtime account can grant privileges"
     assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == [
-        "1", "2", "3", "4", "5", "6", "8", "9", "10", "11", "12", "13", "14",
+        "1", "2", "3", "4", "5", "6", "8", "9", "10", "11", "12", "13", "14", "15", "16",
     ]
     query("UPDATE user_vocabulary SET status='REVIEW' WHERE 1=0", app_user=True)
     for column in ("user_id", "concept_id"):
@@ -208,8 +209,30 @@ def verify(mode):
                       WHERE u.username='v2_learner' AND v.concept_id='ci-old-word'"""
         assert query(old_word) == ["REVIEW"]
         query("UPDATE user_vocabulary SET status='MEMORIZED' WHERE concept_id='ci-old-word'", app_user=True)
+    if mode == "existing-v2":
+        # Make a legacy row eligible for the v15 backfill only AFTER v15
+        # completed. Redeploying the application must never import it again.
+        query("UPDATE quiz_attempts SET attempted_at=UTC_TIMESTAMP(6) WHERE attempted_at IS NULL")
+    study_count = query("SELECT COUNT(*) FROM study_events")
+    # Failed attempts must persist through a second deployment. A runtime worker
+    # may append diagnostic IDs but cannot read, rewrite or delete history.
+    query("""
+        INSERT INTO ai_failures (request_id,purpose,reason,criteria)
+        VALUES (UUID(),'studio_review','grade: timeout','채점 예시의 일치')
+    """, app_user=True)
     provision(secrets.token_urlsafe(32))
-    check_row_counts(mode)
+    check_row_counts(mode, failures=1)
+    assert query("SELECT COUNT(*) FROM study_events") == study_count
+    assert query("SELECT purpose, reason FROM ai_failures") == ["studio_review\tgrade: timeout"]
+    for sql in ("SELECT id FROM ai_failures", "UPDATE ai_failures SET slot=1 WHERE 1=0",
+                "DELETE FROM ai_failures WHERE 1=0"):
+        try:
+            query(sql, app_user=True)
+        except RuntimeError as error:
+            if "ERROR 1142" not in str(error) and "ERROR 1143" not in str(error):
+                raise
+        else:
+            raise AssertionError("Expected insert-only access to ai_failures")
     check_runtime_grants()
     if mode == "existing-v9":
         assert query(old_word) == ["MEMORIZED"]

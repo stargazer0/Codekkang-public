@@ -5,6 +5,7 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, StrictInt
 
+from ..admin_content import content_items
 from ..attribution import Attribution
 from ..database import transaction
 from ..personal_projects import Interest, preview_project, publish_project, save_interest
@@ -23,6 +24,8 @@ class PlacementQuestion(BaseModel):
     prompt: str
     choices: list[str]
     attribution: Attribution | None = None
+    level: str | None = None
+    code: str | None = None
 
 
 class PlacementForm(BaseModel):
@@ -67,7 +70,7 @@ def active_form(token: SessionToken) -> PlacementForm:
         if learner.slug is None:
             cursor.execute(
                 """
-                SELECT f.document FROM placement_drafts AS d
+                SELECT COALESCE(d.issued_json, f.document) FROM placement_drafts AS d
                 JOIN placement_forms AS f ON f.version = d.form_version
                 WHERE d.user_id = %s
                 """,
@@ -86,12 +89,32 @@ def active_form(token: SessionToken) -> PlacementForm:
         row = cursor.fetchone()
         if row is None:
             raise HTTPException(404, "No active placement form.")
-        form = PlacementForm.model_validate_json(row[0])
+        document = _edited_form(cursor, json.loads(row[0]))
+        form = PlacementForm.model_validate(document)
         if learner.slug is None:
             cursor.execute(
-                "INSERT INTO placement_drafts(user_id, form_version) VALUES (%s, %s)",
-                (learner.id, form.version),
+                "INSERT INTO placement_drafts(user_id, form_version, issued_json) VALUES (%s, %s, %s)",
+                (learner.id, form.version, json.dumps(document, ensure_ascii=False)),
             )
+    return form
+
+
+def _edited_form(cursor, form):
+    """Pin both stem and answer key. Scale score thresholds if the question count changed."""
+    original = {q["id"]: q for q in form["questions"]}
+    defaults = [dict(id=key, question=q["prompt"], options=q["choices"], answer=q["correctIndex"],
+                     level="하중상"[min(i, 2)]) for i, (key, q) in enumerate(original.items())]
+    items = content_items(cursor, "placement", defaults)
+    if not items or len(items) > 100:
+        raise HTTPException(409, "수준 테스트 문항을 확인하고 있어요.")
+    form["questions"] = [{**original.get(q["id"], {}), "id": q["id"], "prompt": q["question"],
+                          "choices": q["options"], "correctIndex": q["answer"],
+                          "level": q.get("level"), "code": q.get("code")} for q in items]
+    ceiling = len(items)
+    for band in sorted(form["bands"], key=lambda b: b["minScore"], reverse=True):
+        scaled = (band["minScore"] * len(items) + len(original) - 1) // len(original)
+        band["minScore"] = min(ceiling, scaled) if len(items) >= 2 else scaled
+        ceiling = band["minScore"] - 1
     return form
 
 
@@ -109,7 +132,7 @@ def _grade(form: dict, answers: dict[str, int], active_form: dict | None = None)
         score += int(index == question["correctIndex"])
     band = max(
         (rule for rule in form["bands"] if rule["minScore"] <= score),
-        key=lambda rule: rule["minScore"],
+        key=lambda rule: (rule["minScore"], rule["level"] == "intermediate"),
     )
     earned_level = band["level"]
     # A learner may finish a saved sample diagnosis after the licensed release.
@@ -162,11 +185,13 @@ def submit_placement(body: PlacementSubmission, token: SessionToken) -> Placemen
 
         cursor.execute(
             """
-            SELECT f.document, COALESCE(
-                (SELECT form_version FROM placement_drafts WHERE user_id = %s),
+            SELECT COALESCE(d.issued_json, f.document), COALESCE(
+                d.form_version,
                 a.version
-            ), newer.document, (SELECT interest FROM user_project_interests WHERE user_id = %s)
+            ), newer.document, i.interest, d.form_version
             FROM placement_forms AS f
+            LEFT JOIN placement_drafts d ON d.user_id=%s
+            LEFT JOIN user_project_interests i ON i.user_id=%s
             LEFT JOIN active_placement AS a ON a.singleton = 1
             LEFT JOIN placement_forms AS newer ON newer.version = a.version AND newer.version <> f.version
             WHERE f.version = %s
@@ -178,7 +203,10 @@ def submit_placement(body: PlacementSubmission, token: SessionToken) -> Placemen
             raise HTTPException(404, "Placement form version not found.")
         if body.version != row[1]:
             raise HTTPException(409, "Submit the placement form issued to this learner.")
-        result = _grade(json.loads(row[0]), body.answers, json.loads(row[2]) if row[2] else None)
+        issued = json.loads(row[0])
+        if row[4] is None:
+            issued = _edited_form(cursor, issued)
+        result = _grade(issued, body.answers, json.loads(row[2]) if row[2] else None)
         interest = row[3]
         if "interest" in body.model_fields_set:
             interest = body.interest

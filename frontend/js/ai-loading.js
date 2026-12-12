@@ -1,4 +1,4 @@
-// src/js/ai-loading.js - AI 작업(문제 생성 · 채점 · 분석 · 힌트) 로딩 표시
+// src/js/ai-loading.js - AI 작업(문제 생성 · 채점 · 분석) 로딩 표시
 //
 // app.js 의 api() 가 요청마다 AiLoading.begin(path, method) 을 부르고, 끝나면 돌려받은 함수를 부른다.
 // 아래 AI_TASKS 에 해당하는 요청일 때만 화면 위쪽에 "AI가 ~하고 있어요" 카드가 뜨고,
@@ -18,8 +18,6 @@
       steps: ["설명을 읽는 중", "핵심 개념을 확인하는 중", "점수를 매기는 중"] },
     { method: "POST", re: /^\/api\/speech\/evaluate$/, title: "AI가 말한 내용을 분석하고 있어요",
       steps: ["말한 내용을 정리하는 중", "핵심 개념을 확인하는 중", "피드백을 쓰는 중"] },
-    { method: "POST", re: /^\/api\/ai\/hint$/, title: "AI가 힌트를 만들고 있어요",
-      steps: ["내 코드를 읽는 중", "막힌 부분을 찾는 중", "다음 한 걸음을 정리하는 중"] },
     { method: "POST", re: /^\/api\/placement$/, title: "AI가 실력을 분석하고 있어요",
       steps: ["답안을 채점하는 중", "수준을 판정하는 중", "맞춤 학습법을 고르는 중"] },
     { method: "POST", re: /^\/api\/studio\/generate$/, title: "AI가 맞춤 프로젝트를 만들고 있어요",
@@ -30,8 +28,6 @@
       steps: ["개념을 살펴보는 중", "과제 이야기를 쓰는 중", "시작 코드를 준비하는 중"] },
     { method: "POST", re: /^\/api\/coursework\/[^/]+\/submit$/, title: "AI가 과제를 채점하고 있어요",
       steps: ["코드를 실행하는 중", "의도와 맞는지 확인하는 중", "피드백을 정리하는 중"] },
-    { method: "POST", re: /^\/api\/projects\/[^/]+\/hint$/, title: "AI가 힌트를 만들고 있어요",
-      steps: ["문제를 읽는 중", "다음 한 걸음을 정리하는 중"] },
     { method: "POST", re: /^\/api\/explanation-attempts\/[^/]+\/retry$/, title: "AI가 내 설명을 다시 채점하고 있어요",
       steps: ["설명을 읽는 중", "점수를 매기는 중"] },
     { method: "GET", re: /^\/api\/coach\/recommend$/, title: "AI가 맞춤 학습법을 고르고 있어요",

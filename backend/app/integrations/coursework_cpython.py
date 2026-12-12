@@ -171,3 +171,36 @@ def run_tests(code, tests):
         if error is not None:
             failures.append({"test": f"테스트 {index}", "error": error})
     return {"type": "tests", "passed": len(cases) - len(failures), "total": len(cases), "failures": failures}
+
+
+def run_console(code):
+    """Run the entire script and capture its output only inside the existing isolated worker."""
+    if not enabled():
+        raise RunnerUnavailable()
+    program = (
+        "def console():\n"
+        "    import contextlib, io\n"
+        "    with contextlib.redirect_stdout(io.StringIO()) as stream:\n"
+        f"        exec(compile({code!r}, '<practice>', 'exec'), {{'__name__': '__main__'}})\n"
+        "        return stream.getvalue()[:1600]\n"
+    )
+    if len(program) > 8000:
+        return dict(success=False, error_stage="input", message="실행할 코드가 너무 길어요.", output="")
+    body = json.dumps({"code": program, "function": "console", "cases": [[]]}).encode()
+    results = _exchange(body)
+    if len(results) != 1 or not isinstance(results[0], dict):
+        raise RunnerUnavailable()
+    result = results[0]
+    if result.get("error") in ERRORS:
+        return dict(success=False, error_stage="execution", message=ERRORS[result["error"]], output="")
+    try:
+        value = result.get("value")
+        if not isinstance(value, str) or len(value) > MAX_RESULT or not value.startswith(("'", '"')):
+            raise RunnerUnavailable()
+        output = ast.literal_eval(value)
+        if not isinstance(output, str) or len(output) > 1600:
+            raise RunnerUnavailable()
+        output.encode("utf-8")
+    except (ValueError, SyntaxError, RecursionError) as error:
+        raise RunnerUnavailable() from error
+    return dict(success=True, error_stage=None, output=output)

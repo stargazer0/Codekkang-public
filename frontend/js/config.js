@@ -10,7 +10,7 @@
 // 주소창에 ?mock=0 / ?mock=1 을 붙이면 이 브라우저에서만 설정을 덮어쓴다 (localStorage 저장).
 window.APP_CONFIG = {
   USE_MOCK: false,
-  MOCK_MISSING_API: true,
+  MOCK_MISSING_API: false,
   API_BASE_URL: "",
   MOCK_LOG: false
 };

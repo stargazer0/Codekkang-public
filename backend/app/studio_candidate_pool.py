@@ -34,6 +34,10 @@ def _fallback(interest, level, seed):
 def level_for_user(cursor, user_id):
     from .level_check import read_result
 
+    cursor.execute("SELECT skill_level FROM study_profiles WHERE user_id=%s", (user_id,))
+    chosen = cursor.fetchone()
+    if chosen and chosen[0]:
+        return "INTERMEDIATE" if chosen[0] >= 2 else "BEGINNER"
     result = read_result(cursor, user_id)
     return "INTERMEDIATE" if result and result["qualified"] else "BEGINNER"
 

@@ -33,6 +33,7 @@ def generate(r):
         "tests": ["assert total_score([]) == 0", "assert total_score([3, 4]) == 7", "assert total_score([5]) == 5",
                   "assert total_score([1, 2, 3]) == 6", "assert total_score([-1, 1]) == 0"],
         "concepts": [c, "리스트"] if c != "리스트" else [c],
+        "hints": ["합을 담아 둘 변수를 두고, 반복할 때마다 지금 점수를 더해 나가 보자"],
     }
 
 
@@ -49,7 +50,8 @@ def topic(r):
         "examples": [{"input": "기준 50, 기록 [('a', 70), ('b', 30)]", "output": "['a']"}],
         "constraints": ["input() 을 쓰지 않고 코드 안의 데이터로 실행한다", "Python 3.9 표준 라이브러리만 쓴다"],
         "concepts": [c, "딕셔너리", "정렬"],
-        "hints": ["기준과 비교하는 조건문은 반복문 안 어디에 들어가야 할까?", "sorted 의 key 를 떠올려 보자"],
+        "hints": ["기록 한 개를 어떤 모양의 딕셔너리로 둘지부터 정하자", "기준과 비교하는 조건문은 반복문 안 어디에 들어가야 할까?",
+                  "걸러낸 뒤 sorted 의 key 로 점수를 주고, 높은 순이 되게 reverse 를 써 보자"],
     }
 
 

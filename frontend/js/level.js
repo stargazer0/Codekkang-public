@@ -1,5 +1,4 @@
 // js/level.js - 내 수준(초급 · 중급 · 고급): 레벨 테스트를 건너뛰고 직접 고르기 · 직접 올리기 · 깡교수님의 난이도 조정 제안
-// 백엔드에 수준 저장 API 가 아직 없어서 임시 데이터로 동작한다 (POST /api/user/level, GET /api/user/level/suggestion · D:\API_명세서.md)
 
 const LEVEL_INFO = {
   1: { label: "초급", grade: "3급", task: "코드 빈칸 문제", desc: "완성된 프로젝트를 읽고, 핵심 함수에서 비워 둔 줄을 채워요." },
@@ -27,10 +26,10 @@ async function setMyLevel(level, source = "self") {
   renderUserWidget(res.user);
   const L = LEVEL_INFO[level];
   if (before && level > before) {
-    showToast(`난이도를 <strong>${L.label}</strong>(으)로 올렸어요! 이제 ${L.task}로 출제돼요.`, "badge", 4000);
+    showToast(`난이도를 <strong>${L.label}</strong>(으)로 올렸어요! 새 수준의 학습 프로젝트를 확인해 보세요.`, "badge", 4000);
     if (window.KkangFace) KkangFace.react("wow", `${L.label}로 올라갔어요! 잘할 수 있어요`);
   } else {
-    showToast(`내 수준을 <strong>${L.label}</strong>(으)로 정했어요. ${L.task}로 출제돼요.`, "info", 3500);
+    showToast(`내 수준을 <strong>${L.label}</strong>(으)로 정했어요. 새 수준의 학습 프로젝트를 확인해 보세요.`, "info", 3500);
   }
   window.dispatchEvent(new CustomEvent("kkang:level", { detail: { level, before } }));
   return res;

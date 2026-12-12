@@ -58,16 +58,37 @@ def provision(args: argparse.Namespace, password_hash: str) -> int:
         (MIGRATIONS / "014_studio_projects.sql").read_text(encoding="utf-8"),
         (MIGRATIONS / "015_studio_candidate_rounds.sql").read_text(encoding="utf-8"),
         (MIGRATIONS / "016_studio_ai_bank.sql").read_text(encoding="utf-8"),
+        "DELIMITER |",
+        "IF NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version = 15) THEN",
+        *((MIGRATIONS / name).read_text(encoding="utf-8") for name in (
+            "017_study.sql", "portal_admin.sql", "portal_words.sql", "portal_practice.sql",
+        )),
+        "END IF|",
+        "DELIMITER ;",
+        (MIGRATIONS / "018_ai_failures.sql").read_text(encoding="utf-8"),
         "START TRANSACTION;",
         f"SET @demo_password_hash = UNHEX('{encoded}');",
         PROJECT.read_text(encoding="utf-8"),
         (MIGRATIONS / "004_demo_seed.sql").read_text(encoding="utf-8"),
         publication_sql(release),
+        # Preserve the dated project history without retroactive attendance or XP.
+        """INSERT INTO study_events(user_id,study_date,created_at,kind,menu,ref,title,correct,data)
+           SELECT h.user_id,DATE(h.stamp),h.stamp,'project','project',
+                  CONCAT('project:',h.project_slug,':',h.version,':',h.question_id),v.title,h.is_correct,'{}'
+           FROM (
+                SELECT user_id,project_slug,version,question_id,is_correct,attempted_at+INTERVAL 9 HOUR AS stamp
+                  FROM quiz_attempts WHERE attempted_at IS NOT NULL
+                UNION ALL
+                SELECT user_id,project_slug,version,question_id,is_correct,attempted_at+INTERVAL 9 HOUR
+                  FROM project_responses WHERE attempted_at IS NOT NULL
+           ) h JOIN project_versions v ON (v.slug,v.version)=(h.project_slug,h.version)
+           WHERE NOT EXISTS (SELECT 1 FROM schema_migrations WHERE version=15)
+           ORDER BY h.stamp;""",
         """INSERT INTO learner_projects (user_id, project_slug, version)
            SELECT a.user_id, a.project_slug, a.version FROM assignments a
            LEFT JOIN learner_projects p USING (user_id, project_slug, version)
            WHERE p.user_id IS NULL;""",
-        "INSERT INTO schema_migrations (version) VALUES (3), (4), (5), (6), (8), (9), (10), (11), (12), (13), (14) ON DUPLICATE KEY UPDATE version = VALUES(version);",
+        "INSERT INTO schema_migrations (version) VALUES (3), (4), (5), (6), (8), (9), (10), (11), (12), (13), (14), (15), (16) ON DUPLICATE KEY UPDATE version = VALUES(version);",
         "COMMIT;",
         "DO RELEASE_LOCK(@migration_lock);",
         "SELECT 'ccle_catalog_committed';",
@@ -96,7 +117,7 @@ def provision(args: argparse.Namespace, password_hash: str) -> int:
             error = error.replace(secret, "[redacted]")
         print(error.strip() or "MariaDB did not confirm the committed catalog.", file=sys.stderr)
         return result.returncode or 1
-    print(f"MariaDB schema version 14 and placement v{release.form['version']} are ready.")
+    print(f"MariaDB schema version 16 and placement v{release.form['version']} are ready.")
     return 0
 
 

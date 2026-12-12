@@ -1,6 +1,5 @@
 // js/admin.js - 코드깡 관리자 페이지
 // 탭: 학습 통계(대시보드) · 회원 관리(상세 · 이용 정지 · 권한 · 비밀번호 초기화 · 삭제) · AI 프로젝트 · 콘텐츠 관리 · 작업 기록
-// 백엔드에 관리자 API 가 아직 없어서 지금은 임시 데이터(js/mock/mock-api.js)로 동작한다. 형식은 D:\API_명세서.md 3-7.
 
 const TOKEN_KEY = "pystep_token";
 let USERS = [];
@@ -15,6 +14,11 @@ async function api(path, { method = "GET", body } = {}) {
   const res = await requestApi(path, { method, body, token: getToken() });
   const data = res.data;
   if (!res.ok) {
+    if (res.status === 401 || res.status === 403) {
+      document.getElementById("admin-panel").replaceChildren();
+      document.getElementById("admin-dialog-layer").replaceChildren();
+      location.replace("/");
+    }
     const err = new Error((data && typeof data.detail === "string" && data.detail) || `요청 실패 (${res.status})`);
     err.status = res.status;
     throw err;
@@ -232,7 +236,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 /* ---------------- 회원 관리 ---------------- */
 // 학습 통계의 요약 칸에서 고른 분류
-const dayStr = (offset) => { const d = new Date(); d.setDate(d.getDate() + offset); return d.toISOString().slice(0, 10); };
+const dayStr = offset => new Date(Date.now() + (offset * 24 + 9) * 3600000).toISOString().slice(0, 10);
 const FILTERS = {
   all: { label: "전체 회원", fn: () => true },
   today: { label: "오늘 활동한 회원", fn: (u) => u.last_active_date === dayStr(0) },

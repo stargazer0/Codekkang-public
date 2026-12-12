@@ -14,12 +14,13 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.concurrency import run_in_threadpool
 
-from .. import coursework_store
+from .. import coursework_store, study
 from ..coursework_store import enabled as _live_enabled
 from ..concept_catalog import coursework_concept_names
 from ..database import DatabaseUnavailable, transaction
 from ..integrations import coursework_ai, coursework_cpython
-from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
+from ..learning_hints import assignment_hints
+from .auth import MUTATION_ERRORS, UNAUTHORIZED, Learner, SessionToken, current_learner, mutation, require_token
 
 
 router = APIRouter(prefix="/api/coursework", responses=UNAUTHORIZED | {
@@ -27,12 +28,12 @@ router = APIRouter(prefix="/api/coursework", responses=UNAUTHORIZED | {
 })
 BUSY = {409: {"description": "Another request is in progress"}}
 # Up to two generation calls, a rubric call and bounded local validation.
-GENERATION_LEASE_SECONDS = 390
+GENERATION_LEASE_SECONDS = 390 + 3 * coursework_ai.QUEUE_SECONDS
 # Two department requests of up to 120s, plus time to run tests and commit the grade.
-GRADING_LEASE_SECONDS = 270
+GRADING_LEASE_SECONDS = 270 + 2 * coursework_ai.QUEUE_SECONDS
 # The host runner can add two bounded requests to either path.
-CPYTHON_GENERATION_LEASE_SECONDS = 450
-CPYTHON_GRADING_LEASE_SECONDS = 335
+CPYTHON_GENERATION_LEASE_SECONDS = GENERATION_LEASE_SECONDS + 60
+CPYTHON_GRADING_LEASE_SECONDS = GRADING_LEASE_SECONDS + 65
 log = logging.getLogger("uvicorn.error")
 
 
@@ -43,7 +44,7 @@ def _log_failure(error):
     safe_reasons = coursework_ai.UPSTREAM_ERRORS | {
         "invalid_request", "invalid_response", "network_error", "unconfigured",
         "unusable_tests", "unsupported_submission", "fake_provider", "concept_mismatch", "unknown_concept",
-        "runner_unavailable",
+        "runner_unavailable", "queue_timeout",
     }
     if reason not in safe_reasons and not re.fullmatch(r"http_[345][0-9]{2}", reason):
         reason = "unknown_error"
@@ -72,10 +73,55 @@ class CodeSubmission(BaseModel):
         return value
 
 
+class Criterion(BaseModel):
+    item: str
+    points: int
+    max_points: int
+    reason: str
+
+
+class Correction(BaseModel):
+    line: int | None
+    reason: str
+
+
+class Requirement(BaseModel):
+    text: str
+    met: bool
+
+
 class CourseworkGrade(BaseModel):
     score: int = Field(ge=0, le=100)
     verdict: Literal["정답", "오류", "의도와 다름"]
     feedback: str
+    criteria: list[Criterion] = Field(default_factory=list)
+    wrong_lines: list[Correction] = Field(default_factory=list)
+    better_approach: str = ""
+    missing_concepts: list[str] = Field(default_factory=list)
+    requirements: list[Requirement] = Field(default_factory=list)
+
+    @classmethod
+    def public(cls, grade):
+        # Explicit whitelist excludes reference/fixed code, hidden tests and provider metadata.
+        criteria = [Criterion(item=r["item"], points=r["earned"], max_points=r["max"], reason=r["reason"])
+                    for r in grade.get("items", []) if isinstance(r, dict)
+                    and {"item", "earned", "max", "reason"} <= r.keys()]
+        errors = [Correction(line=r["line"] if type(r.get("line")) is int and r["line"] > 0 else None,
+                             reason=r["explanation"]) for r in grade.get("errors", [])
+                  if isinstance(r, dict) and isinstance(r.get("explanation"), str)]
+        advice = [r["explanation"] for r in grade.get("improvements", [])
+                  if isinstance(r, dict) and isinstance(r.get("explanation"), str)]
+        concepts = [r["concept"] for r in grade.get("concepts_to_review", [])
+                    if isinstance(r, dict) and isinstance(r.get("concept"), str)]
+        requirements = [Requirement(text=r["text"], met=r["met"]) for r in grade.get("requirements", [])
+                        if isinstance(r, dict) and isinstance(r.get("text"), str) and type(r.get("met")) is bool]
+        evidence = grade.get("run_result")
+        if not requirements and isinstance(evidence, dict) and evidence.get("total"):
+            requirements = [Requirement(text="제출한 함수가 모든 실행 테스트를 통과한다",
+                                        met=evidence.get("passed") == evidence["total"])]
+        return cls(score=grade["score"], verdict=grade["verdict"], feedback=grade["feedback"],
+                   criteria=criteria, wrong_lines=errors, better_approach="\n".join(advice),
+                   missing_concepts=list(dict.fromkeys(concepts)), requirements=requirements)
 
 
 class CourseworkAssignment(BaseModel):
@@ -86,6 +132,7 @@ class CourseworkAssignment(BaseModel):
     intent: str
     signature: str
     starter_code: str
+    hints: list[str]
     status: Literal["ready", "grading", "retryable", "graded"]
     submission_code: str | None
     grade: CourseworkGrade | None
@@ -114,8 +161,8 @@ class StoredAssignment:
         return CourseworkCurrent(assignment=CourseworkAssignment(
             id=self.id, concept=problem["concept"], title=problem["title"], story=problem["story"], intent=problem["intent"],
             signature=problem["signature"], starter_code=self.snapshot["starter_code"],
-            status=status, submission_code=self.code,
-            grade=CourseworkGrade.model_validate(self.grade) if self.grade is not None else None,
+            hints=assignment_hints(self.snapshot), status=status, submission_code=self.code,
+            grade=CourseworkGrade.public(self.grade) if self.grade is not None else None,
         ))
 
 
@@ -164,7 +211,7 @@ def _archived_assignment(digest, key=None, replay=None):
                    p.function_signature, p.code_template, a.submitted_answer,
                    CASE WHEN a.status='GRADING' AND COALESCE(s.lease_until > UTC_TIMESTAMP(6),0)=0
                         THEN 'FAILED' ELSE a.status END,
-                   a.score, a.verdict, a.feedback
+                   a.score, a.verdict, a.feedback, j.prompt_input
             FROM coursework_rehearsal.migration_assignments m
             JOIN coursework_rehearsal.migration_users u ON u.legacy_user_id=m.legacy_user_id
             JOIN codegang.projects j ON j.project_id=m.project_id AND j.created_for=u.user_id
@@ -192,7 +239,7 @@ def _archived_assignment(digest, key=None, replay=None):
         if key is not None:
             raise HTTPException(404, "Assignment not found.")
         return CourseworkCurrent(assignment=None)
-    assignment_id, concept, title, story, intent, signature, starter, code, status, score, verdict, feedback = row
+    assignment_id, concept, title, story, intent, signature, starter, code, status, score, verdict, feedback, raw = row
     if earlier:
         code, score, verdict, feedback = earlier
         status = "GRADED"
@@ -204,8 +251,8 @@ def _archived_assignment(digest, key=None, replay=None):
         raise HTTPException(409, "Only a previously graded answer can be replayed in this frozen rehearsal.")
     return CourseworkCurrent(assignment=CourseworkAssignment(
         id=assignment_id, concept=concept, title=title, story=story, intent=intent, signature=signature,
-        starter_code=starter, status={None: "ready", "GRADING": "grading", "FAILED": "retryable",
-                                      "GRADED": "graded"}[status],
+        starter_code=starter, hints=assignment_hints(json.loads(raw) if raw else {}),
+        status={None: "ready", "GRADING": "grading", "FAILED": "retryable", "GRADED": "graded"}[status],
         submission_code=code, grade=grade,
     ))
 
@@ -335,6 +382,7 @@ async def generate(token: SessionToken, body: GenerateRequest, response: Respons
     user_id, key, context = work
     try:
         snapshot = await coursework_ai.generate_coursework(**context)
+        snapshot["problem"]["hints"] = assignment_hints(snapshot)
     except coursework_ai.CourseworkError as error:
         _log_failure(error)
         await run_in_threadpool(_finish_generation, user_id, key, lease, None)
@@ -406,8 +454,17 @@ def _record_evidence(user_id, key, code_hash, lease, evidence):
         coursework_store.save_evidence(cursor, user_id, key, code_hash, evidence)
 
 
+def _lock_owner(cursor, user_id):
+    cursor.execute("""SELECT u.id,u.username,a.project_slug,a.version,u.nickname,u.role,u.created_at
+                              FROM users u LEFT JOIN assignments a ON u.id=a.user_id
+                              WHERE u.id=%s FOR UPDATE""", (user_id,))
+    return Learner(*cursor.fetchone())
+
+
 def _finish_grade(user_id, key, code_hash, lease, grade):
     with transaction() as cursor:
+        if grade is not None:
+            learner = _lock_owner(cursor, user_id)
         saved = json.dumps(grade) if grade is not None else None
         cursor.execute("""
             UPDATE coursework_submissions SET grade_json=%s, grading_token=NULL, lease_until=NULL,
@@ -418,7 +475,14 @@ def _finish_grade(user_id, key, code_hash, lease, grade):
             raise HTTPException(409, "Grading request expired. Reload the assignment.")
         if _live_enabled():
             coursework_store.sync_submission(cursor, user_id, key, code_hash)
-        return _read(cursor, user_id, key=key).public()
+        current = _read(cursor, user_id, key=key).public()
+        if grade is not None:
+            task = current.assignment
+            study.record(cursor, learner, kind="coursework", menu="project", ref="cw:" + key, title=task.title,
+                         correct=grade["verdict"] == "정답", concept=task.concept,
+                         data={"score": grade["score"], "why": grade["feedback"], "failed_code": task.submission_code,
+                               "detail": {"kind": "task", "task_desc": task.title, "message": grade["feedback"]}})
+        return current
 
 
 @router.post("/{id}/submit", dependencies=mutation, responses=MUTATION_ERRORS | BUSY | {
@@ -439,7 +503,7 @@ async def submit(id: UUID, body: CodeSubmission, token: SessionToken, response: 
     user_id, snapshot = work
     try:
         save = partial(_record_evidence, user_id, key, code_hash, lease) if _live_enabled() else None
-        grade = await coursework_ai.grade_coursework(snapshot, body.code, save_evidence=save)
+        grade = await coursework_ai.grade_coursework(snapshot, body.code, save_evidence=save, assignment_id=key)
     except coursework_ai.CourseworkError as error:
         _log_failure(error)
         await run_in_threadpool(_finish_grade, user_id, key, code_hash, lease, None)

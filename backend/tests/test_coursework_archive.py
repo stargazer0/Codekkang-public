@@ -17,6 +17,7 @@ def test_rehearsal_reads_frozen_grade_without_a_new_scoring_job(monkeypatch, ans
     stored = (
         key, "반복", "반복 횟수", "개수를 셉니다", "반복", "def count(x):", "def count(x): pass",
         "print(1)", "GRADED", 67, "WRONG", "한 입력에서 결과가 다릅니다",
+        '{"generation":{"hints":["값이 변하는 순간을 찾아보세요."]}}',
     )
     cursor.fetchone.side_effect = [stored, None]
     monkeypatch.setenv("CODEGANG_COURSEWORK_REHEARSAL", "1")
@@ -30,6 +31,7 @@ def test_rehearsal_reads_frozen_grade_without_a_new_scoring_job(monkeypatch, ans
         result = response.json()["assignment"]
         assert result["id"] == key and result["grade"]["score"] == 67
         assert result["grade"]["verdict"] == "오류"
+        assert result["hints"] == ["값이 변하는 순간을 찾아보세요."]
         assert response.headers["X-Coursework-Source"] == "codegang-v1.2"
 
 
@@ -38,7 +40,7 @@ def test_frozen_assignment_restores_a_prior_answer_without_changing_the_last_sub
     prior = "print(1)"
     cursor = MagicMock()
     last = (key, "합계", "집계", "숫자 집계", "반복", "def count(x):", "def count(x): pass",
-            "print(2)", "GRADED", 100, "CORRECT", "통과")
+            "print(2)", "GRADED", 100, "CORRECT", "통과", None)
     cursor.fetchone.side_effect = [last, (prior, 33, "WRONG", "경계값"), last]
     monkeypatch.setenv("CODEGANG_COURSEWORK_REHEARSAL", "1")
     monkeypatch.setattr(coursework, "transaction", lambda: nullcontext(cursor))

@@ -32,7 +32,14 @@ def coursework_result(data):
             raise ValueError("Expected auto or a supplied vocabulary concept")
         concept = concepts[0] if choice == "auto" else choice
         exercise = RANKING if data["level"] == "입문" and choice != "auto" else EXERCISE
-        return {**exercise, "concept": concept, "concepts": [concept]}
+        return {**exercise, "concept": concept, "concepts": [concept],
+                "hints": ["입력 목록에서 처리할 값을 먼저 찾아보세요."]}
+    if step == "topic" and data["level"] == "고급":
+        return {"title": "방문 기록 분석", "concept": "리스트", "description": "방문자 수를 집계해 보세요.",
+                "intent": "리스트에서 중복된 이름을 제거한다.", "concepts": ["리스트"],
+                "requirements": [{"id": 1, "feature": "서로 다른 방문자 수를 출력하세요."}],
+                "examples": [{"input": "a, b, a", "output": "2"}], "constraints": ["내장 함수 사용 가능"],
+                "hints": ["같은 사람을 한 번만 세세요.", "집합을 활용해 보세요.", "집합의 크기를 구하세요."]}
     if step == "rubric" and data.get("answer") == EXERCISE["solution"]:
         return {"criteria": CRITERIA}
     if step == "grade" and data["criteria"][0]["item"] in ("제목과 결과의 일치", "제목이 약속한 산출물"):

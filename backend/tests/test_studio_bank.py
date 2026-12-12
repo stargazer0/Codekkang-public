@@ -29,6 +29,29 @@ def prepare_six(db, monkeypatch):
     assert backlog(db)[1] == [q["title"] for q in SIX]
 
 
+@pytest.mark.parametrize("studio_source", ["0", "1"])
+def test_reviewed_hint_survives_private_pool_bank_and_reopen(queued, monkeypatch, studio_source):
+    monkeypatch.setenv("CODEGANG_STUDIO_ENABLED", studio_source)
+    hints = ["곡을 차례로 살펴보며 지금까지의 합계를 기록해 보세요."]
+    provider(monkeypatch, [{**SIX[0], "hints": hints}, httpx.Response(401)])
+    assert asyncio.run(pool._prepare_next())
+    card = json.loads(queued.execute("SELECT snapshot_json FROM studio_ai_bank").fetchone()[0])
+    assert card["hints"] == hints
+    assert not studio_bank._eligible({**card, "hints": ["return sum(tracks)"]})
+    assert not studio_bank._eligible({**card, "hints": [{"private": "data"}]})
+    del card["hints"]
+    assert studio_bank._eligible(card)  # previous schema
+    for session in [SESSION, OTHER]:
+        with TestClient(app, cookies=session, headers=HEADERS) as client:
+            items = revealed_cards(client, {} if session == SESSION else {"interest": "음악"}, 0)
+            project = next(p for p in items if p["title"] == SIX[0]["title"])
+            assert all(s["hints"] == hints for s in project["steps"])
+            client.post("/api/studio/" + project["id"] + "/start", json={}).raise_for_status()
+            shelf = client.get("/api/studio").raise_for_status().json()["projects"]
+            restored = next(p for p in shelf if p["id"] == project["id"])
+            assert all(s["hints"] == hints for s in restored["steps"])
+
+
 def test_bank_supplies_another_learner_once_even_after_recent_history_rotates(queued, monkeypatch):
     prepare_six(queued, monkeypatch)
     titles = {q["title"] for q in SIX}

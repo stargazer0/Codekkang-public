@@ -42,7 +42,7 @@ def stored(monkeypatch):
               "preview": {"input": ["별", "별"], "output": 2},
               "steps": [{"title": f"단계 {n}", "instructions": "변환 함수를 작성하세요.",
                          "starterCode": "def transform(data):\n    pass",
-                         "examples": [{"input": [["별"]], "output": 1}]} for n in (1, 2)]}
+                         "hints": ["항목을 세어 보세요."], "examples": [{"input": [["별"]], "output": 1}]} for n in (1, 2)]}
     monkeypatch.setattr(studio.studio_content, "public_project", lambda snapshot: public)
     return studio.StoredProject(KEY, "음악", "candidate", {"model_answer": "private"}, [], None)
 
@@ -94,6 +94,7 @@ def test_new_generation_keeps_saved_ideas_and_lookups_are_owner_scoped(stored):
                 return super().execute(sql.replace("%s", "?"), params)
 
         cursor = db.cursor(factory=Cursor)
+        cursor.execute("CREATE TABLE studio_hidden (studio_id TEXT PRIMARY KEY)")
         cursor.execute("CREATE TABLE user_project_interests (user_id INTEGER, interest TEXT)")
         cursor.execute("INSERT INTO user_project_interests VALUES (1,'음악')")
         cursor.execute("""CREATE TABLE studio_projects (

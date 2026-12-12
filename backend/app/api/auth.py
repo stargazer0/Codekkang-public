@@ -2,11 +2,12 @@ import hashlib
 import re
 import secrets
 from dataclasses import dataclass
-from typing import Annotated
+from datetime import date, datetime, timedelta, timezone
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, Security
 from fastapi.security import APIKeyCookie
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from ..database import transaction
 from ..passwords import hash_password, verify_password
@@ -34,16 +35,32 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=1, max_length=256, repr=False)
 
 
+Nickname = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=32)]
+KST = timezone(timedelta(hours=9))
+
+
+class PasswordChange(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    current_password: str = Field(min_length=1, max_length=256, repr=False)
+    new_password: str = Field(min_length=8, max_length=128, repr=False)
+
+
 class RegisterRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     username: str = Field(min_length=3, max_length=32, pattern=r"^[A-Za-z0-9_-]+$")
     password: str = Field(min_length=8, max_length=128, repr=False)
     interest: Interest = None
+    nickname: Nickname | None = None
 
 
 class Account(BaseModel):
+    id: int
     username: str
     projectSlug: str | None
+    nickname: str
+    role: Literal["user", "admin"]
+    is_admin: bool
+    created_at: datetime | None
 
 
 @dataclass(frozen=True)
@@ -52,9 +69,14 @@ class Learner:
     username: str
     slug: str | None
     version: int | None
+    nickname: str | None = None
+    role: str = "user"
+    created_at: datetime | None = None
 
     def account(self) -> Account:
-        return Account(username=self.username, projectSlug=self.slug)
+        return Account(id=self.id, username=self.username, projectSlug=self.slug,
+                       nickname=self.nickname or self.username, role=self.role,
+                       is_admin=self.role == "admin", created_at=self.created_at)
 
 
 def require_mutation_headers(
@@ -89,11 +111,13 @@ def require_token(token: str | None) -> str:
 def current_learner(cursor, digest: str, *, lock: bool = False) -> Learner:
     # A locking read serializes submissions across every session for this user.
     query = """
-        SELECT u.id, u.username, a.project_slug, a.version
+        SELECT u.id, u.username, a.project_slug, a.version, u.nickname, u.role, u.created_at
         FROM sessions AS s
         JOIN users AS u ON u.id = s.user_id
         LEFT JOIN assignments AS a ON a.user_id = u.id
         WHERE s.token_hash = %s AND s.expires_at > UTC_TIMESTAMP()
+          AND (u.status='active' OR (u.status='suspended'
+               AND u.suspension_until <= DATE(UTC_TIMESTAMP() + INTERVAL 9 HOUR)))
     """
     cursor.execute(query + (" FOR UPDATE" if lock else ""), (digest,))
     row = cursor.fetchone()
@@ -129,21 +153,22 @@ def register(body: RegisterRequest, request: Request, response: Response) -> Acc
     with transaction() as cursor:
         from pymysql.err import IntegrityError
 
+        created = datetime.now(timezone.utc).replace(tzinfo=None)
         try:
             cursor.execute(
-                "INSERT INTO users(username, password_hash) VALUES (%s, %s)",
-                (body.username, encoded),
+                "INSERT INTO users(username, password_hash, nickname, created_at) VALUES (%s, %s, %s, %s)",
+                (body.username, encoded, body.nickname or body.username, created),
             )
         except IntegrityError as error:
             if error.args[0] == 1062:
-                raise HTTPException(409, "Username already registered.") from error
+                raise HTTPException(409, "이미 사용 중인 아이디 또는 닉네임이에요.") from error
             raise
         user_id = cursor.lastrowid
         if body.interest is not None:
             save_interest(cursor, user_id, body.interest)
             prepare_interest(cursor, user_id, body.interest)
         _start_session(cursor, user_id, request, response)
-    return Account(username=body.username, projectSlug=None)
+    return Learner(user_id, body.username, None, None, body.nickname, created_at=created).account()
 
 
 @router.post("/auth/login", dependencies=mutation, responses=MUTATION_ERRORS | UNAUTHORIZED)
@@ -151,9 +176,10 @@ def login(body: LoginRequest, request: Request, response: Response) -> Account:
     with transaction() as cursor:
         cursor.execute(
             """
-            SELECT u.id, u.username, u.password_hash, a.project_slug
+            SELECT u.id, u.username, u.password_hash, a.project_slug, a.version,
+                   u.nickname, u.role, u.created_at, u.status, u.suspension_until, u.suspension_reason
             FROM users AS u LEFT JOIN assignments AS a ON a.user_id = u.id
-            WHERE u.username = %s
+            WHERE u.username = %s AND u.status <> 'deleted' FOR UPDATE
             """,
             (body.username,),
         )
@@ -161,8 +187,28 @@ def login(body: LoginRequest, request: Request, response: Response) -> Account:
         verified = verify_password(body.password, row[2] if row else _DUMMY_HASH)
         if not row or not verified:
             raise HTTPException(401, "Invalid username or password.")
+        if suspended(row[8], row[9], datetime.now(KST).date()):
+            until = f"{row[9]}에 해제" if row[9] else "무기한"
+            raise HTTPException(403, f"이용이 정지된 계정이에요. ({until}, 사유: {row[10]})")
         _start_session(cursor, row[0], request, response)
-    return Account(username=row[1], projectSlug=row[3])
+        return Learner(row[0], row[1], *row[3:8]).account()
+
+
+def suspended(status: str, until: date | None, today: date) -> bool:
+    return status == "suspended" and (until is None or until > today)
+
+
+@router.post("/user/password", dependencies=mutation, responses=MUTATION_ERRORS | UNAUTHORIZED)
+def change_password(body: PasswordChange, token: SessionToken) -> dict:
+    digest = require_token(token)
+    with transaction() as cursor:
+        user = current_learner(cursor, digest, lock=True)
+        cursor.execute("SELECT password_hash FROM users WHERE id=%s", (user.id,))
+        if not verify_password(body.current_password, cursor.fetchone()[0]):
+            raise HTTPException(400, "현재 비밀번호가 맞지 않아요.")
+        cursor.execute("UPDATE users SET password_hash=%s WHERE id=%s", (hash_password(body.new_password), user.id))
+        cursor.execute("DELETE FROM sessions WHERE user_id=%s AND token_hash<>%s", (user.id, digest))
+    return {"success": True}
 
 
 @router.get("/auth/me", responses=UNAUTHORIZED)

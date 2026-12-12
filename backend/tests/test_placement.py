@@ -41,6 +41,7 @@ def client():
 @pytest.fixture
 def cursor(monkeypatch):
     cursor = Mock()
+    monkeypatch.setattr(placement, "content_items", lambda c, kind, items: items)
     for module in (auth, placement, project_interest):
         monkeypatch.setattr(module, "transaction", lambda: nullcontext(cursor))
     return cursor
@@ -55,17 +56,23 @@ def signed_in(client):
 def test_register_creates_account_and_hashed_session_then_allows_login(client, cursor):
     cursor.lastrowid = UNASSIGNED[0]
     response = client.post("/api/auth/register", json=CREDENTIALS, headers=HEADERS)
-    expected = {"username": CREDENTIALS["username"], "projectSlug": None}
-    assert response.status_code == 201 and response.json() == expected
+    assert response.status_code == 201
+    expected = {"id": UNASSIGNED[0], "username": CREDENTIALS["username"], "projectSlug": None,
+                "nickname": CREDENTIALS["username"], "role": "user", "is_admin": False}
     assert response.headers["cache-control"] == "no-store"
     credential_write, session_write = cursor.execute.call_args_list
-    username, encoded = credential_write.args[1]
+    username, encoded, nickname, created = credential_write.args[1]
+    assert nickname == username
+    expected["created_at"] = created.isoformat()
+    assert response.json() == expected
     assert username == CREDENTIALS["username"]
     assert passwords.verify_password(CREDENTIALS["password"], encoded)
     token = response.cookies[auth.SESSION_COOKIE]
     assert session_write.args[1] == (sha256(token.encode()).hexdigest(), UNASSIGNED[0], auth.SESSION_SECONDS)
     assert all(flag in response.headers["set-cookie"].lower() for flag in ("secure", "httponly", "samesite=lax"))
-    cursor.fetchone.side_effect = [UNASSIGNED, (*UNASSIGNED[:2], encoded, None)]
+    profile = (nickname, "user", created)
+    cursor.fetchone.side_effect = [(*UNASSIGNED, *profile), (*UNASSIGNED[:2], encoded, None, None, *profile,
+                                                             "active", None, None)]
     assert client.get("/api/auth/me").json() == expected
     assert client.post("/api/auth/login", json=CREDENTIALS, headers=HEADERS).json() == expected
 
@@ -127,13 +134,15 @@ def test_active_form_exposes_only_public_fields(signed_in, cursor):
     assert response.status_code == 200 and response.headers["cache-control"] == "no-store"
     assert response.json() == {
         "version": 5, "title": "Sample placement", "isSample": True,
-        "questions": [{k: q[k] for k in ("id", "prompt", "choices")} for q in FORM["questions"]],
+        "questions": [dict(id=q["id"], prompt=q["prompt"], choices=q["choices"], level="하중상"[i])
+                      for i, q in enumerate(FORM["questions"])],
     }
     isolation, learner, draft, active, pin = cursor.execute.call_args_list
     assert "READ COMMITTED" in isolation.args[0] and "FOR UPDATE" in learner.args[0]
     assert draft.args[1] == (UNASSIGNED[0],)
     assert "active_placement" in active.args[0]
-    assert pin.args[1] == (UNASSIGNED[0], FORM["version"])
+    assert pin.args[1][:2] == (UNASSIGNED[0], FORM["version"])
+    assert json.loads(pin.args[1][2])["questions"][0]["correctIndex"] == 1
 
 
 def test_returning_learner_reopens_pinned_form_without_reading_active_version(signed_in, cursor):
@@ -158,7 +167,7 @@ def test_licensed_form_exposes_each_question_source_without_answer_key(signed_in
 def test_unassigned_sample_draft_earns_its_own_score_and_enters_current_licensed_course(signed_in, cursor):
     live = {**FORM, "version": 6, "isSample": False,
             "bands": [{**b, "projectSlug": "licensed-" + b["level"], "projectVersion": 1} for b in FORM["bands"]]}
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], json.dumps(live), None)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], json.dumps(live), None, 5)]
     result = signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS)
     assert result.status_code == 200
     assert result.json() == {"formVersion": FORM["version"], "score": 1, "maxScore": 2, "level": "basic",
@@ -182,7 +191,7 @@ def test_assigned_learner_can_read_active_form_without_creating_a_draft(signed_i
 def test_attempt_grades_the_requested_version_and_pins_assignment(
     signed_in, cursor, answers, score, level, slug, project_version,
 ):
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None, None)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None, None, 5)]
     response = signed_in.post("/api/placement/attempts", json={**BODY, "answers": answers}, headers=HEADERS)
     assert response.status_code == 200
     assert response.json() == {
@@ -200,7 +209,7 @@ def test_attempt_grades_the_requested_version_and_pins_assignment(
 
 
 def test_cannot_submit_version_other_than_draft_or_current_undrafted_version(signed_in, cursor):
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 6, None, None)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 6, None, None, 5)]
     assert signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).status_code == 409
     assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
 
@@ -249,7 +258,7 @@ def test_assigned_legacy_account_cannot_replace_assignment(signed_in, cursor):
     {"answers": {}}, {"version": True}, {"version": 0}, {"submissionKey": "bad"}, {"userId": 33},
 ])
 def test_invalid_answers_or_spoofed_identity_cannot_assign(signed_in, cursor, patch):
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None, None)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), FORM["version"], None, None, 5)]
     assert signed_in.post("/api/placement/attempts", json={**BODY, **patch}, headers=HEADERS).status_code == 422
     assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
 
@@ -269,7 +278,7 @@ def test_profile_interest_requires_session_marker_and_account_ownership(client, 
     for body in ({}, {"userId": 99, "interest": "야구"}, {"interest": "가" * 201}, {"interest": "a\u0000b"}):
         assert client.put(path, headers=HEADERS, json=body).status_code == 422
     cursor.execute.assert_not_called()
-    cursor.fetchone.side_effect = [UNASSIGNED, None, None, None, UNASSIGNED, ("프로 야구",), UNASSIGNED, ("프로 야구",)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, None, None, None, UNASSIGNED, ("프로 야구",), UNASSIGNED, ("프로 야구",)]
     assert client.put(path, headers=HEADERS, json={"interest": "  프로  야구  "}).json() == {"interest": "프로 야구"}
     calls = cursor.execute.call_args_list
     assert next(c.args[1] for c in calls if "INSERT INTO user_project_interests" in c.args[0]) == (UNASSIGNED[0], "프로 야구")
@@ -282,7 +291,7 @@ def test_profile_interest_requires_session_marker_and_account_ownership(client, 
     assert any(c.args == ("UPDATE user_project_interests SET interest = %s WHERE user_id = %s",
                           (None, UNASSIGNED[0])) for c in cursor.execute.call_args_list)
     assert "DELETE FROM studio_candidate_pools" in cursor.execute.call_args.args[0]
-    cursor.fetchone.side_effect = [UNASSIGNED, (None,), None, None]
+    cursor.fetchone.side_effect = [UNASSIGNED, (None,), None, None, None]
     assert client.put(path, headers=HEADERS, json={"interest": "음악"}).json() == {"interest": "음악"}
     assert any(c.args == ("UPDATE user_project_interests SET interest = %s WHERE user_id = %s",
                           ("음악", UNASSIGNED[0])) for c in cursor.execute.call_args_list)
@@ -293,7 +302,7 @@ def test_profile_interest_requires_session_marker_and_account_ownership(client, 
 def test_placement_pins_three_private_stages_and_replays_original_interest(signed_in, cursor, score, level):
     answers = {"a": int(score >= 1), "b": 2 if score == 2 else 0}
     body = {**BODY, "answers": answers, "interest": "  야구 "}
-    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 5, None, None), None, None, None, (0, 0)]
+    cursor.fetchone.side_effect = [UNASSIGNED, None, (json.dumps(FORM), 5, None, None, 5), None, None, None, None, (0, 0)]
     response = signed_in.post("/api/placement/attempts", json=body, headers=HEADERS)
     result = response.json()
     slug = result["projectSlug"]
@@ -314,7 +323,7 @@ def test_placement_pins_three_private_stages_and_replays_original_interest(signe
 
 
 def test_placement_uses_existing_preference_if_omitted_and_explicit_null_clears(signed_in, cursor):
-    saved_form = (json.dumps(FORM), 5, None, "야구")
+    saved_form = (json.dumps(FORM), 5, None, "야구", 5)
     cursor.fetchone.side_effect = [UNASSIGNED, None, saved_form, (0, 0)]
     result = signed_in.post("/api/placement/attempts", json=BODY, headers=HEADERS).json()
     assert result["projectSlug"].startswith("interest-")

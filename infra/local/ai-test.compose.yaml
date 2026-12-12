@@ -5,7 +5,6 @@ services:
       AI_BASE_URL: http://ai-test:8080/v1
       AI_MODEL: m5-test-double
       AI_GRADE_TIMEOUT: 2
-      AI_HINT_TIMEOUT: 1
       COURSEWORK_AI_ENDPOINT: http://ai-test:8080/ai
       COURSEWORK_AI_API_KEY: coursework-ci-fixture
       COURSEWORK_AI_PRIVATE_HTTP: "true"

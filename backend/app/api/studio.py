@@ -15,7 +15,7 @@ from .. import studio_bank, studio_content, studio_store
 from ..database import DatabaseUnavailable, transaction
 from ..history import load_recent_misses
 from ..integrations.coursework_ai import CourseworkError
-from ..level_check import read_result
+from .. import study
 from ..personal_projects import Interest, read_interest
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
 from .coursework import CodeSubmission
@@ -54,6 +54,7 @@ class StudioStep(BaseModel):
     instruction: str
     starterCode: str
     examples: list[Example]
+    hints: list[str]
     code: str | None
     passed: bool
     feedback: str | None
@@ -114,7 +115,7 @@ class StoredProject:
             steps.append(StudioStep(
                 number=index + 1, title=item["title"], instruction=item["instructions"],
                 starterCode=item["starterCode"], code=attempt.get("code"), feedback=attempt.get("feedback"),
-                passed=attempt.get("passed", False), examples=examples,
+                passed=attempt.get("passed", False), examples=examples, hints=item["hints"],
             ))
             if (self.snapshot.get("kind") == "progressive" and not attempt and 0 < index <= len(self.progress)
                     and self.progress[index - 1]["passed"]):
@@ -168,6 +169,9 @@ def _read(cursor, user_id, key):
         row = cursor.fetchone()
     if row is None:
         raise HTTPException(404, "Project not found.")
+    cursor.execute("SELECT 1 FROM studio_hidden WHERE studio_id=%s", (key,))
+    if cursor.fetchone():
+        raise HTTPException(403, "관리자가 숨긴 프로젝트예요.")
     return _stored(row)
 
 
@@ -190,9 +194,18 @@ def _is_round_candidate(project):
     return project.status == "candidate" and "candidateRound" in project.snapshot
 
 
-def _library(cursor, user_id, batch=None, round_state=None):
+def _hidden(cursor, user_id):
+    cursor.execute("""
+        SELECT h.studio_id FROM studio_hidden h JOIN studio_projects p ON h.studio_id=p.id WHERE p.user_id=%s
+    """, (user_id,))
+    return {row[0] for row in cursor.fetchall()}
+
+
+def _library(cursor, user_id, batch=None, round_state=None, hidden=None):
+    if hidden is None:
+        hidden = _hidden(cursor, user_id)
     load = studio_store.list_projects if studio_store.enabled() else _legacy_projects
-    projects = [_stored(row) for row in load(cursor, user_id, batch)]
+    projects = [_stored(row) for row in load(cursor, user_id, batch) if row[0] not in hidden]
     if any(_is_round_candidate(project) for project in projects):
         state = round_state or pool.read_round(cursor, user_id)
         visible = set(state.visible) if state is not None else set()
@@ -270,8 +283,7 @@ def _reserve_generation(digest, body, batch, lease):
                 INSERT INTO studio_generation_state(user_id, lease_token, lease_until)
                 VALUES (%s,%s,TIMESTAMPADD(SECOND,%s,UTC_TIMESTAMP(6)))
             """, (user.id, lease, GENERATION_LEASE_SECONDS))
-        assessment = read_result(cursor, user.id)
-        level = "INTERMEDIATE" if assessment and assessment["qualified"] else "BEGINNER"
+        level = pool.level_for_user(cursor, user.id)
         recent = load_recent_misses(cursor, user.id, 8)
         weak = list(dict.fromkeys(a.concept.term for a in recent if a.concept and not a.recovered))[:2]
         return None, (user.id, interest, level, weak)
@@ -317,16 +329,18 @@ async def generate(body: GenerateStudioProjects, token: SessionToken) -> StudioL
 
 
 def _round_library(cursor, user_id, state):
-    lib = _library(cursor, user_id, state.id if state else None, round_state=state)
+    hidden = _hidden(cursor, user_id)
+    lib = _library(cursor, user_id, state.id if state else None, round_state=state, hidden=hidden)
     if state is None:
         return StudioRoundLibrary(interest=lib.interest, projects=lib.projects, round=None)
     by_id = {str(project.id): project for project in lib.projects}
-    if any(key not in by_id for key in state.visible):
+    visible = [key for key in state.visible if key not in hidden]
+    if any(key not in by_id for key in visible):
         raise DatabaseUnavailable("The Studio round is missing a published project.")
     return StudioRoundLibrary(
         interest=lib.interest,
         projects=[project for project in lib.projects if project.status != "candidate"],
-        round=StudioRound(id=state.id, candidates=[by_id[key] for key in state.visible],
+        round=StudioRound(id=state.id, candidates=[by_id[key] for key in visible],
                           remainingRerolls=len(state.reserves)),
     )
 
@@ -433,6 +447,13 @@ def submit(id: UUID, number: int, body: CodeSubmission, token: SessionToken) -> 
         if project.already_checked(number, body.code):
             return project.public()
         project.record(number, body.code, checked)
+        detail = {"why": checked["feedback"], "failed_code": body.code if not checked["passed"] else ""}
+        detail["detail"] = {"kind": "task", "task_desc": project.snapshot["steps"][number - 1]["title"],
+                            "message": checked["feedback"]}
+        if project.status == "completed":
+            detail["completed_project"] = key
+        study.record(cursor, user, kind="studio", menu="project", ref=f"studio:{key}:{number}",
+                     title=project.public().title, correct=checked["passed"], data=detail)
         cursor.execute("""
             UPDATE studio_projects SET status=%s, progress_json=%s, final_output_json=%s WHERE user_id=%s AND id=%s
         """, (project.status, _json(project.progress), _json(project.output) if project.status == "completed" else None,

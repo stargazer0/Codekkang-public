@@ -37,6 +37,7 @@ def studio_db(cursor, monkeypatch):
         CREATE TABLE user_project_interests (user_id INTEGER PRIMARY KEY, interest TEXT);
         INSERT INTO user_project_interests VALUES (31,'음악');
         CREATE TABLE studio_generation_state (user_id INTEGER PRIMARY KEY,lease_token,lease_until);
+        CREATE TABLE studio_hidden (studio_id TEXT PRIMARY KEY);
         CREATE TABLE studio_projects (id TEXT PRIMARY KEY,user_id,request_id,position_no,interest,
             status DEFAULT 'candidate',snapshot_json,progress_json,final_output_json,
             created_at STAMP DEFAULT (published_at()),UNIQUE(user_id,request_id,position_no));

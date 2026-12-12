@@ -94,6 +94,7 @@ def test_new_generation_keeps_saved_ideas_and_lookups_are_owner_scoped(stored):
                 return super().execute(sql.replace("%s", "?"), params)
 
         cursor = db.cursor(factory=Cursor)
+        cursor.execute("CREATE TABLE studio_hidden (studio_id TEXT PRIMARY KEY)")
         cursor.execute("CREATE TABLE user_project_interests (user_id INTEGER, interest TEXT)")
         cursor.execute("INSERT INTO user_project_interests VALUES (1,'음악')")
         cursor.execute("""CREATE TABLE studio_projects (

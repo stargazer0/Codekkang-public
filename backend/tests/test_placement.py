@@ -55,17 +55,23 @@ def signed_in(client):
 def test_register_creates_account_and_hashed_session_then_allows_login(client, cursor):
     cursor.lastrowid = UNASSIGNED[0]
     response = client.post("/api/auth/register", json=CREDENTIALS, headers=HEADERS)
-    expected = {"username": CREDENTIALS["username"], "projectSlug": None}
-    assert response.status_code == 201 and response.json() == expected
+    assert response.status_code == 201
+    expected = {"id": UNASSIGNED[0], "username": CREDENTIALS["username"], "projectSlug": None,
+                "nickname": CREDENTIALS["username"], "role": "user", "is_admin": False}
     assert response.headers["cache-control"] == "no-store"
     credential_write, session_write = cursor.execute.call_args_list
-    username, encoded = credential_write.args[1]
+    username, encoded, nickname, created = credential_write.args[1]
+    assert nickname == username
+    expected["created_at"] = created.isoformat()
+    assert response.json() == expected
     assert username == CREDENTIALS["username"]
     assert passwords.verify_password(CREDENTIALS["password"], encoded)
     token = response.cookies[auth.SESSION_COOKIE]
     assert session_write.args[1] == (sha256(token.encode()).hexdigest(), UNASSIGNED[0], auth.SESSION_SECONDS)
     assert all(flag in response.headers["set-cookie"].lower() for flag in ("secure", "httponly", "samesite=lax"))
-    cursor.fetchone.side_effect = [UNASSIGNED, (*UNASSIGNED[:2], encoded, None)]
+    profile = (nickname, "user", created)
+    cursor.fetchone.side_effect = [(*UNASSIGNED, *profile), (*UNASSIGNED[:2], encoded, None, None, *profile,
+                                                             "active", None, None)]
     assert client.get("/api/auth/me").json() == expected
     assert client.post("/api/auth/login", json=CREDENTIALS, headers=HEADERS).json() == expected
 

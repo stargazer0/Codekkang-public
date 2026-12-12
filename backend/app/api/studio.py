@@ -168,6 +168,9 @@ def _read(cursor, user_id, key):
         row = cursor.fetchone()
     if row is None:
         raise HTTPException(404, "Project not found.")
+    cursor.execute("SELECT 1 FROM studio_hidden WHERE studio_id=%s", (key,))
+    if cursor.fetchone():
+        raise HTTPException(403, "관리자가 숨긴 프로젝트예요.")
     return _stored(row)
 
 
@@ -190,9 +193,18 @@ def _is_round_candidate(project):
     return project.status == "candidate" and "candidateRound" in project.snapshot
 
 
-def _library(cursor, user_id, batch=None, round_state=None):
+def _hidden(cursor, user_id):
+    cursor.execute("""
+        SELECT h.studio_id FROM studio_hidden h JOIN studio_projects p ON h.studio_id=p.id WHERE p.user_id=%s
+    """, (user_id,))
+    return {row[0] for row in cursor.fetchall()}
+
+
+def _library(cursor, user_id, batch=None, round_state=None, hidden=None):
+    if hidden is None:
+        hidden = _hidden(cursor, user_id)
     load = studio_store.list_projects if studio_store.enabled() else _legacy_projects
-    projects = [_stored(row) for row in load(cursor, user_id, batch)]
+    projects = [_stored(row) for row in load(cursor, user_id, batch) if row[0] not in hidden]
     if any(_is_round_candidate(project) for project in projects):
         state = round_state or pool.read_round(cursor, user_id)
         visible = set(state.visible) if state is not None else set()
@@ -317,16 +329,18 @@ async def generate(body: GenerateStudioProjects, token: SessionToken) -> StudioL
 
 
 def _round_library(cursor, user_id, state):
-    lib = _library(cursor, user_id, state.id if state else None, round_state=state)
+    hidden = _hidden(cursor, user_id)
+    lib = _library(cursor, user_id, state.id if state else None, round_state=state, hidden=hidden)
     if state is None:
         return StudioRoundLibrary(interest=lib.interest, projects=lib.projects, round=None)
     by_id = {str(project.id): project for project in lib.projects}
-    if any(key not in by_id for key in state.visible):
+    visible = [key for key in state.visible if key not in hidden]
+    if any(key not in by_id for key in visible):
         raise DatabaseUnavailable("The Studio round is missing a published project.")
     return StudioRoundLibrary(
         interest=lib.interest,
         projects=[project for project in lib.projects if project.status != "candidate"],
-        round=StudioRound(id=state.id, candidates=[by_id[key] for key in state.visible],
+        round=StudioRound(id=state.id, candidates=[by_id[key] for key in visible],
                           remainingRerolls=len(state.reserves)),
     )
 

@@ -15,7 +15,8 @@ from backend.app.main import app
 
 HEADERS = {"Origin": "https://demo.test", "X-Codekkang-Request": "1"}
 LOGIN = {"username": "learner", "password": "demo test password"}
-ACCOUNT = {"username": "learner", "projectSlug": "demo"}
+ACCOUNT = {"id": 7, "username": "learner", "projectSlug": "demo", "nickname": "learner",
+           "role": "user", "is_admin": False, "created_at": None}
 LEARNER_ROW = (7, "learner", "demo", 1)
 TOKEN = "t" * 43
 ATTEMPT = {
@@ -76,7 +77,7 @@ def test_invalid_login_payload_never_echoes_password(client, cursor):
 
 
 def test_wrong_password_or_unknown_user_return_same_error(client, cursor, encoded):
-    cursor.fetchone.side_effect = [(7, "learner", encoded, "demo"), None]
+    cursor.fetchone.side_effect = [(7, "learner", encoded, "demo", 1, None, "user", None, "active", None, None), None]
     wrong = client.post("/api/auth/login", json={**LOGIN, "password": "wrong"}, headers=HEADERS)
     unknown = client.post("/api/auth/login", json={**LOGIN, "username": "absent"}, headers=HEADERS)
     assert wrong.status_code == unknown.status_code == 401
@@ -86,7 +87,7 @@ def test_wrong_password_or_unknown_user_return_same_error(client, cursor, encode
 
 def test_login_replaces_existing_session_and_logout_deletes_its_hash(client, cursor, encoded):
     client.cookies.set(auth.SESSION_COOKIE, TOKEN, domain="demo.test", path="/")
-    cursor.fetchone.side_effect = [(7, "learner", encoded, "demo"), LEARNER_ROW]
+    cursor.fetchone.side_effect = [(7, "learner", encoded, "demo", 1, None, "user", None, "active", None, None), LEARNER_ROW]
     login = client.post("/api/auth/login", json=LOGIN, headers=HEADERS)
     assert login.status_code == 200
     assert login.json() == ACCOUNT

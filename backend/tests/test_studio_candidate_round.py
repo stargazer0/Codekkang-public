@@ -109,6 +109,28 @@ def test_round_reveals_three_and_swaps_one_card_per_unused_reserve(studio_db, mo
         assert client.post(f"/api/studio/{current[0]}/reroll", json={}).status_code == 409
 
 
+@pytest.mark.parametrize("source", ["0", "1"])
+def test_moderated_project_is_absent_and_all_mutations_are_blocked(studio_db, monkeypatch, source):
+    monkeypatch.setenv("CODEGANG_STUDIO_ENABLED", source)
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
+        original = client.post(ROUND, json={}).json()["round"]
+        hidden, saved, visible = project_ids(original)
+        assert client.post(f"/api/studio/{saved}/save", json={}).status_code == 200
+        with studio_db.connection:
+            studio_db.execute("INSERT INTO studio_hidden VALUES (%s),(%s)", (hidden, saved))
+        library = client.get(ROUND).json()
+        assert library["projects"] == [] and project_ids(library["round"]) == [visible]
+        assert [p["id"] for p in client.get("/api/studio").json()["projects"]] == [visible]
+        for suffix, body in [("save", {}), ("start", {}), ("reroll", {}), ("steps/1/submit", {"code": "pass"})]:
+            response = client.post(f"/api/studio/{hidden}/{suffix}", json=body)
+            assert response.status_code == 403
+        with studio_db.connection:
+            studio_db.execute("DELETE FROM studio_hidden")
+        restored = client.get(ROUND).json()
+        assert project_ids(restored["round"]) == [hidden, saved, visible]
+        assert restored["projects"][0]["id"] == saved
+
+
 def test_round_writes_preserve_saved_projects_and_scope_reroll_to_owner(studio_db):
     with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
         response = client.post(ROUND, json={})

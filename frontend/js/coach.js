@@ -201,7 +201,7 @@ function renderPlacementStep(body) {
       ${q.code ? codeBlock(q.code) : ""}
       <div class="tracer-options-grid">${q.options.map((o, i) =>
         `<button class="tracer-option-card" type="button" data-pick="${i}"><span class="opt-no">${i + 1}.</span><span>${escapeHtml(o)}</span></button>`).join("")}
-        <button class="tracer-option-card opt-unknown" type="button" data-pick="-1"><span class="opt-no">?</span><span>모르겠어요</span></button></div>
+        <button class="tracer-option-card" type="button" data-pick="-1"><span class="opt-no">${q.options.length + 1}.</span><span>모르겠어요</span></button></div>
       <div class="placement-nav">
         ${PLACE.idx > 0 ? '<button class="btn btn-secondary" type="button" data-act="back">◀ 이전</button>' : "<span></span>"}
       </div>

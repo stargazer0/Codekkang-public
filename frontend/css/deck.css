@@ -733,9 +733,6 @@ body[data-theme="night"] .xp-tray .btn-daily-dashboard { color: #ffd23f; }
   color: var(--alert, #c43a20); background: #fff; border: 1px solid var(--alert, #c43a20); }
 .vocab-del:hover { background: #ffe7df; }
 body[data-theme="night"] .vocab-del { background: var(--card-2, #2a2f45); color: #ff9b85; border-color: #ff9b85; }
-/* 레벨 테스트 '모르겠어요' 선택지 */
-.tracer-option-card.opt-unknown { border-style: dashed; color: var(--text-muted, #4f5a70); }
-.tracer-option-card.opt-unknown .opt-no { color: var(--text-muted, #4f5a70); }
 
 /* 빈칸 문제: '___' 자리를 노란 점선 칸으로 */
 .blank-slot {
@@ -960,3 +957,56 @@ body[data-theme="night"] .streak-pop-next { color: #c3cbe0; }
 @keyframes streakPopIn { from { transform: scale(.7); opacity: 0; } }
 @keyframes streakFlicker { 50% { transform: translateY(-2px) scaleY(1.05); } }
 @media (prefers-reduced-motion: reduce) { .streak-pop, .streak-pop-card, .streak-pop-flame .px-flame { animation: none; } }
+
+/* 출석 방어권 보상 효과: 화면 위쪽 가운데에서 방패가 솟아오른다 */
+.freeze-pop {
+  position: fixed; left: 50%; top: 90px; z-index: 9500; transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 18px;
+  background: #eaf4ff; color: #1d2433; border: 3px solid #1d4fd6; box-shadow: 4px 4px 0 rgba(24, 52, 140, .45);
+  pointer-events: none; animation: freezePop 2.6s ease-out forwards;
+}
+.freeze-pop strong { font-size: 18px; color: #1d4fd6; }
+.freeze-pop small { font-size: 12px; color: #3d4659; }
+body[data-theme="night"] .freeze-pop { background: #1f2740; color: #e8ecf6; border-color: #8fb4ff; }
+body[data-theme="night"] .freeze-pop strong { color: #8fb4ff; }
+body[data-theme="night"] .freeze-pop small { color: #c3cbe0; }
+@keyframes freezePop {
+  0% { opacity: 0; transform: translate(-50%, 30px) scale(.7); }
+  15% { opacity: 1; transform: translate(-50%, 0) scale(1.08); }
+  25% { transform: translate(-50%, 0) scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -24px); }
+}
+@media (prefers-reduced-motion: reduce) { .freeze-pop { animation: none; } }
+
+/* 출석 방어권: 게임 아이템 칸 */
+.streak-freeze { display: inline-flex; align-items: center; gap: 6px; }
+.freeze-label { font-size: 13px; font-weight: 700; }
+.freeze-slots { display: inline-flex; gap: 4px; }
+.freeze-slot {
+  display: inline-grid; place-items: center; width: 34px; height: 34px;
+  background: linear-gradient(#f4f7fc, #dfe6f2); border: 2px solid #1d2433; box-shadow: inset -2px -2px 0 rgba(0, 0, 0, .12), inset 2px 2px 0 #fff;
+}
+.freeze-slot .px-shield { width: 22px; height: 24px; filter: grayscale(1) opacity(.25); }
+.freeze-slot.on { background: linear-gradient(#e3f1ff, #b9dcff); border-color: #14317a; }
+.freeze-slot.on .px-shield { filter: drop-shadow(1px 1px 0 rgba(20, 49, 122, .45)); animation: freezeBob 2.4s steps(2) infinite; }
+.freeze-count { font-size: 13px; font-weight: 800; color: #14317a; }
+body[data-theme="night"] .freeze-slot { background: linear-gradient(#2a3350, #1f2740); border-color: #8fa0c8; box-shadow: none; }
+body[data-theme="night"] .freeze-slot.on { background: linear-gradient(#24406f, #1b2f57); border-color: #8fb4ff; }
+body[data-theme="night"] .freeze-count { color: #8fb4ff; }
+@keyframes freezeBob { 50% { transform: translateY(-1px); } }
+
+/* 방어권 획득 효과: 아이템이 튀어나오며 반짝인다 */
+.freeze-pop-item { position: relative; display: inline-grid; place-items: center; width: 56px; height: 56px;
+  background: linear-gradient(#e3f1ff, #b9dcff); border: 3px solid #14317a; animation: freezeItemIn .5s cubic-bezier(.2, 1.6, .4, 1); }
+.freeze-pop-item .px-shield { width: 36px; height: 40px; }
+.freeze-spark { position: absolute; width: 6px; height: 6px; background: #ffd43b; animation: freezeSpark .9s steps(3) infinite; }
+.freeze-spark.s1 { top: -6px; left: -6px; }
+.freeze-spark.s2 { top: -8px; right: -4px; animation-delay: .3s; }
+.freeze-spark.s3 { bottom: -6px; right: -8px; animation-delay: .6s; }
+@keyframes freezeItemIn { from { transform: scale(.2) rotate(-20deg); } }
+@keyframes freezeSpark { 50% { transform: scale(1.6); opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .freeze-slot.on .px-shield, .freeze-pop-item, .freeze-spark { animation: none; } }
+
+/* 튜토리얼: 아이콘이 없는 줄은 앞 빈자리를 없앤다 */
+.tut-ic:empty { display: none; }

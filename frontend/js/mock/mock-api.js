@@ -370,12 +370,10 @@
     u.total_attendance = (u.total_attendance || 0) + 1;
     u.exp = (u.exp || 0) + 25;
     u.week_attendance = [...(u.week_attendance || []).filter(d => d.date !== today), { date: today, attended: true }];
-    let freeze = 0;
-    if ((u.streak_freezes || 0) < FREEZE_MAX) { u.streak_freezes = (u.streak_freezes || 0) + 1; freeze = 1; }
     saveState();
     return {
       message: "오늘 학습으로 출석 인정! 오늘의 퀘스트를 모두 끝내면 연속 학습일이 늘어나요.",
-      streak: u.streak || 0, previous_streak: u.streak || 0, rewards: { exp: 25, streak_freeze: freeze }, new_badges: []
+      streak: u.streak || 0, previous_streak: u.streak || 0, rewards: { exp: 25 }, new_badges: []
     };
   }
 
@@ -456,10 +454,19 @@
   // ---- 수준 직접 고르기 · 난이도 조정 제안 (백엔드 협의 전 임시 데이터) ----
   // 최근 객관식 · 채점 결과 20개로 정답률을 보고, 높으면 한 단계 올리기 · 낮으면 내리기를 제안한다
   const LEVEL_LABEL = { 1: "초급", 2: "중급", 3: "고급" };
+  // 정답 기록 + 출석 방어권 보상: 그날 처음 맞힌 문제에 방어권 +1 (최대 2개)
   function recordAnswer(correct) {
     const u = user();
     u.recent_answers = [...(u.recent_answers || []), correct ? 1 : 0].slice(-20);
+    let reward = null;
+    const today = ymd(new Date());
+    if (correct && u.freeze_reward_date !== today && (u.streak_freezes || 0) < FREEZE_MAX) {
+      u.streak_freezes = (u.streak_freezes || 0) + 1;
+      u.freeze_reward_date = today;
+      reward = { streak_freezes: u.streak_freezes, max: FREEZE_MAX, message: `출석 방어권 +1 (보유 ${u.streak_freezes}개)` };
+    }
     saveState();
+    return reward;
   }
   function levelSuggestion() {
     const u = user();
@@ -909,10 +916,14 @@
     else res = fail(404, `[mock] ${method} ${pathname} 에 대한 임시 응답이 없어요.`);
     if (res.status < 400) attachWrongConcepts(key, pathname, body || {}, res.data);
     if (res.status < 400 && res.data && typeof res.data.correct === "boolean"
-      && (key === "POST /api/quiz/check" || key === "POST /api/daily/answer")) recordAnswer(res.data.correct);
+      && (key === "POST /api/quiz/check" || key === "POST /api/daily/answer")) {
+      const fr = recordAnswer(res.data.correct);
+      if (fr) res.data.freeze_reward = fr;
+    }
     if (res.status < 400 && key === "POST /api/tasks/{task_id}/submit") {
       res.data.grade_detail = taskGradeDetail(decodeURIComponent(pathname.split("/")[3]), res.data);
-      recordAnswer(!!res.data.passed);
+      const fr = recordAnswer(!!res.data.passed);
+      if (fr) res.data.freeze_reward = fr;
     }
     if (res.status < 400 && key === "POST /api/speech/evaluate") recordSpeech(body || {}, res.data);
     // 하루 첫 학습 → 출석 · 연속 일수 · 방어권 (예시 응답에 박혀 있던 출석 정보는 쓰지 않는다)

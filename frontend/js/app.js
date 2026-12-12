@@ -1009,10 +1009,6 @@ function openAccountModal() {
 function setupRoomUI() {
   document.getElementById("btn-claim-chest").addEventListener("click", () => claimQuestChest());
   document.getElementById("btn-room-edit-profile").addEventListener("click", () => openProfileModal());
-  // 관심사는 마이 룸에서도 바꿀 수 있다 (정보 변경 · 깡냥이 색은 프로필 설정과 겹쳐서 마이 룸에서 뺐다)
-  document.getElementById("btn-room-interest").addEventListener("click", () => {
-    if (typeof openInterestPicker === "function") openInterestPicker({ onDone: () => { if (typeof loadRoom === "function") loadRoom(); } });
-  });
 }
 
 // 급수: 레벨 테스트 결과(하/중/상) 기준
@@ -1040,7 +1036,8 @@ function renderRoom() {
     ? `${user.tier_name} · EXP ${user.exp}/${user.next_level_exp}`
     : `${user.tier_name} · EXP ${user.exp}`;
   document.getElementById("room-streak").textContent = user.streak;
-  document.getElementById("room-freezes").textContent = user.streak_freezes;
+  document.getElementById("room-freezes").textContent = user.streak_freezes || 0;
+  renderFreezeSlots(user.streak_freezes || 0);
   document.getElementById("room-stat-attend").textContent = `${user.total_attendance || 0}일`;
   document.getElementById("room-stat-streak").textContent = `${user.streak || 0}일`;
   document.getElementById("room-stat-grade").textContent = GRADE_LABELS[user.skill_level || 0] || "-";
@@ -1123,6 +1120,39 @@ window.addEventListener("kkang:api", (e) => {
   (att.new_badges || []).forEach(b => showToast(`<span class="toast-badge">${b.emoji}</span><strong>새 호칭 획득: ${escapeHtml(b.name)}</strong>`, "badge", 5000));
   if (document.getElementById("pane-room").classList.contains("active")) loadRoom();
   if (document.getElementById("daily-dashboard-modal").classList.contains("open")) populateAndOpenDailyDashboard();
+});
+
+// 출석 방어권 아이템 아이콘 (픽셀 얼음 방패)
+const FREEZE_ICON = `<svg class="px-shield" viewBox="0 0 10 11" width="26" height="28" aria-hidden="true" shape-rendering="crispEdges">
+  <path fill="#14317a" d="M1 0h8v1h1v5h-1v2h-1v1h-1v1h-1v1h-2v-1h-1v-1h-1v-1h-1v-2h-1v-5h1z"/>
+  <path fill="#3b82f6" d="M2 1h6v5h-1v2h-1v1h-2v-1h-1v-2h-1z"/>
+  <path fill="#9fd8ff" d="M3 2h2v1h-1v3h1v1h-1v-1h-1z"/>
+  <path fill="#ffffff" d="M3 2h1v2h-1z"/>
+  <path fill="#ffd43b" d="M6 3h1v1h-1zM5 4h3v1h-3zM6 5h1v1h-1z"/></svg>`;
+// 마이 룸: 보유한 방어권을 아이템 칸(최대 2칸)으로 보여준다
+function renderFreezeSlots(n) {
+  const box = document.getElementById("room-freeze-slots");
+  if (!box) return;
+  box.innerHTML = [0, 1].map(i => `<span class="freeze-slot ${i < n ? "on" : ""}">${FREEZE_ICON}</span>`).join("");
+}
+
+// 출석 방어권 보상(그날 처음 맞힌 문제): 방패가 솟아오르는 효과 + 알림
+window.addEventListener("kkang:api", (e) => {
+  const fr = e.detail && e.detail.data && e.detail.data.freeze_reward;
+  if (!fr) return;
+  if (STATE.user) STATE.user.streak_freezes = fr.streak_freezes;
+  setTimeout(() => {
+    const pop = document.createElement("div");
+    pop.className = "freeze-pop";
+    pop.setAttribute("role", "status");
+    pop.innerHTML = `<span class="freeze-pop-item">${FREEZE_ICON}<i class="freeze-spark s1"></i><i class="freeze-spark s2"></i><i class="freeze-spark s3"></i></span>
+      <strong>출석 방어권 획득!</strong><small>보유 ${fr.streak_freezes} / ${fr.max}개 · 하루를 빠져도 연속 학습일을 지켜줘요</small>`;
+    document.body.appendChild(pop);
+    setTimeout(() => pop.remove(), 2600);
+    const el = document.getElementById("room-freezes");
+    if (el) el.textContent = fr.streak_freezes;
+    renderFreezeSlots(fr.streak_freezes);
+  }, 900);
 });
 
 // 오늘의 퀘스트를 모두 끝내 연속 학습일이 늘면(streak_update) 축하한다

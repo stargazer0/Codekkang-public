@@ -476,9 +476,9 @@
     // 출석 · 연속 일수는 백엔드에 아직 없어서 임시 값으로 센다 (하루 첫 문제 풀이 = 출석)
     const attendance = MockApi.markStudy ? MockApi.markStudy() : null;
     // 난이도 조정 제안용 정답 기록 (백엔드 협의 전 임시)
-    if (MockApi.recordAnswer && typeof res.data.correct === "boolean") MockApi.recordAnswer(res.data.correct);
+    const freezeReward = MockApi.recordAnswer && typeof res.data.correct === "boolean" ? MockApi.recordAnswer(res.data.correct) : null;
     const streakUpdate = MockApi.checkQuestStreak ? MockApi.checkQuestStreak() : null;
-    return ok({ ...res.data, user: MockApi.patchUser({}), ...(attendance ? { attendance } : {}), ...(streakUpdate ? { streak_update: streakUpdate } : {}) });
+    return ok({ ...res.data, user: MockApi.patchUser({}), ...(attendance ? { attendance } : {}), ...(streakUpdate ? { streak_update: streakUpdate } : {}), ...(freezeReward ? { freeze_reward: freezeReward } : {}) });
   }
 
   // 배정 프로젝트 단계의 AI 힌트 (AI 서버가 없으면 백엔드가 기본 힌트를 준다)

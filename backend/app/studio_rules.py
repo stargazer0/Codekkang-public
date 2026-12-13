@@ -3,6 +3,7 @@
 import ast
 import re
 
+from . import studio_python
 from .integrations import coursework_runner as runner
 from .integrations.coursework_ai import RejectedExercise
 
@@ -150,22 +151,23 @@ def _check_ranges(sentence, names, cases, measurement_lengths=False):
                               "어느 매개변수의 범위인지 밝히고 모든 예시를 그 범위에 맞추세요.")
 
 
-def _probe(fn, args, cases, deadline, reason):
+def _probe(fn, args, cases, evaluate, reason):
     for case in cases:
-        if case["args"] == args:
+        if studio_python.matches(case["args"], args):
             return case["output"]
     if len(cases) >= runner.MAX_TESTS:
         _fail(reason, "채점 테스트 수 제한 안에서 문제 설명의 경계 조건을 구분하는 입력을 포함하세요.")
     try:
-        output = runner.evaluate_function(fn, args, deadline)
-        runner.test_case(f"assert {fn.name}({', '.join(map(repr, args))}) == {output!r}")
+        output = evaluate(args)
+        runner.require(studio_python.json_safe(output))
+        studio_python.test_case(f"assert {fn.name}({', '.join(map(repr, args))}) == {output!r}")
     except (ValueError, ArithmeticError, IndexError, TypeError, NameError, SyntaxError):
         _fail(reason, "설명에 나온 경계 입력에서 참조 함수를 실행할 수 없습니다. 입력 조건과 반환값을 확인하세요.")
     cases.append({"args": args, "output": output})
     return output
 
 
-def _empty_rule(sentences, names, fn, cases, deadline):
+def _empty_rule(sentences, names, fn, cases, evaluate):
     list_indices = [i for i in range(len(names)) if all(type(c["args"][i]) is list for c in cases)]
     for sentence in sentences:
         match = EMPTY_RETURN.search(sentence)
@@ -186,7 +188,7 @@ def _empty_rule(sentences, names, fn, cases, deadline):
         for group in groups:
             for c in list(cases):
                 args = [[] if i in group else arg for i, arg in enumerate(c["args"])]
-                actual = _probe(fn, args, cases, deadline, "empty_list")
+                actual = _probe(fn, args, cases, evaluate, "empty_list")
                 if actual != value or type(actual) is not type(value):
                     _fail("empty_list", "설명의 빈 목록 반환값이 채점 결과와 다릅니다. 빈 입력을 실제로 계산해 설명과 예시를 통일하세요.")
     empty = [c for c in cases if any(arg == [] for arg in c["args"])]
@@ -200,15 +202,16 @@ def _empty_rule(sentences, names, fn, cases, deadline):
             f" → {shortest['output']!r}."]
 
 
-def _intersection_rules(text, fn, names, cases, deadline):
+def _intersection_rules(text, fn, names, cases, evaluate):
     """Use distinguishing inputs to verify the order and repetition policy of a stated intersection."""
-    labels = list(dict.fromkeys(v for case in cases for arg in case["args"] for v in arg))
-    if len(labels) < 2 or not all(type(v) in (str, int) and type(v) is type(labels[0]) for v in labels):
+    values = [v for case in cases for arg in case["args"] for v in arg]
+    if not all(type(v) in (str, int) and type(v) is type(values[0]) for v in values) or len(set(values)) < 2:
         _fail("list_policy", "교집합에 서로 다른 같은 자료형의 값을 넣어 중복·순서 규칙을 구분하는 예시를 작성하세요.")
+    labels = list(dict.fromkeys(values))
     a, b = sorted(labels[:2])
     # Distinguish left/right order from either sort direction and from duplicate preservation.
     for args in [([b, a, b], [a, b, a]), ([a, b, a], [b, a, b])]:
-        _probe(fn, list(args), cases, deadline, "list_policy")
+        _probe(fn, list(args), cases, evaluate, "list_policy")
 
     def result_for(case, order, unique):
         left, right = case["args"]
@@ -267,7 +270,7 @@ def _check_list_policy(sentence, indices, cases, input_claim):
         for values in inputs if input_claim else [output]:
             if not isinstance(values, list):
                 continue
-            if unique and len(set(values)) != len(values):
+            if unique and any(v in values[:index] for index, v in enumerate(values)):
                 _fail("list_policy", "설명에서 중복 제거를 요구한 목록에 같은 값이 여러 번 있습니다.")
             if ascending or descending:
                 try:
@@ -278,23 +281,23 @@ def _check_list_policy(sentence, indices, cases, input_claim):
                     _fail("list_policy", "설명에 명시한 정렬 방향과 채점 예시의 순서가 다릅니다.")
 
 
-def grading_rules(text, fn, cases, deadline):
+def grading_rules(text, fn, cases, evaluate):
     names = [arg.arg for arg in fn.args.args]
     sentences = re.split(r"\.(?!\d)|[!?\n]|。", text)
-    rules = _empty_rule(sentences, names, fn, cases, deadline)
+    rules = _empty_rule(sentences, names, fn, cases, evaluate)
     list_results = all(isinstance(c["output"], list) for c in cases)
     if (list_results and len(names) == 2 and all(isinstance(a, list) for c in cases for a in c["args"])
             and re.search(r"교집합|공통|모두\s*포함", text)):
-        rules.extend(_intersection_rules(text, fn, names, cases, deadline))
+        rules.extend(_intersection_rules(text, fn, names, cases, evaluate))
     body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
     match body:
-        case [ast.Return(value=ast.Call(func=ast.Name(id="sorted"), args=[ast.Name(id=arg)]))] if arg in names:
+        case [ast.Return(value=ast.Call(func=ast.Name(id="sorted"), args=[ast.Name(id=arg)], keywords=[]))] if arg in names:
             i = names.index(arg)
             sample = next((c["args"] for c in cases if isinstance(c["args"][i], list) and len(c["args"][i]) >= 2), None)
             if sample and not re.search(r"중복\s*(?:없는|없이\s*주어|되지\s*않)", text):
                 args = sample.copy()
                 args[i] = [*sample[i][:-1], sample[i][0]]
-                _probe(fn, args, cases, deadline, "list_policy")
+                _probe(fn, args, cases, evaluate, "list_policy")
                 rules.append("오름차순으로 정렬하고, 중복된 값은 입력에 등장한 횟수만큼 담습니다.")
     _check_fixed_counts(sentences, names, cases)
     _check_run_counts(text, names, cases)

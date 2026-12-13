@@ -52,13 +52,13 @@ def test_worker_keeps_reviewed_card_on_later_upstream_failure(queued, monkeypatc
         assert backlog(queued)[1] == []
 
 
-def test_worker_constrains_initial_generation_and_skips_exhausted_slot(queued, monkeypatch):
+def test_offline_worker_rotates_goals_without_syntax_guide_and_skips_exhausted_slot(queued, monkeypatch):
     invalid = {**TOTAL, "solution": "def duration(tracks):\n    return str(tracks)"}
     calls = provider(monkeypatch, [invalid] * studio.MAX_CANDIDATE_ATTEMPTS + SIX[1:])
     assert asyncio.run(pools._prepare_next())
     assert backlog(queued)[1] == [item["title"] for item in SIX[1:]]
     assert all(body["interest"] == "음악" and 0 < len(body["repair_feedback"]) <= 700 for body in calls)
-    assert "append" in calls[0]["repair_feedback"] and "assert" in calls[0]["repair_feedback"]
+    assert "목표" in calls[0]["repair_feedback"] and "append" not in calls[0]["repair_feedback"]
     assert calls[0]["repair_feedback"] != calls[-1]["repair_feedback"]
 
 

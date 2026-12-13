@@ -16,7 +16,7 @@ SOURCE = 'def total(values):\n    """비공개 설명"""\n    return sum(values)
 SAMPLES = [{"args": [[x, x]], "output": 2 * x} for x in range(6)]
 PROJECT = {
     "title": "트랙 재생 시간 합계",
-    "steps": [{"starterCode": "def total(values):\n    pass", "cases": SAMPLES,
+    "steps": [{"functionName": "total", "starterCode": "def total(values):\n    pass", "cases": SAMPLES,
                "instructions": "입력은 곡마다 재생한 초다. 합계를 구하시오."}],
 }
 

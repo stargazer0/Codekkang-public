@@ -48,6 +48,17 @@ def stored(monkeypatch):
     return studio.StoredProject(KEY, "음악", "candidate", {"model_answer": "private"}, [], None)
 
 
+def test_retry_same_answer_once_after_legacy_syntax_failure(stored, monkeypatch):
+    stored.status = "active"
+    stored.progress = [{"code": CODE, "passed": False, "feedback": studio.studio_content.LEGACY_EXECUTION_ERROR}]
+    monkeypatch.setenv("COURSEWORK_RUNNER_ENABLED", "0")
+    assert stored.already_checked(1, CODE)
+    monkeypatch.setenv("COURSEWORK_RUNNER_ENABLED", "1")
+    assert not stored.already_checked(1, CODE)
+    stored.record(1, CODE, {"passed": False, "feedback": "실행 중 RuntimeError 오류가 발생했습니다."})
+    assert stored.already_checked(1, CODE)
+
+
 def test_saved_project_keeps_complete_preview_and_hides_solution(stored):
     stored.status = "saved"
     result = stored.public()

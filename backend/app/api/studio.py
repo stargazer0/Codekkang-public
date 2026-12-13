@@ -15,7 +15,7 @@ from .. import studio_bank, studio_content, studio_store
 from ..database import DatabaseUnavailable, transaction
 from ..history import load_recent_misses
 from ..integrations.coursework_ai import CourseworkError
-from ..integrations.coursework_cpython import RunnerUnavailable
+from ..integrations.coursework_cpython import RunnerUnavailable, enabled as python_enabled
 from .. import study
 from ..personal_projects import Interest, read_interest
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
@@ -138,6 +138,11 @@ class StoredProject:
         if number <= len(self.progress):
             stored = self.progress[number - 1]
             if stored["code"] == code:
+                # The legacy interpreter could reject valid Python. Recheck that
+                # answer once on resubmission, leaving completed steps immutable.
+                if (not stored["passed"] and "runner_version" not in self.snapshot
+                        and stored["feedback"] == studio_content.LEGACY_EXECUTION_ERROR and python_enabled()):
+                    return False
                 return True
             if stored["passed"]:
                 raise HTTPException(409, "This step has already been completed.")

@@ -11,7 +11,8 @@ from random import Random, choice
 from time import monotonic
 from uuid import uuid4
 
-from . import ai_failures
+from . import ai_failures, studio_python
+from .integrations import coursework_cpython as cpython
 from .integrations import coursework_runner as runner
 from .learning_hints import safe_hints
 from .studio_rules import grading_rules
@@ -28,6 +29,7 @@ from .integrations.coursework_ai import (
 GENERATION_TIMEOUT_SECONDS = 350
 POOL_GENERATION_TIMEOUT_SECONDS = 900
 MAX_CANDIDATE_ATTEMPTS = 5
+LEGACY_EXECUTION_ERROR = "함수를 실행할 수 없습니다. 파이썬 문법, 입력 범위와 지원되는 연산을 확인하세요."
 log = logging.getLogger("uvicorn.error")
 
 GENERATION_CORRECTIONS = {
@@ -38,17 +40,7 @@ GENERATION_CORRECTIONS = {
 }
 TRANSIENT_GENERATION_ERRORS = {"generate: " + code for code in (
     "gpu_busy", "timeout", "network_error", "http_429", "http_500", "http_502", "http_503", "http_504")}
-RUNNER_SYNTAX_GUIDE = (
-    "실행기 문법: 단일 def 안에서 변수 하나씩 대입, 산술·비교·인덱싱, if/else, for(변수 한 개), return을 쓸 수 있습니다. "
-    f"호출은 {', '.join(sorted(runner.BUILTINS))}, 메서드는 list.append만 지원합니다. "
-    "while, break, continue, raise, 타입 검사, f-string, 언패킹, 컴프리헨션, 슬라이싱, dict/set은 쓰지 마세요."
-)
-POOL_CONTRACT = (
-    "단일 def, 작은 정수·1차원 정수 리스트만. 변수 하나씩 대입, 산술·비교·인덱싱, if/else, for, return, "
-    "abs, len, min, max, range, sorted, sum, list.append만 사용하세요. 슬라이싱·컴프리헨션·언패킹은 금지합니다. "
-    "서로 다른 입력 5개를 assert 함수명(입력) == 기대값 형식으로 쓰고 반환값과 자료형을 확인하세요. "
-    "짧고 명확한 함수명과 작은 예시를 쓰고 docstring은 예시 2개를 포함해 한 줄로 요약하세요."
-)
+# Offline demos without the sandbox still use the original rotating goal list.
 POOL_GOALS = (
     "두 기록의 차이를 비교해 어느 쪽이 목표에 더 가까운지 판정",
     "순서대로 변하는 잔량이 처음 한도를 벗어나는 위치 찾기",
@@ -89,18 +81,6 @@ POOL_GOALS = (
 )
 
 
-def _pool_instructions(goal):
-    # The department endpoint forwards repair_feedback and otherwise picks an
-    # unrestricted Python problem type. Send the Studio contract from attempt one.
-    return (
-        f"가상 프로젝트 출제 조건입니다. 관심사에 어울리는 구체적인 상황에서 다음 목표를 응용하세요. {goal}.\n"
-        f"{POOL_CONTRACT}\n"
-        "while, break, continue, import, 튜플, 실수, 문자열 변환은 금지합니다. "
-        "제목에는 실제 반환 대상을 쓰고, 지문에 입력 단위·경계값과 빈 목록 처리 규칙을 빠짐없이 적으세요. "
-        "테스트에 경계값을 포함하고 결과는 두 종류 이상이어야 합니다. 중복 주석은 생략하세요."
-    )
-
-
 QUOTED_DATA = re.compile(r"""'[^'\n]*'|"[^"\n]*"|‘[^’\n]*’|“[^”\n]*”""")
 UNSUPPORTED_INSTRUCTION = re.compile(
     r"(?<![A-Za-z0-9_.-])`?(break|continue|while)`?(?![A-Za-z0-9_])\s*(?:구문|반복문|문)?\s*(?:을|를)?\s*"
@@ -133,7 +113,7 @@ def _read_expression(node, names):
             return names[name]
         case ast.BinOp(left=left, op=op, right=right) | ast.Compare(left=left, ops=[op], comparators=[right]) if type(op) in OPERATORS:
             return f"({_expression(left, names)} {OPERATORS[type(op)]} {_expression(right, names)})"
-        case ast.Call(func=ast.Name(id=name), args=[arg]) if name in {"sum", "len", "max", "min", "abs", "sorted"}:
+        case ast.Call(func=ast.Name(id=name), args=[arg], keywords=[]) if name in {"sum", "len", "max", "min", "abs", "sorted"}:
             label = {"sum": "합계", "len": "개수", "max": "최댓값", "min": "최솟값",
                      "abs": "절댓값", "sorted": "오름차순 정렬"}[name]
             return f"{label}({_expression(arg, names)})"
@@ -223,7 +203,8 @@ def _discarded_example(fn, source, number, deadline):
 
 
 def _analysis(result, concept_list):
-    exercise = _prepare_exercise(result, concept_list)
+    isolated = cpython.enabled()
+    exercise = _prepare_exercise(result, concept_list, use_cpython=isolated)
     problem = exercise["problem"]
     for field, limit in (("title", 120), ("story", 2000), ("intent", 1600)):
         if len(problem[field]) > limit:
@@ -231,33 +212,49 @@ def _analysis(result, concept_list):
         if re.search(r"```|\bdef\s+\w+\s*\(|\breturn\s+\S", problem[field]):
             raise RejectedExercise(f"{field} 필드에는 풀이 코드와 코드 블록을 넣지 말고 문제를 문장으로 설명하세요.",
                                    "description_code")
-    fn = runner.function(exercise["solution"])
+    source = exercise["solution"]
+    fn = (cpython.reference_function(source, _starter(exercise["starter_code"]).name)
+          if isolated else runner.function(source))
+    if isolated and (len(problem["signature"]) > 300 or fn.args.posonlyargs or fn.args.kwonlyargs
+                     or fn.args.vararg or fn.args.kwarg):
+        raise RejectedExercise("단계별 예시에서 이름과 입력을 연결할 수 있게 간결한 고정 매개변수로 작성하세요.",
+                               "signature_mismatch")
     deadline = monotonic() + 8
-    if len(exercise["tests"]) != len(result["tests"]):
+    if not isolated and len(exercise["tests"]) != len(result["tests"]):
         accepted = set(exercise["tests"])
-        for number, source in enumerate(result["tests"], 1):
-            if not isinstance(source, str) or source not in accepted:
-                raise _discarded_example(fn, source, number, deadline)
-            accepted.remove(source)
+        for number, statement in enumerate(result["tests"], 1):
+            if not isinstance(statement, str) or statement not in accepted:
+                raise _discarded_example(fn, statement, number, deadline)
+            accepted.remove(statement)
+
+    def evaluate(args):
+        if isolated:
+            return studio_python.evaluate(source, fn.name, [args])[0]
+        return runner.evaluate_function(fn, args, deadline)
+
     cases = []
     for test in exercise["tests"]:
-        _, args, expected = runner.test_case(test)
-        # Studio freezes cases as JSON. Python equality alone would also accept True for 1.
-        if (any(isinstance(arg, tuple) for arg in args) or isinstance(expected, tuple)
-                or not _matches(runner.evaluate_function(fn, args, deadline), expected)):
-            raise RejectedExercise("예시의 입력과 출력은 JSON으로 저장할 수 있어야 하고 반환 자료형까지 일치해야 합니다.")
+        _, args, expected = studio_python.test_case(test) if isolated else runner.test_case(test)
+        if len(args) != len(fn.args.args):
+            raise RejectedExercise("모든 예시에서 함수의 매개변수를 빠짐없이 전달하세요.", "signature_mismatch")
+        if not studio_python.json_safe(args) or not studio_python.json_safe(expected):
+            raise RejectedExercise("예시의 입력과 반환값은 JSON 저장 후에도 자료형이 같아야 합니다. "
+                                   "튜플과 집합은 리스트로, 딕셔너리 키는 문자열로 바꿔 예시와 반환값을 맞추세요.")
+        # The isolated runner already compared every case recursively in _prepare_exercise.
+        if not isolated and not _matches(evaluate(args), expected):
+            raise RejectedExercise("예시와 실제 반환값은 자료형까지 일치해야 합니다.")
         cases.append({"args": args, "output": expected})
-    if not any(case["output"] != cases[0]["output"] for case in cases[1:]):
+    if not any(not _matches(case["output"], cases[0]["output"]) for case in cases[1:]):
         raise RejectedExercise("입력에 따라 결과가 달라지는 예시를 포함하세요.")
     rule = _calculation_rule(fn)
     instructions = f'{problem["story"]}\n{problem["intent"]}'
     required = UNSUPPORTED_INSTRUCTION.search(QUOTED_DATA.sub(" ", instructions))
-    if required:
+    if not isolated and required:
         raise RejectedRunnerSyntax(
             f"문제 설명에서 실행기가 지원하지 않는 {required[1]} 사용을 요구합니다. "
             "story와 intent를 실행 가능한 참조 함수의 동작에 맞게 작성하세요.", "description_syntax")
-    details = grading_rules(instructions, fn, cases, deadline)
-    check_meaning(problem, fn, cases, deadline)
+    details = grading_rules(instructions, fn, cases, evaluate)
+    check_meaning(problem, fn, cases, evaluate)
     if details:
         instructions += "\n" + "\n".join(details)
     if rule:
@@ -273,8 +270,16 @@ def _operation_pattern(fn):
     # Preserve operations and builtin names. Renaming tracks to planets or
     # changing a threshold alone should not turn a task into a new idea.
     body = fn.body[1:] if ast.get_docstring(fn) is not None else fn.body
-    return tuple((type(node), node.id if isinstance(node, ast.Name) and node.id in runner.BUILTINS else None)
-                 for statement in body for node in ast.walk(statement))
+    def operation(node):
+        if isinstance(node, ast.Name) and node.id in runner.BUILTINS:
+            return node.id
+        if isinstance(node, ast.Attribute):
+            return node.attr
+        if isinstance(node, ast.keyword):
+            return node.arg
+        return None
+
+    return tuple((type(node), operation(node)) for statement in body for node in ast.walk(statement))
 
 
 def _threshold_filter(fn):
@@ -312,8 +317,16 @@ def _sums_list(fn, cases):
     return True
 
 
+@dataclass
+class _Reference:
+    """Kept in memory only until the current batch is reviewed."""
+    fn: ast.FunctionDef
+    cases: list
+    source: str | None = None
+
+
 def _different_operation_feedback(reference):
-    fn, cases = reference
+    fn, cases = reference.fn, reference.cases
     labels = {**OPERATORS, ast.For: "순회", ast.If: "조건", ast.In: "포함 검사", ast.NotIn: "제외 검사"}
     operations = [builtin or labels[node] for node, builtin in _operation_pattern(fn) if builtin or node in labels]
     operations = ", ".join(dict.fromkeys(operations)) or "값 반환"
@@ -339,8 +352,8 @@ def operation_key(fn, cases):
 
 
 def _similar_reference(first, other):
-    first_fn, first_cases = first
-    other_fn, other_cases = other
+    first_fn, first_cases = first.fn, first.cases
+    other_fn, other_cases = other.fn, other.cases
     if _threshold_filter(first_fn) and _threshold_filter(other_fn):
         return True
     if _sums_list(first_fn, first_cases) and _sums_list(other_fn, other_cases):
@@ -352,10 +365,13 @@ def _similar_reference(first, other):
     # A builtin and a handwritten loop may implement the same task. Compare
     # both directions on the validated examples, without guessing input domains.
     deadline = monotonic() + 8
-    for fn, cases in ((first_fn, other_cases), (other_fn, first_cases)):
+    for ref, cases in ((first, other_cases), (other, first_cases)):
         for case in cases:
             try:
-                actual = runner.evaluate_function(fn, case["args"], deadline)
+                if ref.source is not None:
+                    actual = studio_python.evaluate(ref.source, ref.fn.name, [case["args"]])[0]
+                else:
+                    actual = runner.evaluate_function(ref.fn, case["args"], deadline)
             except (runner.UnsupportedProgram, ArithmeticError, IndexError, TypeError, ValueError, NameError):
                 return False
             if not _matches(actual, case["output"]):
@@ -366,14 +382,22 @@ def _similar_reference(first, other):
 def _build_candidate(result, concepts, interest, weak, meta, accepted):
     try:
         core = _analysis(result, concepts)
-        reference = (runner.function(result["solution"]), core["cases"])
+        source = result["solution"]
+        fn = cpython.reference_function(source, core["functionName"])
+        reference = _Reference(fn, core["cases"], source if cpython.enabled() else None)
         for title, prior in accepted:
             if title == core["title"].casefold() or _similar_reference(prior, reference):
                 error = RejectedExercise("앞선 후보와 제목이나 핵심 풀이가 비슷합니다.", "duplicate_project")
                 error.duplicate_reference = prior
                 raise error
-        project = _learning_project(core, interest, weak, {**meta, "operationKey": operation_key(*reference)})
+        project = _learning_project(core, interest, weak, {**meta, "operationKey": operation_key(fn, core["cases"])})
+        if reference.source:
+            for statement in step_assertions(project["steps"][-1]):
+                studio_python.test_case(statement, limit=cpython.MAX_REQUEST)
         return project, reference
+    except studio_python.ExecutionError as error:
+        raise RejectedExercise(f"추가 검증 입력에서 {error.error} 오류가 발생합니다. 경계값과 자료형을 확인하세요.",
+                               "grading_example") from None
     except (runner.UnsupportedProgram, SyntaxError, ArithmeticError, RecursionError, IndexError, TypeError, NameError):
         raise RejectedExercise("실행기에서 과제의 함수와 단계별 예시를 검증할 수 없습니다.") from None
 
@@ -419,13 +443,9 @@ class _CandidateRepair:
                 self.context = _goal_context(result)
         self.corrections = [detail, *(prior for prior in self.corrections if prior != detail)]
 
-    def feedback(self, *, pool=False):
+    def feedback(self):
         latest, *prior = self.corrections
-        # Keep the actionable reason and runtime contract ahead of lower-priority history on the 700-char wire.
-        if pool:
-            notes = [latest[:200], POOL_CONTRACT, self.context]
-        else:
-            notes = [latest[:200], RUNNER_SYNTAX_GUIDE, self.context] if self.context else [latest]
+        notes = [latest[:300], self.context] if self.context else [latest]
         return "\n".join([*notes, *prior[:2]])[:700]
 
 
@@ -453,7 +473,9 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
     accepted_concepts = set()
     projects = []
     streaming = on_candidate is not None
-    goals = Random(batch_id).sample(POOL_GOALS, count) if streaming else []
+    # A repair skips the department server's problem-type rotation. Give it a
+    # clean first request for every CPython slot, including prefetches.
+    goals = Random(batch_id).sample(POOL_GOALS, count) if streaming and not cpython.enabled() else []
     timeout = POOL_GENERATION_TIMEOUT_SECONDS if streaming or count > 2 else GENERATION_TIMEOUT_SECONDS
     ahead = None
 
@@ -466,9 +488,9 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
         request_id = str(uuid4())
         request = {**payload, "concept": selection, "interest": topics[slot - 1]}
         if repair.corrections:
-            request["repair_feedback"] = repair.feedback(pool=streaming)
-        elif streaming:
-            request["repair_feedback"] = _pool_instructions(goals[slot - 1])
+            request["repair_feedback"] = repair.feedback()
+        elif goals:
+            request["repair_feedback"] = f"관심사에 어울리는 구체적인 상황에서 다음 목표를 응용하세요. {goals[slot - 1]}."
         return _Draft(selection, request_id, asyncio.create_task(
             client.request("generate", request, request_id=request_id)))
 
@@ -499,7 +521,11 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
                             look_ahead = False
                             ahead = start(slot + 1, accepted_concepts | {result["concept"]}, set(), _CandidateRepair())
                         project["generation"].update(await review_candidate(
-                            client, topic, payload["level"], result, project, previous[0] if previous else None))
+                            client, topic, payload["level"], result, project, previous.fn if previous else None))
+                    except cpython.RunnerUnavailable:
+                        await ai_failures.record(request_id, "studio_generate", "generate: runner_unavailable",
+                                                 batch_id=batch_id, slot=slot, attempt=attempt)
+                        raise
                     except CourseworkError as error:
                         if ahead:
                             await ahead.discard()
@@ -549,6 +575,12 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
     return projects
 
 
+def _starter(source):
+    declaration = runner.parse(source, runner.MAX_SOURCE).body
+    runner.require(len(declaration) == 1 and isinstance(declaration[0], ast.FunctionDef))
+    return declaration[0]
+
+
 def _learning_project(core, interest, weak, meta):
     """Teach the actual task in cumulative steps with a single evolving learner function."""
     cases = core["cases"]
@@ -575,8 +607,9 @@ def _learning_project(core, interest, weak, meta):
                        "functionName": core["functionName"], "cases": examples})
     concept = core["concept"]
     reason = f"최근 복습한 {concept} 개념을 연습합니다." if concept in weak else f"연습할 개념은 {concept}입니다."
-    inputs = dict(zip((a.arg for a in runner.function(core["starter"]).args.args), preview["args"]))
-    return {"version": 3, "kind": "progressive", "title": core["title"], "summary": core["story"],
+    inputs = dict(zip((a.arg for a in _starter(core["starter"]).args.args), preview["args"], strict=True))
+    runtime = {"runner_version": cpython.VERSION} if cpython.enabled() else {}
+    return {**runtime, "version": 3, "kind": "progressive", "title": core["title"], "summary": core["story"],
             "themeInterest": interest, "reason": f"관심사 ‘{interest}’에서 사용하는 문제입니다. {reason}",
             "steps": stages, "hints": core["hints"],
             "scenarios": [{"input": inputs, "output": preview["output"]}], "generation": meta}
@@ -599,10 +632,7 @@ def public_project(snapshot):
         "preview": snapshot["scenarios"][0], "steps": steps}
 
 
-def _composed(kind, functions, inputs, deadline):
-    def run(index, *args):
-        return runner.evaluate_function(functions[index], args, deadline)
-
+def _composed(kind, run, inputs):
     if kind == "goal":
         values = run(0, inputs["records"])
         return run(2, run(1, values), inputs["target"])
@@ -617,11 +647,7 @@ def _composed(kind, functions, inputs, deadline):
 
 
 def _matches(actual, expected):
-    if type(actual) is not type(expected):
-        return False
-    if type(expected) is list:
-        return len(actual) == len(expected) and all(_matches(a, b) for a, b in zip(actual, expected))
-    return actual == expected
+    return studio_python.matches(actual, expected)
 
 
 def check_step(snapshot, step_index, code, previous_codes):
@@ -630,13 +656,19 @@ def check_step(snapshot, step_index, code, previous_codes):
         return {"passed": False, "feedback": message, "output": None}
 
     step = snapshot["steps"][step_index]
+    isolated = cpython.enabled()
+    version = snapshot.get("runner_version")
+    if version is not None and (version != cpython.VERSION or not isolated):
+        raise cpython.RunnerUnavailable()
     deadline = monotonic() + 8
     try:
-        fn = runner.function(code)
-        if fn.name != step["functionName"] or len(fn.args.args) != len(step["cases"][0]["args"]):
+        fn = cpython.reference_function(code, step["functionName"]) if isolated else runner.function(code)
+        if fn.name != step["functionName"] or len(fn.args.posonlyargs) + len(fn.args.args) != len(step["cases"][0]["args"]):
             return failed("제시된 함수 이름과 매개변수 개수를 확인하세요.")
-        for case in step["cases"]:
-            value = runner.evaluate_function(fn, case["args"], deadline)
+        cases = step["cases"]
+        values = (studio_python.evaluate(code, fn.name, [case["args"] for case in cases]) if isolated else
+                  [runner.evaluate_function(fn, case["args"], deadline) for case in cases])
+        for case, value in zip(cases, values, strict=True):
             if not _matches(value, case["output"]):
                 return failed(f"입력 {case['args']!r}일 때 {case['output']!r}을 반환해야 합니다. 반환값을 확인하세요.")
         if step_index < len(snapshot["steps"]) - 1:
@@ -646,18 +678,36 @@ def check_step(snapshot, step_index, code, previous_codes):
         if snapshot["kind"] == "progressive":
             preview = snapshot["scenarios"][0]
             # JSON object key order need not survive DB storage. Bind by the published parameter names.
-            names = [a.arg for a in runner.function(step["starterCode"]).args.args]
-            output = runner.evaluate_function(fn, [preview["input"][name] for name in names], deadline)
+            names = [a.arg for a in _starter(step["starterCode"]).args.args]
+            args = [preview["input"][name] for name in names]
+            # The preview normally is one of the final tests. Reuse that sandbox result.
+            output = next((v for case, v in zip(cases, values) if _matches(case["args"], args)), ...)
+            if output is ...:
+                output = (studio_python.evaluate(code, fn.name, [args])[0] if isolated
+                          else runner.evaluate_function(fn, args, deadline))
             if not _matches(output, preview["output"]):
                 return failed("완성 예시의 입력과 결과를 확인하세요.")
             return {"passed": True, "feedback": "작성한 함수가 모든 단계의 채점 예시를 통과했습니다.", "output": output}
-        functions = [runner.function(source) for source in previous_codes] + [fn]
+        # Older projects connect different functions across stages.
+        sources = [*previous_codes, code]
+        functions = [] if isolated else [runner.function(source) for source in previous_codes] + [fn]
+
+        def run(index, *args):
+            if isolated:
+                name = snapshot["steps"][index]["functionName"]
+                return studio_python.evaluate(sources[index], name, [list(args)])[0]
+            return runner.evaluate_function(functions[index], args, deadline)
+
         for i, scenario in enumerate(snapshot["scenarios"]):
-            output = _composed(snapshot["kind"], functions, scenario["input"], deadline)
+            output = _composed(snapshot["kind"], run, scenario["input"])
             if not _matches(output, scenario["output"]):
                 return failed("함수를 연결한 결과가 예상 출력과 다릅니다. 각 단계의 입력과 반환값을 확인하세요.")
             if i == 0:
                 preview_output = output
         return {"passed": True, "feedback": "세 함수를 연결해 전체 예시를 모두 통과했습니다.", "output": preview_output}
+    except studio_python.ExecutionError as error:
+        return failed(f"실행 중 {error.error} 오류가 발생했습니다. 함수와 입력값을 확인하세요.")
     except (runner.UnsupportedProgram, SyntaxError, ArithmeticError, IndexError, TypeError, ValueError, NameError, RecursionError):
-        return failed("함수를 실행할 수 없습니다. 파이썬 문법, 입력 범위와 지원되는 연산을 확인하세요.")
+        if isolated:
+            return failed("파이썬 문법과 제시된 함수 이름, 입력값을 확인하세요.")
+        return failed(LEGACY_EXECUTION_ERROR)

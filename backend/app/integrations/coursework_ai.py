@@ -336,10 +336,7 @@ def _generation(result, step):
         raise CourseworkError(f"{step}: invalid_response")
 
 
-def _reference_tests(code, tests, function):
-    cases = [cpython.parse_case(test) for test in tests]
-    if any(case.function != function for case in cases) or len({case.arguments for case in cases}) < 3:
-        raise RejectedExercise("Provide distinct literal inputs in at least 3 valid tests for the declared function.")
+def _reference_tests(code, tests):
     proof = cpython.run_tests(code, tests)
     if proof["failures"]:
         first = proof["failures"][0]
@@ -347,10 +344,9 @@ def _reference_tests(code, tests, function):
             f"{proof['passed']}/{proof['total']} passed. {first['test']}: {first['error']}. "
             "Check the reference solution and expected return values."
         )
-    return tests
 
 
-def _prepare_exercise(result, concepts, *, use_cpython=False):
+def _prepare_exercise(result, concepts, *, use_cpython=False, verify_cases=None):
     # The full function, original tests and rubric are private task state. Build
     # the starter from the declaration so an upstream implementation accidentally
     # included in the signature field cannot become initial learner code.
@@ -387,7 +383,17 @@ def _prepare_exercise(result, concepts, *, use_cpython=False):
                                    "invalid_blank_line")
         if use_cpython:
             sig = cpython.starter_signature(declared[0])
-            tests = _reference_tests(result["solution"], result["tests"], fn.name)
+            tests = result["tests"]
+            parsed = [cpython.literal_case(test) for test in tests]
+            if (any(name != fn.name for name, _, _ in parsed)
+                    or len({tuple(map(repr, args)) for _, args, _ in parsed}) < 3):
+                raise RejectedExercise("Provide distinct literal inputs in at least 3 valid tests for the declared function.")
+            if verify_cases is None:
+                _reference_tests(result["solution"], tests)
+            else:
+                # Studio also checks JSON persistence and needs the observed
+                # values for repairs. It runs the same sandbox batch only once.
+                verify_cases(result["solution"], fn, parsed)
         else:
             cases = {}
             for source in result["tests"]:

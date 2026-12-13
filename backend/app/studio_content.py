@@ -8,7 +8,7 @@ import json
 import logging
 import re
 from random import Random, choice
-from time import monotonic
+from time import monotonic, sleep
 from uuid import uuid4
 
 from . import ai_failures, studio_python
@@ -31,6 +31,15 @@ POOL_GENERATION_TIMEOUT_SECONDS = 900
 MAX_CANDIDATE_ATTEMPTS = 5
 LEGACY_EXECUTION_ERROR = "함수를 실행할 수 없습니다. 파이썬 문법, 입력 범위와 지원되는 연산을 확인하세요."
 log = logging.getLogger("uvicorn.error")
+
+# The department model sees the interest and the drawn problem type. A
+# repair_feedback field on a fresh request would suppress that type draw.
+STUDIO_EXAMPLE_GUIDE = (
+    "스튜디오 출제 기준: 수준과 유형에 맞는 목표 하나. 제목은 실제 반환값과 일치. "
+    "예시 입출력은 작은 정수·짧은 문자열·리스트 위주(사전은 문자열 키, 튜플·집합 대신 리스트). "
+    "함수명과 docstring은 짧게. tests는 정상과 경계를 구분하는 서로 다른 assert 5개. "
+    "예시마다 최소한의 데이터로 직접 계산해 기대값과 자료형을 확인한다."
+)
 
 GENERATION_CORRECTIONS = {
     "generate: unknown_concept": "concept_list에 있는 개념 하나를 골라 concept에 정확하게 쓰세요.",
@@ -202,9 +211,54 @@ def _discarded_example(fn, source, number, deadline):
     return error
 
 
+def _check_example(fn, index, args, expected):
+    if len(args) != len(fn.args.args):
+        raise RejectedExercise("모든 예시에서 함수의 매개변수를 빠짐없이 전달하세요.", "signature_mismatch")
+    if not studio_python.json_safe(args) or not studio_python.json_safe(expected):
+        raise RejectedExercise(f"예시 {index}의 입력과 반환값은 JSON 저장 후에도 자료형이 같아야 합니다. "
+                               "튜플과 집합은 리스트로, 딕셔너리 키는 문자열로 바꿔 예시와 반환값을 맞추세요.")
+
+
+def _run_reference(source, name, arguments):
+    # A separate process may hold the broker even after our local queue
+    # cleared. Only retry prompt 503s, outside the lock, on the build thread.
+    deadline = monotonic() + 7
+    for delay in (1, 2, 3):
+        start = monotonic()
+        try:
+            return studio_python.evaluate(source, name, arguments)
+        except cpython.RunnerServiceUnavailable:
+            if monotonic() - start >= 1 or monotonic() + delay > deadline:
+                raise
+            sleep(delay)
+    return studio_python.evaluate(source, name, arguments)
+
+
+def _verify_studio_cases(source, fn, parsed):
+    # Reject unsavable examples before taking the shared sandbox slot.
+    for index, (_, args, expected) in enumerate(parsed, 1):
+        _check_example(fn, index, args, expected)
+    try:
+        observed = _run_reference(source, fn.name, [args for _, args, _ in parsed])
+    except studio_python.ExecutionError as error:
+        raise RejectedExercise(f"예시 {error.index + 1} 실행 중 {error.error}. "
+                               "입력 범위와 경계값 처리를 확인하세요.") from None
+    for index, ((_, args, expected), actual) in enumerate(zip(parsed, observed, strict=True), 1):
+        if not _matches(actual, expected):
+            # Only send a short counterexample back to the author. Do not
+            # substitute the solution's output for an independent expectation.
+            error = RejectedExercise("지문에 따라 풀이와 모든 예시의 값·자료형을 검산하세요.")
+            error.counterexample = (
+                f"예시 {index} 입력 인수 {repr(args)[:78]}, 기대값 {repr(expected)[:52]}, "
+                f"실제 반환값 {repr(actual)[:52]}."
+            )
+            error.review_criteria = "채점 예시의 일치"
+            raise error
+
+
 def _analysis(result, concept_list):
     isolated = cpython.enabled()
-    exercise = _prepare_exercise(result, concept_list, use_cpython=isolated)
+    exercise = _prepare_exercise(result, concept_list, use_cpython=isolated, verify_cases=_verify_studio_cases)
     problem = exercise["problem"]
     for field, limit in (("title", 120), ("story", 2000), ("intent", 1600)):
         if len(problem[field]) > limit:
@@ -233,16 +287,12 @@ def _analysis(result, concept_list):
         return runner.evaluate_function(fn, args, deadline)
 
     cases = []
-    for test in exercise["tests"]:
+    for index, test in enumerate(exercise["tests"], 1):
         _, args, expected = studio_python.test_case(test) if isolated else runner.test_case(test)
-        if len(args) != len(fn.args.args):
-            raise RejectedExercise("모든 예시에서 함수의 매개변수를 빠짐없이 전달하세요.", "signature_mismatch")
-        if not studio_python.json_safe(args) or not studio_python.json_safe(expected):
-            raise RejectedExercise("예시의 입력과 반환값은 JSON 저장 후에도 자료형이 같아야 합니다. "
-                                   "튜플과 집합은 리스트로, 딕셔너리 키는 문자열로 바꿔 예시와 반환값을 맞추세요.")
-        # The isolated runner already compared every case recursively in _prepare_exercise.
-        if not isolated and not _matches(evaluate(args), expected):
-            raise RejectedExercise("예시와 실제 반환값은 자료형까지 일치해야 합니다.")
+        if not isolated:
+            _check_example(fn, index, args, expected)
+            if not _matches(evaluate(args), expected):
+                raise RejectedExercise("예시와 실제 반환값은 자료형까지 일치해야 합니다.")
         cases.append({"args": args, "output": expected})
     if not any(not _matches(case["output"], cases[0]["output"]) for case in cases[1:]):
         raise RejectedExercise("입력에 따라 결과가 달라지는 예시를 포함하세요.")
@@ -427,8 +477,12 @@ class _CandidateRepair:
     corrections: list[str] = field(default_factory=list)
     goal_failures: int = 0
     syntax_failures: int = 0
+    last_example: str = ""
 
     def reject(self, error, detail, result):
+        # An actual/expected pair belongs only to one version of the function.
+        # Never carry stale values into a different draft or a new goal.
+        self.last_example = getattr(error, "counterexample", "")
         if result is not None:
             self.goal_failures += 1
             self.syntax_failures += isinstance(error, RejectedRunnerSyntax)
@@ -437,6 +491,7 @@ class _CandidateRepair:
                 self.context = ("목표 교체: 직전 목표를 버리고 같은 주제에서 새로운 문제를 출제하세요. "
                                 "검색·비교·정렬·순서 변환 등 가능한 방식 중 직전과 다른 결과를 고르세요.")
                 self.corrections = []
+                self.last_example = ""
                 self.goal_failures = self.syntax_failures = 0
             else:
                 self.concept = result["concept"]
@@ -445,6 +500,8 @@ class _CandidateRepair:
 
     def feedback(self):
         latest, *prior = self.corrections
+        if self.last_example:
+            latest = f"{self.last_example} {latest}"
         notes = [latest[:300], self.context] if self.context else [latest]
         return "\n".join([*notes, *prior[:2]])[:700]
 
@@ -475,7 +532,8 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
     streaming = on_candidate is not None
     # A repair skips the department server's problem-type rotation. Give it a
     # clean first request for every CPython slot, including prefetches.
-    goals = Random(batch_id).sample(POOL_GOALS, count) if streaming and not cpython.enabled() else []
+    isolated = cpython.enabled()
+    goals = Random(batch_id).sample(POOL_GOALS, count) if streaming and not isolated else []
     timeout = POOL_GENERATION_TIMEOUT_SECONDS if streaming or count > 2 else GENERATION_TIMEOUT_SECONDS
     ahead = None
 
@@ -487,6 +545,8 @@ async def generate_candidates(interest, level, weak_concepts=(), batch_id=None, 
             selection = choice([c for c in untried if c in weak] or untried) if used or tried else "auto"
         request_id = str(uuid4())
         request = {**payload, "concept": selection, "interest": topics[slot - 1]}
+        if isolated:
+            request["interest"] += "\n" + STUDIO_EXAMPLE_GUIDE
         if repair.corrections:
             request["repair_feedback"] = repair.feedback()
         elif goals:

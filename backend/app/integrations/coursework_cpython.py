@@ -34,6 +34,10 @@ class RunnerUnavailable(Exception):
     """The runner did not return usable execution evidence."""
 
 
+class RunnerServiceUnavailable(RunnerUnavailable):
+    """The broker explicitly returned 503, e.g. another process holds its slot."""
+
+
 @dataclass(frozen=True)
 class Case:
     function: str
@@ -151,6 +155,8 @@ def _send(body):
         with httpx.Client(transport=httpx.HTTPTransport(uds=socket_path), timeout=35, trust_env=False) as client:
             with client.stream("POST", "http://127.0.0.1/run", content=body,
                                headers={"Content-Type": "application/json", "Accept-Encoding": "identity"}) as response:
+                if response.status_code == 503:
+                    raise RunnerServiceUnavailable()
                 response.raise_for_status()
                 if response.headers.get("content-encoding", "identity").lower() != "identity":
                     raise RunnerUnavailable()

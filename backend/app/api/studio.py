@@ -15,6 +15,7 @@ from .. import studio_bank, studio_content, studio_store
 from ..database import DatabaseUnavailable, transaction
 from ..history import load_recent_misses
 from ..integrations.coursework_ai import CourseworkError
+from ..integrations.coursework_cpython import RunnerUnavailable
 from .. import study
 from ..personal_projects import Interest, read_interest
 from .auth import MUTATION_ERRORS, UNAUTHORIZED, SessionToken, current_learner, mutation, require_token
@@ -320,6 +321,8 @@ async def generate(body: GenerateStudioProjects, token: SessionToken) -> StudioL
         snapshots = await studio_content.generate_candidates(interest, level, weak, batch)
         result = await run_in_threadpool(_finish_generation, user_id, lease, batch, interest, snapshots, level)
         return result
+    except RunnerUnavailable:
+        raise HTTPException(503, "Python runner unavailable. Please retry.") from None
     except CourseworkError as error:
         log.warning("Studio generation failed batch=%s reason=%s", batch, error)
         raise HTTPException(503, "Project generation unavailable. Please retry.") from None
@@ -440,7 +443,11 @@ def submit(id: UUID, number: int, body: CodeSubmission, token: SessionToken) -> 
             return project.public()
     # Completed stages and their code are immutable, so the runner needs no DB lock.
     prior = [step["code"] for step in project.progress[:number - 1]]
-    checked = studio_content.check_step(project.snapshot, number - 1, body.code, prior)
+    try:
+        checked = studio_content.check_step(project.snapshot, number - 1, body.code, prior)
+    except RunnerUnavailable:
+        # Infrastructure failures must not consume a step or cache this answer as wrong.
+        raise HTTPException(503, "Python runner unavailable. Please retry.") from None
     with transaction() as cursor:
         user = _locked_learner(cursor, digest)
         project = _read(cursor, user.id, key)

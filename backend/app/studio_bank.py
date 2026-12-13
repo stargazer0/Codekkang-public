@@ -8,6 +8,7 @@ from uuid import UUID
 from . import studio_rotation
 from .database import transaction
 from .interest_projects import THEMES
+from .integrations import coursework_cpython
 from .learning_hints import safe_hints
 from .studio_interest import candidate_topics
 
@@ -81,7 +82,10 @@ def _valid_step(step):
 
 
 def _eligible(card):
-    if not isinstance(card, dict) or set(card) - {"hints"} != _CARD or card["version"] != 3 or card["kind"] != "progressive":
+    if (not isinstance(card, dict) or set(card) - {"hints", "runner_version"} != _CARD
+            or card["version"] != 3 or card["kind"] != "progressive"):
+        return False
+    if "runner_version" in card and card["runner_version"] != coursework_cpython.VERSION:
         return False
     # Old reviewed cards have no hints. New cards carry only the vetted public string.
     if "hints" in card and card["hints"] != safe_hints(card["hints"]):

@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from backend.app.api import studio
+from backend.app.integrations.coursework_cpython import RunnerUnavailable
 
 
 api = FastAPI()
@@ -117,7 +118,11 @@ def test_new_generation_keeps_saved_ideas_and_lookups_are_owner_scoped(stored):
         db.close()
 
 
-def test_a_failed_generator_releases_its_reservation_for_an_immediate_retry(monkeypatch):
+@pytest.mark.parametrize(("error", "status"), [
+    (ValueError("unexpected generator validation failure"), 500),
+    (RunnerUnavailable(), 503),
+])
+def test_a_failed_generator_releases_its_reservation_for_an_immediate_retry(monkeypatch, error, status):
     pending = set()
 
     def reserve(digest, body, batch, lease):
@@ -130,7 +135,7 @@ def test_a_failed_generator_releases_its_reservation_for_an_immediate_retry(monk
         pending.remove(lease)
         return studio.StudioLibrary(interest=interest, projects=[])
 
-    responses = [ValueError("unexpected generator validation failure"), []]
+    responses = [error, []]
 
     async def generate(*args):
         result = responses.pop(0)
@@ -142,5 +147,5 @@ def test_a_failed_generator_releases_its_reservation_for_an_immediate_retry(monk
     monkeypatch.setattr(studio, "_finish_generation", finish)
     monkeypatch.setattr(studio.studio_content, "generate_candidates", generate)
     with TestClient(api, raise_server_exceptions=False, cookies={"codekkang_session": "x" * 43}) as client:
-        assert client.post("/api/studio/generate", json={}, headers=HEADERS).status_code == 500
+        assert client.post("/api/studio/generate", json={}, headers=HEADERS).status_code == status
         assert client.post("/api/studio/generate", json={}, headers=HEADERS).status_code == 200

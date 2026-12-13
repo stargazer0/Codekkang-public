@@ -7,6 +7,7 @@ import keyword
 from math import isfinite
 import os
 from pathlib import PurePosixPath
+from threading import Lock
 
 import httpx
 
@@ -14,6 +15,8 @@ from . import coursework_runner as legacy
 
 
 VERSION = "cpython-v1"
+QUEUE_SECONDS = 15
+_broker_slot = Lock()
 MAX_REQUEST = 96 * 1024
 MAX_TEST = 1600
 MAX_RESULT = 8192
@@ -130,6 +133,17 @@ def starter_signature(declaration):
 
 
 def _exchange(body):
+    # The single-host broker rejects overlapping jobs immediately. Serialize
+    # Studio, coursework and console calls in this web process before sending.
+    if not _broker_slot.acquire(timeout=QUEUE_SECONDS):
+        raise RunnerUnavailable()
+    try:
+        return _send(body)
+    finally:
+        _broker_slot.release()
+
+
+def _send(body):
     socket_path = os.getenv("COURSEWORK_RUNNER_UDS", "")
     if not PurePosixPath(socket_path).is_absolute():
         raise RunnerUnavailable()

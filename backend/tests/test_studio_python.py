@@ -74,3 +74,30 @@ def test_adapter_checks_limits_before_contacting_broker(monkeypatch):
             studio.evaluate("def f(): pass", name, args)
     with pytest.raises(UnsupportedProgram):
         studio.evaluate("x" * 8001, "f", [[]])
+
+
+def test_all_clients_treat_sandbox_queue_timeout_as_unavailable(monkeypatch):
+    monkeypatch.setenv("COURSEWORK_RUNNER_ENABLED", "1")
+    monkeypatch.setattr(cpython, "QUEUE_SECONDS", 0.01)
+    monkeypatch.setattr(cpython, "_send", lambda _: pytest.fail("sent while occupied"))
+    with cpython._broker_slot:
+        with pytest.raises(cpython.RunnerUnavailable):
+            studio.evaluate("def f(): pass", "f", [[]])
+        with pytest.raises(cpython.RunnerUnavailable):
+            cpython.run_tests("def f(): pass", ["assert f() == None"])
+        with pytest.raises(cpython.RunnerUnavailable):
+            cpython.run_console("print(1)")
+
+
+def test_sandbox_slot_is_released_on_transport_failure_and_success(monkeypatch):
+    def unavailable(_):
+        assert cpython._broker_slot.locked()
+        raise cpython.RunnerUnavailable()
+
+    monkeypatch.setattr(cpython, "_send", unavailable)
+    with pytest.raises(cpython.RunnerUnavailable):
+        studio.evaluate("def f(): pass", "f", [[]])
+    assert not cpython._broker_slot.locked()
+    monkeypatch.setattr(cpython, "_send", lambda _: [{"value": "None"}])
+    assert studio.evaluate("def f(): pass", "f", [[]]) == [None]
+    assert not cpython._broker_slot.locked()

@@ -130,6 +130,48 @@ def test_distingishes_sorted_input_from_output_and_validates_input_uniqueness():
         analyze(sample, "입력 목록은 중복 없이 주어집니다.")
 
 
+DEDUP = exercise("def dedup(xs):",
+                 "    out = []\n    for x in xs:\n        if x not in out:\n            out.append(x)\n    return out",
+                 [([[3, 1, 3]], [3, 1]), ([[1, 1]], [1]), ([[]], [])])
+
+
+@pytest.mark.parametrize("description", [
+    "주어진 목록에서 중복을 제거한다.",
+    "입력받은 리스트에서 중복된 항목을 제외하세요.",
+    "입력된 배열에서 중복 값을 제거하고 원래 순서를 유지합니다.",
+    "같은 값이 섞일 수 있습니다. 반환하는 목록은 중복 없이 처음 나온 순서를 따릅니다.",
+])
+def test_deduplication_allows_repeated_input_values(description):
+    analyze(DEDUP, description)
+
+
+@pytest.mark.parametrize("description", [
+    "입력 목록은 중복 없이 주어집니다.",
+    "중복을 제거한 목록이 입력됩니다.",
+    "오름차순으로 주어진 목록에서 중복을 제거합니다.",
+    "주어진 목록에서 중복을 제외하고 오름차순으로 정렬합니다.",
+])
+def test_deduplication_still_checks_explicit_input_and_order_claims(description):
+    with pytest.raises(RejectedExercise, match="list_policy"):
+        analyze(DEDUP, description)
+
+
+def test_deduplication_rejects_repeated_output_even_for_unique_inputs():
+    repeated = exercise("def echo(xs):", "    return xs + xs",
+                        [([[2, 1]], [2, 1, 2, 1]), ([[3]], [3, 3]), ([[]], [])])
+    with pytest.raises(RejectedExercise, match="list_policy"):
+        analyze(repeated, "주어진 목록에서 중복을 제거합니다.")
+
+
+def test_deduplication_checks_output_order_independently_of_input_order():
+    reordered = exercise("def rank(xs):",
+                         "    out = []\n    for x in xs:\n        if x not in out:\n            out.append(x)\n    return sorted(out)",
+                         [([[3, 3, 1]], [1, 3]), ([[1, 1]], [1]), ([[]], [])])
+    analyze(reordered, "주어진 목록에서 중복을 제외하고 오름차순으로 정렬합니다.")
+    with pytest.raises(RejectedExercise, match="list_policy"):
+        analyze(reordered, "주어진 목록에서 중복을 제거하고 원래 순서를 유지합니다.")
+
+
 def test_rejects_preserve_order_instructions_for_output_that_reorders_the_input():
     sample = exercise("def rank(xs):", "    return sorted(xs)", [([[3, 2]], [2, 3]), ([[1]], [1]), ([[]], [])])
     with pytest.raises(RejectedExercise, match="list_policy"):

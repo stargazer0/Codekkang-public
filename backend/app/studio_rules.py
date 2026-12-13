@@ -17,7 +17,10 @@ EMPTY = r"(?:빈\s*(?:입력\s*)?(?:목록|리스트|배열)|비어\s*있|\[\])"
 EMPTY_RETURN = re.compile(
     EMPTY + r".{0,20}?(?P<value>빈\s*(?:목록|리스트|배열)|\[\]|-?\d+(?:\.\d+)?|True|False|None|'[^']*'|\"[^\"]*\")"
     r"\s*(?:을|를|이|가)?\s*(?:반환|돌려|리턴|출력|입니다|이다|이어야)")
-UNIQUE = re.compile(r"중복(?:된?\s*(?:값|요소|항목|이름))?(?:을|를|은|는)?\s*(?:제거|제외|없이)|한\s*번씩만")
+DUPLICATES = r"중복(?:된?\s*(?:값|요소|항목|이름|원소))?(?:을|를|은|는)?\s*"
+UNIQUE = re.compile(DUPLICATES + r"(?:제거|제외|없이)|한\s*번씩만")
+DEDUP_ACTION = re.compile(r"에서(?:는|도)?\s*(?=" + DUPLICATES + r"(?:제거|제외))")
+INPUT_LIST = re.compile(r"주어|입력받|입력(?:됩|된)")
 KEEP_DUPLICATES = re.compile(r"중복(?:된?\s*(?:값|요소|항목|이름))?(?:을|를|도)?\s*(?:그대로|유지|포함)")
 FIXED_LENGTH = re.compile(r"(?:목록|리스트|배열)\s*(?:의\s*)?길이(?:는|가)?\s*(?:정확히\s*)?"
                           r"(?P<count>\d+)\s*(?:개)?\s*(?=입니다|이다|인\s|이며|(?:으)?로\s*고정|$)")
@@ -233,14 +236,24 @@ def _intersection_rules(text, fn, names, cases, deadline):
 
 
 def _check_list_claims(sentence, names, cases):
+    # In "오름차순으로 주어진 목록에서 중복을 제거", only the sort order describes the input.
+    indices = _named_parameters(sentence, names) or range(len(names))
+    action = DEDUP_ACTION.search(sentence)
+    if action and INPUT_LIST.search(sentence, 0, action.start()):
+        _check_list_policy(sentence[:action.start()], indices, cases, input_claim=True)
+        _check_list_policy(sentence[action.end():], indices, cases, input_claim=False)
+        return
+    input_claim = bool(INPUT_LIST.search(sentence) and not re.search(r"반환|출력|돌려", sentence))
+    _check_list_policy(sentence, indices, cases, input_claim)
+
+
+def _check_list_policy(sentence, indices, cases, input_claim):
     ascending = "오름차순" in sentence
     descending = "내림차순" in sentence
     unique = UNIQUE.search(sentence)
     preserve = re.search(r"순서(?:를|는)?\s*(?:그대로|유지)", sentence)
     if not (ascending or descending or unique or preserve):
         return
-    input_claim = re.search(r"주어|입력받|입력(?:됩|된)", sentence) and not re.search(r"반환|출력|돌려", sentence)
-    indices = _named_parameters(sentence, names) or range(len(names))
     for case in cases:
         inputs = [case["args"][i] for i in indices if isinstance(case["args"][i], list)]
         output = case["output"]

@@ -126,6 +126,15 @@ COURSEWORK_TUNNEL_SOURCE=/home/deploy/.local/state/ccleccle/department-tunnel/we
 
 demo-server의 배포 체크아웃에서 `python3.12 infra/deploy/verify-coursework.py --wait`를 실행하면 웹 컨테이너에 설정된 연결을 통해 학과 API의 상태를 확인합니다. 서비스가 준비되면 시험 계정 하나로 자동 선택과 직접 선택을 각각 검증하고 종료합니다. 각 과제에 간단한 함수를 제출하고, 같은 답안의 재제출과 재로그인 후 점수를 DB의 채점 기록 한 건 및 학과 서버의 요청 ID와 대조합니다.
 
+## 스튜디오 출제 실패 조회
+
+운영자가 `codekkang` DB에 읽기 권한이 있는 계정으로 [studio_failures.sql](studio_failures.sql)을 실행합니다. 기본 조회 기간은 최근 24시간이며 한국 시간 기준 날짜를 지정하는 예시도 들어 있습니다. 웹 앱 계정은 이 테이블에 기록만 할 수 있습니다. AI팀에는 사유별 건수와 두 번째 조회 결과만 전달하면 됩니다.
+
+- `studio_generate`는 탈락한 후보의 출제 요청입니다. 학과 서버의 `logs/received`에서 같은 `request_id`의 `generate` 요청을 찾고, `review_id`가 있으면 그 ID의 `grade` 검수도 확인합니다. 문제 유형은 해당 출제 로그에서 확인합니다.
+- `studio_review`는 검수 호출 자체가 실패한 기록입니다. 검수 재시도로 통과할 수도 있고, 같은 검수 ID가 후보 탈락 사유에 연결될 수도 있습니다. 두 종류의 행 수를 더하면 탈락 건수가 부풀려질 수 있습니다.
+- 같은 `batch_id`와 `slot`의 실패를 시간순으로 보면 시도 번호와 사유 변화를 확인할 수 있습니다. 작업을 다시 시작하면 시도 번호가 초기화될 수 있어 요청은 UUID로 구분합니다.
+- 실패 이력에는 성공이 없고 기록 누락도 가능합니다. 재시도한 후보 비율은 백엔드의 `Studio candidate accepted`와 `Studio candidate rejected` 로그가 모두 남아 있는 기간에 계산합니다. 작업 실행별로 두 번 이상 시도한 후보 수를 전체 후보 수로 나눕니다. 사전 생성은 최초 요청에도 `repair_feedback`을 보내므로 이 필드의 유무로 재생성을 집계할 수 없습니다. 학과 서버 내부의 형식 재시도도 별도입니다.
+
 
 ### 공개 사본의 SSH 설정
 

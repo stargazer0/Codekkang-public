@@ -3,6 +3,7 @@
 import ast
 from dataclasses import dataclass
 import json
+import keyword
 from math import isfinite
 import os
 from pathlib import PurePosixPath
@@ -64,8 +65,18 @@ def _typed(value, depth=0):
     return kind, value
 
 
-def parse_case(source):
-    statements = legacy.parse(source, MAX_TEST).body
+def argument_literals(args):
+    legacy.require(isinstance(args, (tuple, list)) and len(args) <= 16)
+    for item in args:
+        _typed(item)
+    arguments = tuple(repr(arg) for arg in args)
+    legacy.require(all(len(argument) <= MAX_TEST for argument in arguments))
+    return arguments
+
+
+def literal_case(source, *, limit=MAX_TEST):
+    """Read bounded literal arguments and expectation without executing the assertion."""
+    statements = legacy.parse(source, limit).body
     legacy.require(len(statements) == 1 and isinstance(statements[0], ast.Assert) and statements[0].msg is None)
     comparison = statements[0].test
     legacy.require(isinstance(comparison, ast.Compare) and len(comparison.ops) == 1
@@ -74,15 +85,18 @@ def parse_case(source):
     legacy.require(isinstance(call, ast.Call) and isinstance(call.func, ast.Name)
                    and not call.keywords and len(call.args) <= 16 and len(call.func.id) <= 128)
     try:
-        args = tuple(ast.literal_eval(item) for item in call.args)
-        for item in args:
-            _typed(item)
-        expected = _typed(ast.literal_eval(comparison.comparators[0]))
+        args = [ast.literal_eval(item) for item in call.args]
+        argument_literals(args)
+        expected = ast.literal_eval(comparison.comparators[0])
+        _typed(expected)
     except (TypeError, ValueError, RecursionError, OverflowError) as error:
         raise legacy.UnsupportedProgram() from error
-    arguments = tuple(repr(arg) for arg in args)
-    legacy.require(all(len(argument) <= MAX_TEST for argument in arguments))
-    return Case(call.func.id, arguments, expected)
+    return call.func.id, args, expected
+
+
+def parse_case(source):
+    name, args, expected = literal_case(source)
+    return Case(name, tuple(map(repr, args)), _typed(expected))
 
 
 def reference_function(source, name):
@@ -139,32 +153,47 @@ def _exchange(body):
     return decoded["results"]
 
 
-def _result_error(result, expected):
+def read_result(result):
     if not isinstance(result, dict):
         raise RunnerUnavailable()
     if set(result) == {"error"} and isinstance(result["error"], str) and result["error"] in ERRORS:
-        return ERRORS[result["error"]]
+        return None, ERRORS[result["error"]]
     if set(result) != {"value"} or not isinstance(result["value"], str):
         raise RunnerUnavailable()
     try:
         nodes = legacy.parse(result["value"], MAX_RESULT).body
         legacy.require(len(nodes) == 1 and isinstance(nodes[0], ast.Expr))
-        observed = _typed(ast.literal_eval(nodes[0].value))
+        observed = ast.literal_eval(nodes[0].value)
+        _typed(observed)
     except (SyntaxError, ValueError, TypeError, RecursionError, OverflowError):
-        return ERRORS["invalid_result"]
-    return None if observed == expected else "AssertionError"
+        return None, ERRORS["invalid_result"]
+    return observed, None
+
+
+def _result_error(result, expected):
+    value, error = read_result(result)
+    return error or (None if _typed(value) == expected else "AssertionError")
+
+
+def run_cases(code, function, cases):
+    """Submit only arguments to the sandbox. All verdicts stay in the caller."""
+    legacy.require(isinstance(code, str) and 0 < len(code) <= legacy.MAX_SOURCE)
+    legacy.require(isinstance(function, str) and function.isidentifier()
+                   and not keyword.iskeyword(function) and len(function) <= 128)
+    legacy.require(0 < len(cases) <= legacy.MAX_TESTS)
+    body = json.dumps({"code": code, "function": function, "cases": cases}, ensure_ascii=False).encode("utf-8")
+    legacy.require(len(body) <= MAX_REQUEST)
+    results = _exchange(body)
+    if len(results) != len(cases):
+        raise RunnerUnavailable()
+    return results
 
 
 def run_tests(code, tests):
     legacy.require(0 < len(tests) <= legacy.MAX_TESTS and 0 < len(code) <= legacy.MAX_SOURCE)
     cases = [parse_case(test) for test in tests]
     legacy.require(all(case.function == cases[0].function for case in cases))
-    body = json.dumps({"code": code, "function": cases[0].function,
-                       "cases": [case.arguments for case in cases]}, ensure_ascii=False).encode("utf-8")
-    legacy.require(len(body) <= MAX_REQUEST)
-    results = _exchange(body)
-    if len(results) != len(cases):
-        raise RunnerUnavailable()
+    results = run_cases(code, cases[0].function, [case.arguments for case in cases])
     failures = []
     for index, (case, result) in enumerate(zip(cases, results, strict=True), 1):
         error = _result_error(result, case.expected)

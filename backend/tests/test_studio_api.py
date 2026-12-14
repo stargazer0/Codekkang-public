@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from backend.app.api import studio
+from backend.app.integrations.coursework_cpython import RunnerUnavailable
 
 
 api = FastAPI()
@@ -45,6 +46,17 @@ def stored(monkeypatch):
                          "hints": ["항목을 세어 보세요."], "examples": [{"input": [["별"]], "output": 1}]} for n in (1, 2)]}
     monkeypatch.setattr(studio.studio_content, "public_project", lambda snapshot: public)
     return studio.StoredProject(KEY, "음악", "candidate", {"model_answer": "private"}, [], None)
+
+
+def test_retry_same_answer_once_after_legacy_syntax_failure(stored, monkeypatch):
+    stored.status = "active"
+    stored.progress = [{"code": CODE, "passed": False, "feedback": studio.studio_content.LEGACY_EXECUTION_ERROR}]
+    monkeypatch.setenv("COURSEWORK_RUNNER_ENABLED", "0")
+    assert stored.already_checked(1, CODE)
+    monkeypatch.setenv("COURSEWORK_RUNNER_ENABLED", "1")
+    assert not stored.already_checked(1, CODE)
+    stored.record(1, CODE, {"passed": False, "feedback": "실행 중 RuntimeError 오류가 발생했습니다."})
+    assert stored.already_checked(1, CODE)
 
 
 def test_saved_project_keeps_complete_preview_and_hides_solution(stored):
@@ -117,7 +129,11 @@ def test_new_generation_keeps_saved_ideas_and_lookups_are_owner_scoped(stored):
         db.close()
 
 
-def test_a_failed_generator_releases_its_reservation_for_an_immediate_retry(monkeypatch):
+@pytest.mark.parametrize(("error", "status"), [
+    (ValueError("unexpected generator validation failure"), 500),
+    (RunnerUnavailable(), 503),
+])
+def test_a_failed_generator_releases_its_reservation_for_an_immediate_retry(monkeypatch, error, status):
     pending = set()
 
     def reserve(digest, body, batch, lease):
@@ -130,7 +146,7 @@ def test_a_failed_generator_releases_its_reservation_for_an_immediate_retry(monk
         pending.remove(lease)
         return studio.StudioLibrary(interest=interest, projects=[])
 
-    responses = [ValueError("unexpected generator validation failure"), []]
+    responses = [error, []]
 
     async def generate(*args):
         result = responses.pop(0)
@@ -142,5 +158,5 @@ def test_a_failed_generator_releases_its_reservation_for_an_immediate_retry(monk
     monkeypatch.setattr(studio, "_finish_generation", finish)
     monkeypatch.setattr(studio.studio_content, "generate_candidates", generate)
     with TestClient(api, raise_server_exceptions=False, cookies={"codekkang_session": "x" * 43}) as client:
-        assert client.post("/api/studio/generate", json={}, headers=HEADERS).status_code == 500
+        assert client.post("/api/studio/generate", json={}, headers=HEADERS).status_code == status
         assert client.post("/api/studio/generate", json={}, headers=HEADERS).status_code == 200

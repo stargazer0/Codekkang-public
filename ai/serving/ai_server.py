@@ -242,7 +242,29 @@ def validate(r):
     """요청이 형식에 맞으면 None, 아니면 이유"""
     step = r.get("step")
     if step not in sp.STEPS:
-        return "step 은 generate | topic | rubric | grade 중 하나"
+        return "step 은 %s 중 하나" % " | ".join(sp.STEPS)
+    if step in ("define", "quiz") and r.get("level") is not None and r["level"] not in ("입문", "중급", "고급"):
+        return "level 은 입문 | 중급 | 고급 또는 생략"
+    if step == "define":
+        if not (isinstance(r.get("term"), str) and 1 <= len(r["term"].strip()) <= 40):
+            return "term 은 1~40자 문자열"
+        if r.get("context") is not None and not (isinstance(r["context"], str) and len(r["context"]) <= 300):
+            return "context 는 300자 이하 문자열 또는 생략"
+        kn = r.get("known_names")
+        if kn is not None and not (_str_list(kn) and len(kn) <= 300 and all(len(n) <= 60 for n in kn)):
+            return "known_names 는 60자 이하 문자열 300개 이하의 목록 또는 생략"
+        return None
+    if step == "quiz":
+        if not (_is_str(r.get("prompt")) and len(r["prompt"]) <= 500):
+            return "prompt 는 1~500자 문자열"
+        cl = r.get("checklist")
+        if not (_str_list(cl, empty_ok=False) and len(cl) <= 10 and all(_is_str(c) and len(c) <= 200 for c in cl)):
+            return "checklist 는 1~200자 문자열 1~10개의 목록"
+        if r.get("model_answer") is not None and not (isinstance(r["model_answer"], str) and len(r["model_answer"]) <= 2000):
+            return "model_answer 는 2000자 이하 문자열 또는 생략"
+        if not (isinstance(r.get("explanation"), str) and len(r["explanation"]) <= 4000):
+            return "explanation 은 4000자 이하 문자열"
+        return None
     if step in ("generate", "topic"):
         levels = ("입문", "중급") if step == "generate" else ("고급",)
         if r.get("level") not in levels:
@@ -379,7 +401,7 @@ def handle(r, t0):
         for attempt in range(2):            # 형식이 어긋나면 한 번 다시 요청
             content, finish = chat(messages, temp, max_tokens, deadline)
             o = parse_json(content)
-            why = "출력이 max_tokens 에서 잘림" if finish == "length" else sp.check(r["step"], o)
+            why = "출력이 max_tokens 에서 잘림" if finish == "length" else sp.check(r["step"], o, r)
             if why is None:
                 return o, {"cold_start": cold, "retried": attempt}
             reasons.append(why)

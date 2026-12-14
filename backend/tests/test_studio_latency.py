@@ -40,7 +40,7 @@ def test_inconsistent_total_cannot_be_interpreted_as_a_pass(monkeypatch):
         asyncio.run(studio.generate_candidates("음악", "BEGINNER", count=1))
 
 
-def test_draft_repair_stays_on_topic_with_runner_and_test_requirements(monkeypatch):
+def test_draft_repair_stays_on_topic_without_a_syntax_guide(monkeypatch):
     requests = provider(monkeypatch, [EXERCISE, httpx.Response(503), EXERCISE, LONGEST])
 
     async def save(card):
@@ -53,7 +53,7 @@ def test_draft_repair_stays_on_topic_with_runner_and_test_requirements(monkeypat
     assert requests[1]["concept"] == requests[2]["concept"]
     for request in requests:
         feedback = request["repair_feedback"]
-        assert len(feedback) <= 700 and "assert" in feedback and "append" in feedback
+        assert 0 < len(feedback) <= 700 and "append" not in feedback
     assert "합산" in requests[-1]["repair_feedback"]
 
 

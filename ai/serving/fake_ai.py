@@ -4,6 +4,8 @@
 #   generate·topic  지정한 개념, auto 면 개념 목록에서 고른 개념(최근 틀린 개념 우선, 최근 연습한 개념 회피)과 관심사를 결과에 넣는다
 #   rubric          요청의 출제 의도·요구사항으로 항목을 만들고 배점 합 100
 #   grade           run_result 로 판정: 테스트가 모두 통과하거나 정상 종료면 "정답", 아니면 "오류"
+#   define          찾은 단어를 그대로 name 으로 쓴 사전 항목. 단어가 "[아님]" 으로 시작하면 is_term false
+#   quiz            설명이 있으면 체크리스트 앞쪽 절반을 맞힌 것으로, 비어 있으면 0점
 # 내용(문제·피드백 글)은 고정된 예시다. AI 품질 시험이 아니라 통신·형식 시험용이다.
 import service_prompts as sp
 
@@ -93,10 +95,30 @@ def grade(r):
     }
 
 
-STEP = {"generate": generate, "topic": topic, "rubric": rubric, "grade": grade}
+def define(r):
+    term = r["term"].strip()
+    if term.startswith("[아님]"):        # 용어가 아닌 경우의 흐름을 시험할 때 쓴다
+        return {"is_term": False, "name": "", "section": "", "summary": "", "description": "", "example": ""}
+    return {"is_term": True, "name": term, "section": "python",
+            "summary": "[시험] %s 의 한 문장 요약" % term,
+            "description": "[시험 응답] 실제 AI 설명이 아니다. %s 의 동작과 쓰임을 설명하는 자리다." % term,
+            "example": "items = [1, 2]\nitems.append(3)\nprint(items)"}
+
+
+def quiz(r):
+    n = len(r["checklist"])
+    said = bool(r["explanation"].strip())
+    return {"covered": list(range((n + 1) // 2)) if said else [],
+            "structure": 10 if said else 0, "accuracy": 10 if said else 0, "delivery": 10 if said else 0,
+            "strength": "[시험 응답] 실제 AI 채점이 아니다.",
+            "improvement": "[시험] 체크리스트 뒷부분 항목도 설명해 보자."}
+
+
+STEP = {"generate": generate, "topic": topic, "rubric": rubric, "grade": grade, "define": define, "quiz": quiz}
 
 
 def result(r):
     o = STEP[r["step"]](r)
-    assert sp.check(r["step"], o) is None, sp.check(r["step"], o)   # 가짜 결과도 진짜와 같은 형식 검사를 통과해야 한다
+    why = sp.check(r["step"], o, r)
+    assert why is None, why     # 가짜 결과도 진짜와 같은 형식 검사를 통과해야 한다
     return o

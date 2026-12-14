@@ -5,7 +5,7 @@
 | 파일 | 역할 |
 | --- | --- |
 | `ai_server.py` | 대기 프로그램. 키·요청 값 검사, 모델 서버 관리, 형식 검사와 1회 재요청, 요청·응답 기록 |
-| `service_prompts.py` | 시스템 프롬프트 4개(generate·topic·rubric·grade)와 사용자 메시지 조립, 모델 출력 형식 검사 |
+| `service_prompts.py` | 시스템 프롬프트 6개(generate·topic·rubric·grade·define·quiz)와 사용자 메시지 조립, 모델 출력 형식 검사 |
 | `fake_ai.py` | GPU·모델 없이 응답 형식만 맞춘 가짜 AI (`--fake`) |
 | `client_check.py` | 백엔드 흐름을 흉내 내 네 단계를 이어서 보내는 점검 클라이언트 |
 | `start.sh` · `stop.sh` | 대기 프로그램 띄우기·내리기 |
@@ -26,10 +26,16 @@
 | --- | --- | --- | --- |
 | `generate` | 초급(빈칸)·중급(함수) 문제 출제 | 0.7 | 2000 |
 | `topic` | 고급 프로젝트 주제 출제 | 0.7 | 1600 |
-
-`generate` 응답에는 간단한 힌트 1개, `topic` 응답에는 3단계 힌트 3개(1→3단계로 갈수록 구체적)가 `hints` 목록으로 들어 있습니다. 출제할 때 미리 만들어 두는 힌트라, 백엔드는 문제와 함께 저장해 두었다가 학습자가 누를 때 바로 보여 주면 됩니다(AI 를 다시 부르지 않음). 서버는 힌트 개수가 맞는지, 정답 코드 줄을 그대로 담지 않았는지 검사합니다.
 | `rubric` | 채점 기준 생성 | 0.0 | 800 |
 | `grade` | 학습자 답안 채점 | 0.0 | 3000 (프로젝트 4000) |
+| `define` | 개념 사전에 없는 단어의 사전 항목 생성 | 0.2 | 800 |
+| `quiz` | 개념 퀴즈(말로 설명하기) 채점 | 0.0 | 600 |
+
+`generate` 응답에는 간단한 힌트 1개, `topic` 응답에는 3단계 힌트 3개(1→3단계로 갈수록 구체적)가 `hints` 목록으로 들어 있습니다. 출제할 때 미리 만들어 두는 힌트라, 백엔드는 문제와 함께 저장해 두었다가 학습자가 누를 때 바로 보여 주면 됩니다(AI 를 다시 부르지 않음). 서버는 힌트 개수가 맞는지, 정답 코드 줄을 그대로 담지 않았는지 검사합니다.
+
+`define` 은 `term`(1~40자)과 선택 값 `context`·`level`·`known_names`(기존 사전 이름 목록)를 받아 `{is_term, name, section, summary, description, example}` 을 돌려줍니다. 파이썬 용어가 아니면 `is_term: false` 와 빈 문자열들입니다. 같은 개념이 `known_names` 에 있으면 `name` 에 그 이름을 그대로 써서 백엔드가 중복 저장을 막을 수 있게 합니다. 서버는 `section` 값과 글자 수, `example` 의 파이썬 문법을 검사합니다.
+
+`quiz` 는 `prompt`·`checklist`(1~10개)·`model_answer`·`explanation` 을 받아 백엔드 `words_speech` 가 쓰는 형식 `{covered, structure(0~20), accuracy(0~15), delivery(0~15), strength, improvement}` 를 그대로 돌려줍니다. 체크리스트 50점은 백엔드가 `covered` 로 계산합니다.
 
 ## 저장소에 없는 것
 

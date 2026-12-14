@@ -29,7 +29,7 @@ def test_fallback_projects_are_distinct_and_pass_all_stages(interest, level):
         for index in range(3):
             assert studio.check_step(snapshot, index, solution, [solution] * index)["passed"]
         assert solution not in str(studio.public_project(snapshot))
-        references.append((runner.function(solution), snapshot["steps"][-1]["cases"]))
+        references.append(studio._Reference(runner.function(solution), snapshot["steps"][-1]["cases"]))
     assert not any(studio._similar_reference(a, b) for a, b in combinations(references, 2))
 
 

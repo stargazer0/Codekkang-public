@@ -89,7 +89,7 @@ def _batting_average(prose, names, cases):
         raise RejectedExercise("반올림을 요구하면 반올림 전후 타율이 실제로 달라지는 예시를 넣으세요.", "grading_example")
 
 
-def check_meaning(problem, fn, cases, deadline):
+def check_meaning(problem, fn, cases, evaluate):
     title, prose = problem["title"], problem["story"] + "\n" + problem["intent"]
     # An ordinal search and an extreme are different goals. First occurrence
     # of an extreme (e.g. its index on a tie) is a legitimate separate task.
@@ -139,7 +139,7 @@ def check_meaning(problem, fn, cases, deadline):
                 continue
             # Sorting numeric results by their stated value should give the
             # same sequence even when the input order is reversed.
-            reverse = runner.evaluate_function(fn, [values[::-1]], deadline)
+            reverse = evaluate([values[::-1]])
             if (reverse != ordered or ordered not in (sorted(ordered), sorted(ordered, reverse=True))):
                 raise RejectedExercise("제목은 정렬을 요구하지만 입력 순서를 바꾸면 숫자 목록이 같은 정렬 결과가 되지 않습니다. "
                                        "정렬 기준과 방향을 명시하고 구현하거나, 원래 순서를 유지하는 변환이라면 제목을 바꾸세요.", "title_operation")
@@ -157,11 +157,13 @@ def check_meaning(problem, fn, cases, deadline):
 async def review_candidate(client, interest, level, result, project, previous_fn=None):
     step = project["steps"][-1]
     signature = step["starterCode"].splitlines()[0]
-    source = runner.function(result["solution"])
-    if ast.get_docstring(source) is not None:
-        source.body = source.body[1:]
+    # Keep imports and helper functions used by the validated CPython solution.
+    source = runner.parse(result["solution"], runner.MAX_SOURCE)
+    for node in ast.walk(source):
+        if isinstance(node, (ast.Module, ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and ast.get_docstring(node) is not None:
+            node.body = node.body[1:] or [ast.Pass()]
     # Render each actual call, so a single list argument cannot be mistaken for a nested list.
-    examples = [f"{source.name}({', '.join(repr(arg) for arg in case['args'])}) → {case['output']!r}"
+    examples = [f"{step['functionName']}({', '.join(repr(arg) for arg in case['args'])}) → {case['output']!r}"
                 for case in step["cases"]]
     # A generated docstring often contains the complete story. Keep the blind
     # reader independent of both that explanation and the all-tests-passed cue.

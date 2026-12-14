@@ -10,9 +10,10 @@ from hashlib import sha256
 import json
 import os
 
+from . import studio_python
 from .coursework_store import _insert, _json, _one, ensure_owner
 from .database import DatabaseUnavailable
-from .integrations.coursework_runner import test_case
+from .integrations import coursework_cpython, coursework_runner
 
 
 def enabled():
@@ -34,8 +35,19 @@ def step_assertions(step):
     return [f"assert {name}({', '.join(map(repr, case['args']))}) == {case['output']!r}" for case in step["cases"]]
 
 
-def _decode_cases(tests):
-    parsed = [test_case(statement) for statement in json.loads(tests)]
+def _decode_cases(tests, runner_version=None):
+    # Reconstructed assertions include repr() whitespace and can exceed the
+    # original AI prompt limit. Keep literal, argument, depth and size checks.
+    try:
+        if runner_version == coursework_cpython.VERSION:
+            parsed = [studio_python.test_case(statement, limit=coursework_cpython.MAX_REQUEST)
+                      for statement in json.loads(tests)]
+        elif runner_version is None:
+            parsed = [coursework_runner.test_case(statement) for statement in json.loads(tests)]
+        else:
+            raise DatabaseUnavailable("Unknown Studio runner version.")
+    except (ValueError, SyntaxError, TypeError) as error:
+        raise DatabaseUnavailable("Invalid Studio step tests.") from error
     if not parsed or any(name != parsed[0][0] for name, _, _ in parsed):
         raise DatabaseUnavailable("Studio step test functions disagree.")
     return parsed[0][0], [{"args": args, "output": output} for _, args, output in parsed]
@@ -87,8 +99,8 @@ def recent_exercises(cursor, user_id, limit):
         )
     """ + _SHELF + " ORDER BY p.project_id DESC LIMIT %s", (user_id, limit))
     for title, metadata, tests in cursor.fetchall():
-        generation = json.loads(metadata)["snapshot"].get("generation", {})
-        yield title, generation, *_decode_cases(tests)
+        snapshot = json.loads(metadata)["snapshot"]
+        yield title, snapshot.get("generation", {}), *_decode_cases(tests, snapshot.get("runner_version"))
 
 
 def _step_rows(cursor, projects):
@@ -124,7 +136,7 @@ def _restore(header, rows):
     for index, (number, name, instructions, starter, tests, code, score, feedback, grading) in enumerate(rows):
         if number != index + 1:
             raise DatabaseUnavailable("A Studio step is missing or duplicated.")
-        function, cases = _decode_cases(tests)
+        function, cases = _decode_cases(tests, meta["snapshot"].get("runner_version"))
         steps.append({**meta["stepExtras"][index], "title": name, "instructions": instructions,
                       "starterCode": starter, "functionName": function, "cases": cases})
         if code is not None:

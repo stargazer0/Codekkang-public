@@ -8,8 +8,9 @@ from uuid import uuid4
 from fastapi.testclient import TestClient
 import pytest
 
-from backend.app import studio_bank, studio_candidate_pool
+from backend.app import studio_bank, studio_candidate_pool, studio_rotation, studio_store
 from backend.app.api import studio
+from backend.app.integrations import coursework_cpython
 from backend.app.main import app
 from backend.tests.coursework_database import Cursor, cursor
 from backend.tests.test_studio_content import CORE, EXERCISE, LONGEST, provider
@@ -129,3 +130,57 @@ def test_studio_uses_normalized_candidates_attempts_and_resume_state(studio_db, 
     with TestClient(app, cookies={"codekkang_session": "y" * 43}, headers=headers) as other:
         assert other.get("/api/studio").json()["projects"] == []
         assert other.post(path + "/start", json={}).status_code == 404
+
+
+def test_python_cases_survive_bank_publication_reopen_and_history(studio_db):
+    # CPython literals valid in a short source assertion may grow when normalized with repr().
+    nested = {"기록": [[True, 1, 1.5, None], ["가사"]], "데이터": [123456] * 192}
+    cases = [{"args": [nested], "output": {"횟수": 1}}, {"args": [{}], "output": {}},
+             {"args": [{"기록": []}], "output": {"횟수": 0}}]
+    step = {"title": "집계", "instructions": "기록을 집계합니다.", "starterCode": "def count(data):\n    pass",
+            "functionName": "count", "cases": cases}
+    generation = {name: str(uuid4()) for name in ("request_id", "titleReviewId", "reviewId", "operationKey")}
+    card = {"version": 3, "kind": "progressive", "runner_version": coursework_cpython.VERSION,
+            "title": "곡 재생 횟수", "summary": "음악", "themeInterest": "음악", "reason": "기록을 집계합니다.",
+            "steps": [step] * 3, "scenarios": [{"input": {"data": nested}, "output": {"횟수": 1}}],
+            "generation": generation}
+    assert len(studio_store.step_assertions(step)[0]) > coursework_cpython.MAX_TEST
+    assert not studio_bank._eligible({**card, "runner_version": "unknown"})
+    with studio_db.connection:
+        assert studio_bank.offer(studio_db, "INTERMEDIATE", card)
+        assert studio_bank.supplement(studio_db, 31, "음악", "INTERMEDIATE", "seed", {}, [], 1) == [card]
+        key = studio._publish_candidate(studio_db, 31, str(uuid4()), 1, "음악", card, "INTERMEDIATE")
+        project = studio._stored(studio_store.read_project(studio_db, 31, key))
+        assert project.snapshot == card
+        assert project.snapshot["steps"][0]["cases"][0]["args"][0]["기록"][0][0] is True
+        assert json.loads(project.public().steps[0].examples[0].output) == {"횟수": 1}
+        history = studio_rotation.recent_keys(studio_db, 31)
+        assert studio_rotation.take_fresh([card], history, 1) == ([], [])
+
+
+def test_runner_outage_does_not_record_an_attempt_and_allows_retry(studio_db, monkeypatch):
+    provider(monkeypatch, [EXERCISE, LONGEST])
+    original = studio.studio_content.check_step
+    records = []
+    monkeypatch.setattr(studio.study, "record", lambda *a, **kw: records.append(kw))
+
+    def unavailable(*args):
+        assert not studio_db.connection.in_transaction
+        raise coursework_cpython.RunnerUnavailable("internal diagnostic")
+
+    with TestClient(app, cookies={"codekkang_session": "x" * 43}, headers={"X-Codekkang-Request": "1"}) as client:
+        projects = client.post("/api/studio/generate", json={}).raise_for_status().json()["projects"]
+        project = next(p for p in projects if "duration(" in p["steps"][0]["starterCode"])
+        path = "/api/studio/" + project["id"]
+        started = client.post(path + "/start", json={}).raise_for_status().json()
+        monkeypatch.setattr(studio.studio_content, "check_step", unavailable)
+        response = client.post(path + "/steps/1/submit", json={"code": CORE})
+        assert response.status_code == 503 and "internal diagnostic" not in response.text
+        assert started in client.get("/api/studio").json()["projects"]
+        assert not records
+        assert studio_db.execute("SELECT COUNT(*) FROM codegang.problem_attempts").fetchone() == (0,)
+        assert studio_db.execute("SELECT progress_json FROM studio_projects WHERE id=%s",
+                                 (project["id"],)).fetchone() == ("[]",)
+        monkeypatch.setattr(studio.studio_content, "check_step", original)
+        retry = client.post(path + "/steps/1/submit", json={"code": CORE}).raise_for_status().json()
+        assert retry["completedSteps"] == 1 and len(records) == 1

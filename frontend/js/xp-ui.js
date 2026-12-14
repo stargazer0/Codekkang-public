@@ -127,10 +127,6 @@
     }
     return fxLayer;
   }
-  function centerOf(el) {
-    const r = (el || document.body).getBoundingClientRect();
-    return [r.left + r.width / 2, r.top + Math.min(r.height / 2, 220)];
-  }
   function burst(x, y, colors, count) {
     if (reduceMotion()) return;
     for (let i = 0; i < count; i++) {
@@ -191,29 +187,62 @@
       { duration: 1300, easing: "steps(9)" }).onfinish = () => f.remove();
   }
 
+  // 정답 · 오답 임팩트: 지금 보이는 화면(작업 표시줄 위)의 가운데에 띄운다
+  let lastImpact = 0;
+  function screenCenter() {
+    const bar = document.querySelector(".xp-taskbar");
+    const bottom = bar ? bar.getBoundingClientRect().top : window.innerHeight;
+    return [Math.round(window.innerWidth / 2), Math.round(bottom / 2)];
+  }
+  function ring(kind, x, y) {
+    if (reduceMotion()) return;
+    const r = document.createElement("div");
+    r.className = `fx-ring fx-ring-${kind}`;
+    r.style.left = `${x}px`;
+    r.style.top = `${y}px`;
+    layer().appendChild(r);
+    r.animate([
+      { transform: "translate(-50%,-50%) scale(.2)", opacity: 1 },
+      { transform: "translate(-50%,-50%) scale(1)", opacity: .9, offset: .5 },
+      { transform: "translate(-50%,-50%) scale(1.5)", opacity: 0 }
+    ], { duration: 700, easing: "steps(8)" }).onfinish = () => r.remove();
+  }
+  function flash(kind) {
+    if (reduceMotion()) return;
+    const f = document.createElement("div");
+    f.className = `fx-flash fx-flash-${kind}`;
+    layer().appendChild(f);
+    f.animate([{ opacity: 0 }, { opacity: 1, offset: .2 }, { opacity: 0 }], { duration: 500, easing: "steps(5)" }).onfinish = () => f.remove();
+  }
+  function impact(kind, title, sub, { sparks } = {}) {
+    lastImpact = Date.now();
+    const [x, y] = screenCenter();
+    flash(kind);
+    ring(kind, x, y);
+    if (kind === "good") burst(x, y, ["#ffd23f", "#3c9a2e", "#7dd35f", "#245edb", "#ffffff"], sparks || 40);
+    else burst(x, y, ["#ffd23f", "#d9452b", "#1d2433"], sparks || 14);
+    popup(`${kind} fx-pop-impact`, title, sub, x, y, kind === "good" ? 1700 : 1400);
+  }
+
   const fx = {
-    // 정답: 노랑·초록·파랑 픽셀 폭죽 + CLEAR! 배지
+    impact,
+    // 정답: 노랑·초록·파랑 픽셀 폭죽 + CLEAR! 배지 (화면 가운데)
     good(el, sub, title) {
-      const [x, y] = centerOf(el);
-      burst(x, y, ["#ffd23f", "#3c9a2e", "#7dd35f", "#245edb", "#ffffff"], 36);
-      popup("good", title || "CLEAR!", sub || "정답이에요!", x, y, 1700);
+      impact("good", title || "CLEAR!", sub || "정답이에요!");
     },
     // 작은 성공 (버그 줄 찾기, 예측 퀴즈 등)
     nice(el, sub) {
-      const [x, y] = centerOf(el);
-      burst(x, y, ["#ffd23f", "#7dd35f", "#245edb"], 16);
-      popup("good", "NICE!", sub || "", x, y, 1200);
+      impact("good", "NICE!", sub || "", { sparks: 20 });
     },
-    // 오답: 창 흔들기 + TRY AGAIN
+    // 오답: 창 흔들기 + TRY AGAIN (화면 가운데)
     bad(el, sub) {
       shake(el);
-      const [x, y] = centerOf(el);
-      burst(x, y, ["#ffd23f", "#d9452b", "#1d2433"], 12);
-      popup("bad", "TRY AGAIN", sub || "", x, y, 1400);
+      impact("bad", "TRY AGAIN", sub || "");
     },
     // 오답 메모지: 흔들기 + 닫기 전까지 남는 노란 메모 (box 안, 보기 위에 붙는다)
     miss(box, { title, html }) {
       shake(box);
+      if (Date.now() - lastImpact > 600) impact("bad", "TRY AGAIN", "");
       const old = box.querySelector(":scope > .miss-note");
       if (old) old.remove();
       const note = document.createElement("div");
@@ -467,12 +496,14 @@
     const H = layerEl.clientHeight;
     const w = Math.min(app.w, W - 140);
     const h = Math.min(app.h, H - 24);
-    // 바탕화면 아이콘 열을 가리지 않도록 오른쪽으로 비켜서 계단식으로 띄운다
-    const step = (openCount % 6) * 28;
-    win.style.width = `${Math.max(360, w)}px`;
-    win.style.height = `${Math.max(280, h)}px`;
-    win.style.left = `${Math.max(8, Math.min(W - w - 8, 120 + step))}px`;
-    win.style.top = `${Math.max(8, Math.min(H - h - 8, 12 + step))}px`;
+    // 화면 가운데에 띄운다. 이미 열린 창이 있으면 겹치지 않게 조금씩 비켜서
+    const others = document.querySelectorAll(".app-window.open:not(.minimized)").length - 1;
+    const step = Math.max(0, Math.min(others, 5)) * 28;
+    const ww = Math.max(360, w), hh = Math.max(280, h);
+    win.style.width = `${ww}px`;
+    win.style.height = `${hh}px`;
+    win.style.left = `${Math.max(8, Math.min(W - ww - 8, Math.round((W - ww) / 2) + step))}px`;
+    win.style.top = `${Math.max(8, Math.min(H - hh - 8, Math.round((H - hh) / 2) + step))}px`;
     openCount++;
   }
 
@@ -1275,7 +1306,7 @@
     else if (daily && !daily.completed) todo = `${name}오늘의 <strong>하루 3제</strong>가 ${daily.total - daily.answered}문제 남았어요. 5분이면 끝나요!`;
     else if (cur) todo = `${name}<strong>${escText(cur.title)}</strong> 프로젝트를 이어서 해볼까요? 바탕화면 '가상 프로젝트'를 두 번 누르면 열려요.`;
     else if (concept) todo = `${name}<strong>${escText(concept)}</strong> 개념이 아직 헷갈려요. 개념 단어장의 틀린 개념에서 복습해요.`;
-    else todo = `${name}오늘은 <strong>가상 프로젝트</strong>로 새 의뢰를 받아볼까요? 관심사에 맞는 프로젝트를 만들어 드려요.`;
+    else todo = `${name}오늘은 <strong>가상 프로젝트</strong>의 내 학습을 시작해 볼까요? 관심사에 맞는 프로젝트를 만들어 드려요.`;
     return todo;
   }
   // 로그인 직후 한 번: 인사 말풍선 5초
@@ -1518,6 +1549,20 @@
     }, reduceMotion() ? 300 : 1600);
   }
   document.addEventListener("click", (e) => { if (e.target.closest("#btn-shutdown")) openShutdown(); });
+
+  // 서버가 채점한 답(정답 여부 correct / passed)이 오면 화면 가운데 임팩트. 화면 코드가 이미 띄웠으면 겹치지 않는다
+  window.addEventListener("kkang:api", (e) => {
+    const d = e.detail || {};
+    const data = d.data;
+    if (!data || d.method === "GET" || /placement|level|auth|speech/.test(d.path || "")) return;
+    const ok = typeof data.correct === "boolean" ? data.correct : typeof data.passed === "boolean" ? data.passed : null;
+    if (ok === null) return;
+    setTimeout(() => {
+      if (Date.now() - lastImpact < 700) return;
+      if (ok) impact("good", "CLEAR!", "정답이에요!");
+      else impact("bad", "TRY AGAIN", "다시 생각해 봐요");
+    }, 120);
+  });
 
   window.CcleCcleUI = { greetCoach, showCoachBubble, hideCoachBubble, fx, markError, clearError, setEditorTheme, setSiteTheme, drawAllPixels, drawPixels, openWindow: openWin,
                         buddyNames: Object.keys(BUDDY_COLORS).map(n => `buddy_${n}`),

@@ -118,8 +118,8 @@ function openAddWord({ term = "", source = "" } = {}) {
         } });
         modal.classList.remove("open");
         showToast(`'${escapeHtml(res.word.term)}'을(를) 내 단어장에 넣었어요! ${res.generated ? "AI가 작성한 뜻을 확인해 주세요." : "개념 단어장 > 내 단어에서 외워요."}`, "success");
-        // 단어장에서 바로 보이게 '내 단어' 칸으로
-        LEARN.vocabFilter = "mine";
+        // 단어장에서 바로 보이게 '내 단어' 탭으로
+        LEARN.vocabMode = "mine";
         LEARN.vocabIdx = 0;
         LEARN.vocabFlipped = false;
         if (LEARN.vocab) loadVocab(true);
@@ -169,6 +169,43 @@ function codeBlock(code) {
 function isHintUnlocked(scope, targetId, level) {
   return (STATE.unlockedHints[`${scope}:${targetId}`] || []).includes(level);
 }
+
+// 단계별 힌트: 1단계 방향 잡기 → 2단계 개념(1단계보다 자세히) → 3단계 자세히(2단계보다 더)
+const HINT_STEPS = [
+  { lv: 1, name: "방향 잡기" },
+  { lv: 2, name: "개념" },
+  { lv: 3, name: "자세히" }
+];
+function hintStepLabel(lv, extra = "") {
+  const s = HINT_STEPS[lv - 1];
+  return `${lv}단계 힌트 <small>${s.name}${extra ? ` · ${extra}` : ""}</small>`;
+}
+// 저장된 힌트 목록(최대 3개)을 1 · 2 · 3단계 버튼으로 보여준다. 없는 단계는 '준비 중' 안내
+//   (힌트 내용은 백엔드가 채운다. 프론트는 버튼과 보여주기만 담당)
+function hintLadderHtml(hints) {
+  const list = (Array.isArray(hints) ? hints : [hints]).filter(h => h !== undefined && h !== null && String(h).trim() !== "");
+  return `<div class="hint-ladder">
+    <div class="hint-ladder-btns">${HINT_STEPS.map(s => `<button class="hint-req-btn" type="button" data-hint-lv="${s.lv}" aria-expanded="false">${hintStepLabel(s.lv)}</button>`).join("")}</div>
+    <div class="game-hint-box hint-ladder-body" data-role="hint-body" hidden></div>
+    ${HINT_STEPS.map(s => `<template data-hint-tpl="${s.lv}">${list[s.lv - 1] !== undefined ? fmt(String(list[s.lv - 1]))
+      : `<span class="text-dim">이 문제에는 아직 ${s.lv}단계 힌트가 없어요. ${s.lv > 1 ? "앞 단계 힌트를 먼저 참고해 보세요." : ""}</span>`}</template>`).join("")}
+  </div>`;
+}
+// 힌트 단계 버튼: 누르면 그 단계 힌트를 보여주고, 같은 버튼을 다시 누르면 닫는다
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest(".hint-ladder [data-hint-lv]");
+  if (!btn) return;
+  const root = btn.closest(".hint-ladder");
+  const body = root.querySelector('[data-role="hint-body"]');
+  const lv = btn.dataset.hintLv;
+  const open = btn.classList.contains("active");
+  root.querySelectorAll("[data-hint-lv]").forEach(b => { b.classList.remove("active"); b.setAttribute("aria-expanded", "false"); });
+  if (open) { body.hidden = true; return; }
+  btn.classList.add("active");
+  btn.setAttribute("aria-expanded", "true");
+  body.innerHTML = `<strong>${lv}단계 힌트 · ${HINT_STEPS[lv - 1].name}</strong><div>${root.querySelector(`[data-hint-tpl="${lv}"]`).innerHTML}</div>`;
+  body.hidden = false;
+});
 
 // 힌트는 무제한 (힌트권 없음): 연 적 있으면 '다시 보기'
 function hintCostLabel(scope, targetId, level) {
@@ -362,8 +399,7 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
       </div>
       <div class="editor-container code-mission-editor"><textarea class="code-textarea" spellcheck="false" aria-label="과제 코드 입력"></textarea></div>
       <div class="code-mission-actions">
-        <button class="hint-req-btn" data-hint="1" type="button">1단계 힌트 (${hintCostLabel("task", task.id, 1)})</button>
-        <button class="hint-req-btn" data-hint="2" type="button">2단계 힌트 (${hintCostLabel("task", task.id, 2)})</button>
+        ${HINT_STEPS.map(s => `<button class="hint-req-btn" data-hint="${s.lv}" type="button">${hintStepLabel(s.lv)}</button>`).join("")}
         <span class="spacer"></span>
         <button class="btn btn-secondary" data-act="reset" type="button">초기화</button>
         <button class="btn btn-secondary" data-act="run" type="button">▶ 실행만</button>
@@ -391,10 +427,13 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
   box.querySelectorAll("[data-hint]").forEach(btn => {
     btn.addEventListener("click", async () => {
       const level = Number(btn.dataset.hint);
+      // 같은 단계를 다시 누르면 닫는다
+      if (btn.classList.contains("active")) { btn.classList.remove("active"); hintBox.style.display = "none"; return; }
+      box.querySelectorAll("[data-hint]").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
       hintBox.style.display = "block";
       try {
         const hint = await unlockHint("task", task.id, level);
-        btn.textContent = `${level === 1 ? "1단계 힌트" : "2단계 힌트"} (${hintCostLabel("task", task.id, level)})`;
         hintBox.innerHTML = `<strong>${escapeHtml(hint.title)}</strong><pre class="hint-pre">${escapeHtml(hint.message)}</pre>`;
       } catch (err) {
         hintBox.innerHTML = `<strong>힌트를 열 수 없어요</strong><br>${escapeHtml(err.message)}`;
@@ -470,6 +509,9 @@ function mountTaskEditor(box, task, { onPassed } = {}) {
       } else {
         if (res.line) CcleCcleUI.markError(textarea, res.line, res.concept, res.message);
         CcleCcleUI.fx.bad(box, res.line ? `${res.line}번째 줄을 확인해보세요` : "");
+        // 오답: 모르는 단어를 바로 단어장에 담을 수 있게
+        resultBox.insertAdjacentHTML("beforeend", `<div class="miss-actions">${addWordButton(task.title)}</div>`);
+        bindAddWord(resultBox);
       }
       loadWrongNotes();
     } catch (err) {
@@ -649,14 +691,23 @@ function renderVocab() {
 
   // '오늘 복습'은 전체와 겹쳐서 뺐다. 내가 추가한 단어는 늘 '내 단어' 칸에서 본다
   if (LEARN.vocabFilter === "due") LEARN.vocabFilter = "all";
+  // '전체 목록' 탭은 없앴다 → 카드 외우기로
+  if (LEARN.vocabMode === "list") LEARN.vocabMode = "card";
+  const mineTab = document.querySelector('#vocab-mode-nav [data-vmode="mine"]');
+  if (mineTab) mineTab.textContent = `내 단어 (${mine})`;
   const again = vocabAgainIds().filter(id => v.words.some(w => w.id === id)).length;
   // 한 줄로 길게 늘어서 옆으로 스크롤되지 않게 두 줄로 나눈다: 모아 보기(내 학습 상태) / 분류(주제)
   const groups = [
-    ["모아 보기", [["all", "전체"], ["mine", `내 단어 (${mine})`], ["wrong", `틀린 개념 (${wrong})`], ["again", `다시 볼 단어 (${again})`], ["mastered", "외운 단어"]]],
-    ["분류", Object.entries(v.categories).filter(([id]) => id !== "mine")]
+    ["모아 보기", [["all", "전체"], ["wrong", `틀린 개념 (${wrong})`], ["again", `다시 볼 단어 (${again})`], ["mastered", "외운 단어"]]],
+    // 내 단어는 위쪽 '내 단어' 탭에서 따로 본다
+    // '기타'는 분류로 보여주지 않는다 (전체에서는 그대로 보임)
+    ["분류", Object.entries(v.categories).filter(([id, label]) => id !== "mine" && label !== "기타")]
   ];
   const pills = document.getElementById("vocab-filter-pills");
   pills.innerHTML = "";
+  // '내 단어' 탭: 분류 줄 없이 내가 추가한 단어만 모아서 본다
+  pills.hidden = LEARN.vocabMode === "mine";
+  if (LEARN.vocabMode === "mine") { renderMyWords(); return; }
   groups.forEach(([name, items]) => {
     const row = document.createElement("div");
     row.className = "vocab-filter-row";
@@ -791,9 +842,25 @@ async function renderVocabQuiz() {
   }
 }
 
-function renderVocabList() {
+// '내 단어' 탭: 내가 추가한 단어 모음 (추가 · 삭제 · 눌러서 카드로 외우기)
+function renderMyWords() {
   const view = document.getElementById("vocab-view");
-  const words = vocabWords();
+  const words = LEARN.vocab.words.filter(w => w.custom);
+  view.innerHTML = `
+    <div class="myword-head">
+      <div><strong>내가 추가한 단어 ${words.length}개</strong>
+        <p class="room-note">문제를 풀다 모르는 단어를 [＋ 내 단어 추가]로 담으면 여기에 모여요. 단어를 누르면 카드로 외울 수 있어요.</p></div>
+      <button class="btn btn-run addword-btn" type="button" data-act="add-mine">＋ 내 단어 추가</button>
+    </div>
+    <div data-role="mine-list"></div>`;
+  view.querySelector('[data-act="add-mine"]').addEventListener("click", () => openAddWord({ source: "개념 단어장" }));
+  renderVocabList(words, view.querySelector('[data-role="mine-list"]'), "mine");
+  if (!words.length) view.querySelector('[data-role="mine-list"]').innerHTML = '<div class="vocab-empty"><div class="hud-stage-title">아직 추가한 단어가 없어요.</div></div>';
+}
+
+function renderVocabList(list, target, openFilter) {
+  const view = target || document.getElementById("vocab-view");
+  const words = list || vocabWords();
   const againIds = new Set(vocabAgainIds());
   view.innerHTML = `<div class="vocab-grid">${words.map(w => `<div class="vocab-tile-wrap">
     <button class="vocab-tile ${isMastered(w) ? "mastered" : ""} ${w.wrong ? "is-wrong" : ""}" type="button" data-id="${escapeHtml(w.id)}">
@@ -810,6 +877,7 @@ function renderVocabList() {
   view.querySelectorAll(".vocab-tile").forEach(tile => {
     tile.addEventListener("click", () => {
       LEARN.vocabMode = "card";
+      if (openFilter) LEARN.vocabFilter = openFilter;
       LEARN.vocabIdx = vocabWords().findIndex(w => w.id === tile.dataset.id);
       LEARN.vocabFlipped = true;
       renderVocab();
@@ -1414,7 +1482,10 @@ async function gradeDesign(btn) {
     renderDesign();
     const resultBox = document.querySelector("#design-view [data-role='result']");
     if (res.passed) CcleCcleUI.fx.good(resultBox, `${res.score} / ${res.total}점`, "PASS!");
-    else CcleCcleUI.fx.bad(resultBox, `${res.score} / ${res.total}점`);
+    else {
+      CcleCcleUI.fx.bad(resultBox, `${res.score} / ${res.total}점`);
+      if (resultBox) { resultBox.insertAdjacentHTML("beforeend", `<div class="miss-actions">${addWordButton(LEARN.design.title || "설계 시뮬레이터")}</div>`); bindAddWord(resultBox); }
+    }
     // 깡교수님 훈수도 방금 틀린 개념으로 맞춘다
     const missed = res.decisions.find(d => !d.ok && d.concept);
     const tipConcept = missed ? missed.concept : (!res.flow_ok ? res.flow_concept : null);
@@ -1509,8 +1580,7 @@ function renderProjectHome() {
   const bk = !!(courses && window.BackendFeatures);
   const tabs = [
     ...(courses ? [["mine", "내 학습"]] : []),
-    ...(bk ? [["ai", "AI 맞춤"], ["practice", "개념 연습"]] : []),
-    ["new", "새 의뢰"], ["shelf", "보관함"]
+    ["new", "종합 실습"], ["shelf", "보관함"]
   ];
   if (!tabs.some(([k]) => k === LEARN.projTab)) LEARN.projTab = tabs[0][0];
   const pane = (key, html) => `<section class="proj-tab-pane" data-ptab="${key}" ${LEARN.projTab === key ? "" : "hidden"}>${html}</section>`;
@@ -1523,9 +1593,7 @@ function renderProjectHome() {
     </div>
     <nav class="games-subnav proj-tabs" role="tablist" aria-label="가상 프로젝트 분류">${tabs.map(([k, label]) =>
       `<button type="button" role="tab" class="game-subtab-btn ${LEARN.projTab === k ? "active" : ""}" data-ptab-btn="${k}" aria-selected="${LEARN.projTab === k}">${label}</button>`).join("")}</nav>
-    ${courses ? pane("mine", `${courseShelfHtml(courses, LEARN.projects.placement_done)}${bk ? '<div class="proj-gap" data-role="bk-rec"></div>' : ""}`) : ""}
-    ${bk ? pane("ai", '<div data-role="bk-studio"></div>') : ""}
-    ${bk ? pane("practice", '<div data-role="bk-coursework"></div>') : ""}
+    ${courses ? pane("mine", myLearnHtml(courses, bk)) : ""}
     ${pane("new", `
     <ol class="td-roadmap">${TD_STEPS.map(([, name], i) => `<li><strong>${TD_NO[i]} ${name}</strong></li>`).join("")}</ol>
     ${current ? `
@@ -1539,11 +1607,12 @@ function renderProjectHome() {
         <button class="btn btn-submit" type="button" data-continue="${escapeHtml(current.id)}">${nextName(current)} 하러 가기 ▶</button>
       </div>` : ""}
     <div class="card room-card project-gen">
-      <div class="room-card-title">새 의뢰 받기</div>
-      <!-- 주제는 내 관심사로 정해진다 (없으면 서버가 랜덤 주제) -->
-      <div class="gen-row interest-gen-row"><span class="selector-label">주제</span>
-        <div class="interest-summary" data-role="interest">${interestSummaryHtml(STATE.user)}</div>
-        <button class="btn btn-secondary btn-sm" type="button" data-act="interest">관심사 변경</button></div>
+      <!-- 주제는 내 관심사로 정해진다 (없으면 서버가 랜덤 주제). AI 맞춤 탭과 같은 자리: 제목 옆 관심사 칩 + [관심사 변경] -->
+      <!-- '종합 실습' (예전 '새 의뢰'): 설계 → 코드 → 검토까지 한 프로젝트에서 모두 해 보는 탭 -->
+      <div class="room-card-title studio-title">종합 실습 의뢰 받기
+        <span class="studio-interest-row"><span class="selector-label">관심사</span>
+          <span class="interest-summary" data-role="interest">${interestSummaryHtml(STATE.user)}</span>
+          <button class="btn btn-secondary btn-sm" type="button" data-act="interest">관심사 변경</button></span></div>
       <div class="gen-row"><span class="selector-label">난이도</span><div class="gen-pills" data-role="level">${levelPills.map(([id, label]) =>
         `<button class="stage-pill-btn ${LEARN.genLevel === id ? "active" : ""}" type="button" data-level="${id}">${label}</button>`).join("")}</div></div>
       <button class="btn btn-submit btn-modal-full" type="button" data-act="gen">가상 프로젝트 생성하기</button>
@@ -1570,10 +1639,20 @@ function renderProjectHome() {
     LEARN.projTab = b.dataset.ptabBtn;
     view.querySelectorAll("[data-ptab-btn]").forEach(x => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-selected", String(on)); });
     view.querySelectorAll("[data-ptab]").forEach(p => { p.hidden = p.dataset.ptab !== LEARN.projTab; });
-    // 보관함 탭을 열 때마다 AI 프로젝트를 새로 불러온다 (AI 맞춤 탭에서 방금 보관한 것도 보이게)
-    const shelf = view.querySelector('[data-role="studio-shelf"]');
-    if (LEARN.projTab === "shelf" && shelf && window.BackendFeatures && BackendFeatures.renderStudioShelf) BackendFeatures.renderStudioShelf(shelf);
+    mountProjTab(view, bk);
   }));
+  // 내 학습: 난이도 고르기 · 관심 개념 고르기
+  view.querySelectorAll("[data-mine-lv]").forEach(b => b.addEventListener("click", () => {
+    LEARN.mineLevel = Number(b.dataset.mineLv);
+    renderProjectHome();
+  }));
+  const focusBtn = view.querySelector('[data-act="focus"]');
+  if (focusBtn) focusBtn.addEventListener("click", () => openConceptPicker({ onDone: () => {
+    const el = view.querySelector('[data-role="focus"]');
+    if (el) el.innerHTML = focusSummaryHtml();
+    // 중급은 과제 만들기 목록 순서가 관심 개념에 따라 바뀌므로 다시 그린다
+    if (mineLevel() === 2) renderProjectHome();
+  } }));
   view.querySelectorAll("[data-level]").forEach(b => b.addEventListener("click", () => { LEARN.genLevel = Number(b.dataset.level); renderProjectHome(); }));
   view.querySelectorAll("[data-open], [data-continue]").forEach(b => b.addEventListener("click", () => openProject(b.dataset.open || b.dataset.continue, null, null)));
   view.querySelector('[data-act="gen"]').addEventListener("click", (e) => generateProject(e.currentTarget));
@@ -1581,15 +1660,61 @@ function renderProjectHome() {
   view.querySelectorAll("[data-course]").forEach(b => b.addEventListener("click", () => openCourse(b.dataset.course)));
   const placementBtn = view.querySelector('[data-act="placement"]');
   if (placementBtn) placementBtn.addEventListener("click", () => openPlacement(true, { onDone: () => loadProjects() }));
-  // 추천 · 실력 확인 · AI 맞춤 프로젝트 · 개념 연습 과제 (backend-features.js, 백엔드 연결 때만) → 각 탭에
-  // 예전 backend-features.js(창 하나에 다 붙이던 버전)가 캐시에 남아 있으면 AI 맞춤 탭에 통째로 붙인다
-  if (bk && !BackendFeatures.renderStudioShelf) BackendFeatures.mountHome(view.querySelector('[data-role="bk-studio"]'));
-  else if (bk) BackendFeatures.mountHome({
-    rec: view.querySelector('[data-role="bk-rec"]'),
-    studio: view.querySelector('[data-role="bk-studio"]'),
-    coursework: view.querySelector('[data-role="bk-coursework"]'),
-    shelf: view.querySelector('[data-role="studio-shelf"]')
+  // 내 학습의 중급(함수 만들기) · 고급(AI 맞춤) 화면은 backend-features.js 기능을 그대로 붙인다
+  if (bk) BackendFeatures.mountHome({
+    coursework: view.querySelector('[data-role="mine-cw"]'),
+    studio: view.querySelector('[data-role="mine-studio"]')
   });
+  mountProjTab(view, bk);
+}
+
+// AI 맞춤 · 개념 연습은 내 학습(고급 · 중급)으로 옮겨서 따로 탭이 없다
+function mountProjTab(view, bk) {
+  if (!bk) return;
+  const tab = LEARN.projTab;
+  // 보관함 탭은 열 때마다 새로 불러온다 (AI 맞춤에서 방금 보관한 것도 보이게)
+  const shelf = view.querySelector('[data-role="studio-shelf"]');
+  if (tab === "shelf" && shelf && BackendFeatures.renderStudioShelf) BackendFeatures.renderStudioShelf(shelf);
+}
+
+// ── 내 학습: 내 수준에 맞는 문제 방식 하나만 보여준다 ──
+// 초급 = 빈칸 맞추기(배정 프로젝트) · 중급 = 함수 만들기(개념 연습) · 고급 = AI 맞춤 프로젝트
+const MINE_MODES = {
+  1: { name: "초급", mode: "빈칸 맞추기", desc: "코드 속 노란 빈칸에 들어갈 말을 채워요." },
+  2: { name: "중급", mode: "함수 만들기", desc: "개념 하나를 골라 함수를 직접 만들어요." },
+  3: { name: "고급", mode: "AI 맞춤 프로젝트", desc: "관심사로 만든 프로젝트를 단계별로 완성해요." }
+};
+
+function myLevelNo() {
+  const lv = Number(STATE.user && STATE.user.skill_level) || 1;
+  return Math.min(3, Math.max(1, lv));
+}
+
+function mineLevel() {
+  return LEARN.mineLevel || myLevelNo();
+}
+
+function myLearnHtml(courses, bk) {
+  const lv = mineLevel();
+  const M = MINE_MODES[lv];
+  const mine = myLevelNo();
+  const head = `
+    <div class="card room-card mine-head">
+      <div class="room-card-title studio-title">내 학습
+        <span class="studio-interest-row"><span class="selector-label">관심 개념</span>
+          <span class="interest-summary" data-role="focus">${focusSummaryHtml()}</span>
+          <button class="btn btn-secondary btn-sm" type="button" data-act="focus">관심 개념 선택</button></span></div>
+      <div class="mine-level-row">
+        <span class="selector-label">난이도</span>
+        <div class="gen-pills">${[1, 2, 3].map(n => `<button class="stage-pill-btn ${n === lv ? "active" : ""}" type="button" data-mine-lv="${n}">${MINE_MODES[n].name}${n === mine ? " · 내 수준" : ""}</button>`).join("")}</div>
+      </div>
+      <div class="mine-mode"><span class="code-mission-badge">${M.name}</span><strong>${M.mode}</strong><span>${M.desc}</span></div>
+    </div>`;
+  let body;
+  if (lv === 1) body = courseShelfHtml(courses, LEARN.projects.placement_done);
+  else if (!bk) body = `<div class="room-note">서버에 연결되면 ${M.mode} 문제를 풀 수 있어요.</div>`;
+  else body = lv === 2 ? '<div data-role="mine-cw"></div>' : '<div data-role="mine-studio"></div>';
+  return `${head}<div class="mine-body">${body}</div>`;
 }
 
 async function generateProject(btn) {
@@ -2289,19 +2414,22 @@ function renderCourse() {
     </div>
     <div class="td-progress"><i style="width:${Math.round(pr.completed / pr.total * 100)}%"></i><span>단계 ${pr.completed} / ${pr.total} 완료 · 지금 ${C.stepNumber}단계</span></div>
     <div class="lesson-step-body">
-      <div class="room-card-title">${C.stepNumber}단계 · ${escapeHtml(C.step.title)}</div>
-      ${codeBlock(C.step.code)}
-      <div class="card room-card">
-        <div class="room-card-title">개념</div>
-        <p>${fmt(C.step.concept)}</p>
-        ${word ? `<div class="uses-row"><span class="game-item-chip">${escapeHtml(word.term)}</span>
+      <!-- AI 맞춤 · 종합 실습 과제와 같은 모양: 배지 + 제목 / 진한 설명 / 코드(빈칸 노란 칸) / 문제 / 힌트(아래) -->
+      <div class="code-mission task-box studio-task course-task">
+        <div class="code-mission-head"><span class="code-mission-badge">${C.stepNumber}단계 과제</span><strong>${escapeHtml(C.step.title)}</strong></div>
+        <div class="code-mission-inst studio-inst">${fmt(C.step.concept)}</div>
+        ${codeBlock(C.step.code)}
+        <div data-role="quiz"></div>
+        <div class="course-hint">${hintLadderHtml(C.step.hints || C.step.hint)}</div>
+      </div>
+      ${word ? `<div class="card room-card course-word">
+        <div class="room-card-title">이 단계의 단어</div>
+        <div class="uses-row"><span class="game-item-chip">${escapeHtml(word.term)}</span>
           ${word.saved
             ? '<span class="room-note">✓ 단어장에 있어요</span>'
             : '<button class="btn btn-secondary btn-sm" type="button" data-act="save-word">단어장에 담기</button>'}</div>
-          <p class="room-note">${escapeHtml(word.definition)}</p>` : ""}
-      </div>
-      <details class="card room-card course-hint"><summary>힌트 보기</summary><p>${fmt(C.step.hint)}</p></details>
-      <div data-role="quiz"></div>
+        <p class="room-note">${escapeHtml(word.definition)}</p>
+      </div>` : ""}
       ${C.explanation && window.BackendFeatures ? '<div class="card room-card" data-role="explain"></div>' : ""}
       ${C.attribution ? courseSourceHtml(C.attribution) : ""}
     </div>`;
@@ -2387,10 +2515,14 @@ function renderCourseQuiz(box, C) {
         const home = result.querySelector('[data-act="home"]');
         if (home) home.addEventListener("click", async () => { LEARN.project = null; await loadProjects(); });
       } else {
-        if (window.CcleCcleUI && CcleCcleUI.fx) CcleCcleUI.fx.miss(box, {
-          title: "아쉬워요! 다시 도전해보세요",
-          html: '<p>위의 힌트를 열어보세요.</p><p class="miss-sub">틀린 답은 오답 노트와 틀린 개념에 모아뒀어요.</p>'
-        });
+        if (window.CcleCcleUI && CcleCcleUI.fx) {
+          const memo = CcleCcleUI.fx.miss(box, {
+            title: "아쉬워요! 다시 도전해보세요",
+            html: `<p>위의 힌트를 1단계부터 열어보세요.</p><p class="miss-sub">틀린 답은 오답 노트와 틀린 개념에 모아뒀어요.</p>
+              <div class="miss-actions">${addWordButton(C.title || "가상 프로젝트")}</div>`
+          });
+          if (memo) bindAddWord(memo);
+        }
         controls.forEach(c => { c.disabled = false; });
         loadWrongNotes();
         LEARN.vocab = null;

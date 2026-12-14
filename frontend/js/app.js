@@ -581,12 +581,12 @@ async function collectUnfinished(home) {
   }
   (studio && studio.projects || []).filter(p => p.status === "active").forEach(p => {
     items.push({ icon: "", title: `AI 맞춤 프로젝트 · ${p.title}`, sub: `${p.completedSteps} / ${p.steps.length} 단계`,
-      go: () => { LEARN.project = null; LEARN.projTab = "ai"; openPane("tab-nav-project"); } });
+      go: () => { LEARN.project = null; LEARN.projTab = "mine"; LEARN.mineLevel = 3; openPane("tab-nav-project"); } });
   });
   const a = cw && cw.assignment;
   if (a && a.status !== "graded") {
     items.push({ icon: "", title: `개념 연습 과제 · ${a.title}`, sub: a.status === "grading" ? "채점 중이에요" : a.status === "retryable" ? "채점하지 못했어요 · 다시 제출" : "아직 제출하지 않았어요",
-      go: () => { LEARN.project = null; LEARN.projTab = "practice"; openPane("tab-nav-project"); } });
+      go: () => { LEARN.project = null; LEARN.projTab = "mine"; LEARN.mineLevel = 2; openPane("tab-nav-project"); } });
   }
   const again = APP_CONFIG.USE_MOCK ? vocabAgainIds().length : (home.vocab?.due || 0);
   if (again) {
@@ -1116,7 +1116,10 @@ window.addEventListener("kkang:api", (e) => {
   const att = data && data.attendance;
   if (!att) return;
   if (data.user) { STATE.user = data.user; renderUserWidget(data.user); }
-  showToast(`<strong>${escapeHtml(att.message)}</strong>${formatRewards(att.rewards) ? `<br>${formatRewards(att.rewards)}` : ""}`, "badge", 5000);
+  // 방어권은 그날 첫 문제를 맞혔을 때만 알린다
+  const firstCorrect = data.correct === true || data.passed === true;
+  const rw = { ...(att.rewards || {}), ...(firstCorrect ? {} : { streak_freeze: 0 }) };
+  showToast(`<strong>${escapeHtml(att.message)}</strong>${formatRewards(rw) ? `<br>${formatRewards(rw)}` : ""}`, "badge", 5000);
   (att.new_badges || []).forEach(b => showToast(`<span class="toast-badge">${b.emoji}</span><strong>새 호칭 획득: ${escapeHtml(b.name)}</strong>`, "badge", 5000));
   if (document.getElementById("pane-room").classList.contains("active")) loadRoom();
   if (document.getElementById("daily-dashboard-modal").classList.contains("open")) populateAndOpenDailyDashboard();
@@ -1136,11 +1139,13 @@ function renderFreezeSlots(n) {
   box.innerHTML = [0, 1].map(i => `<span class="freeze-slot ${i < n ? "on" : ""}">${FREEZE_ICON}</span>`).join("");
 }
 
-// 출석 방어권 보상: 백엔드가 그날 첫 학습(출석)에 주는 방어권(attendance.rewards.streak_freeze)을 아이템 획득 효과로 보여준다
+// 출석 방어권 보상: 하루 한 번, 그날 '첫 문제'를 맞혔을 때만 (첫 문제를 틀렸거나 두 번째 문제부터는 없음)
+//   attendance(그날 첫 학습) + 정답(correct / passed === true) + rewards.streak_freeze > 0 일 때 아이템 획득 효과
 window.addEventListener("kkang:api", (e) => {
   const data = e.detail && e.detail.data;
   const att = data && data.attendance;
   if (!att || !att.rewards || !(att.rewards.streak_freeze > 0)) return;
+  if (!(data.correct === true || data.passed === true)) return;
   const owned = (data.user && data.user.streak_freezes) || ((STATE.user && STATE.user.streak_freezes) || 0);
   const fr = { streak_freezes: owned, max: 2 };
   if (STATE.user) STATE.user.streak_freezes = owned;

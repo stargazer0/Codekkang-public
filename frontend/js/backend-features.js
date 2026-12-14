@@ -26,14 +26,10 @@
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
   const errorHtml = (err) => `<div class="room-note bk-error">${escapeHtml(err.message)}</div>`;
 
-  // 출제할 때 저장한 힌트를 순서대로 연다. 폼이나 편집기를 다시 그리지 않는다.
+  // 출제할 때 저장한 힌트를 1 · 2 · 3단계 버튼으로 연다 (learn.js hintLadderHtml). 폼이나 편집기를 다시 그리지 않는다.
   function renderHints(hints) {
     if (!Array.isArray(hints)) return "";
-    return hints.reduceRight((next, hint, index) => {
-      const label = hints.length === 1 ? "힌트 보기" : `${index + 1}단계 힌트 보기`;
-      return `<details class="bk-hint"><summary>${label}</summary>
-        <div class="game-hint-box">${fmt(hint)}</div>${next}</details>`;
-    }, "");
+    return hintLadderHtml(hints);
   }
 
   function codeEditor(code, label) {
@@ -174,11 +170,11 @@
     return `
       <div class="card project-card ${project.status === "completed" ? "completed" : ""}">
         <div class="project-card-top">
-          <span class="project-emoji">🤖</span>
+          <span class="project-emoji"><svg data-px="blueprint" width="30" height="30" aria-hidden="true"></svg></span>
           <span class="concept-pill">${escapeHtml(STUDIO_STATUS[project.status] || project.status)}</span>
           ${candidate && slot !== null ? `<button class="btn btn-secondary btn-sm" type="button"
             data-studio-action="reroll" data-project-id="${id}" data-slot="${slot}"
-            aria-label="${title} 리롤" ${remaining ? "" : "disabled"}>리롤</button>` : ""}
+            aria-label="${title} 리롤" title="${remaining ? `다른 후보로 바꾸기 (남은 리롤 ${remaining}회)` : "이번 후보의 리롤을 모두 썼어요"}" ${remaining ? "" : "disabled"}>리롤</button>` : ""}
         </div>
         <div class="note-title">${title}</div>
         <p class="rec-desc">${escapeHtml(project.summary)}</p>
@@ -198,14 +194,18 @@
     try {
       library = await api(STUDIO_ROUND);
     } catch (err) {
-      if (box.isConnected) box.innerHTML = `<div class="room-card-title">🤖 AI 맞춤 프로젝트</div>${errorHtml(err)}`;
+      if (box.isConnected) box.innerHTML = `<div class="room-card-title">AI 맞춤 프로젝트</div>${errorHtml(err)}`;
       return;
     }
     if (!box.isConnected) return;
 
     box.innerHTML = `
-      <div class="room-card-title">🤖 AI 맞춤 프로젝트 <small class="text-dim" data-role="studio-interest"></small></div>
-      <button class="btn btn-submit" type="button" data-studio-action="generate">🎲 관심사로 새 프로젝트 만들기</button>
+      <!-- 제목 옆에 내 관심사 칩 + [관심사 변경] (새 의뢰 탭의 '주제' 줄과 같은 모양) -->
+      <div class="room-card-title studio-title">AI 맞춤 프로젝트
+        <span class="studio-interest-row"><span class="selector-label">관심사</span>
+          <span class="interest-summary" data-role="studio-interest"></span>
+          <button class="btn btn-secondary btn-sm" type="button" data-role="studio-interest-btn">관심사 변경</button></span></div>
+      <button class="btn btn-submit" type="button" data-studio-action="generate">관심사로 새 프로젝트 만들기</button>
       <div class="game-feedback-banner gen-loading" data-role="studio-loading" role="status" hidden></div>
       <section data-role="studio-round" aria-label="추천 프로젝트" hidden>
         <p class="room-note" data-role="studio-rerolls" role="status" tabindex="-1"></p>
@@ -225,18 +225,25 @@
       const round = library.round;
       const visibleIds = new Set(round?.candidates.map(project => project.id));
       const shelfProjects = library.projects.filter(project => !visibleIds.has(project.id));
-      interest.textContent = `관심사(${library.interest || "없음"})에 맞는 단계별 코딩 프로젝트`;
+      interest.innerHTML = library.interest
+        ? String(library.interest).split(/\s*,\s*/).filter(Boolean).map(t =>
+            `<span class="interest-chip is-static">${typeof interestEmoji === "function" ? `<span aria-hidden="true">${interestEmoji(t)}</span>` : ""}${escapeHtml(t)}</span>`).join("")
+        : '<span class="interest-none">아직 없어요 · 관심사를 고르면 딱 맞는 프로젝트를 만들어요</span>';
       suggestions.hidden = !round;
-      count.textContent = round?.remainingRerolls
-        ? `남은 리롤 ${round.remainingRerolls}회`
-        : "리롤을 모두 사용했어요.";
+      // 리롤이 남았을 때만 알려준다 (다 쓰면 아이콘이 흐려지는 것으로 충분)
+      count.textContent = round?.remainingRerolls ? `남은 리롤 ${round.remainingRerolls}회` : "";
+      count.hidden = !round?.remainingRerolls;
       candidates.innerHTML = round
         ? round.candidates.map((project, slot) => studioCard(project, slot, round.remainingRerolls)).join("")
         : "";
       shelf.innerHTML = shelfProjects.length
         ? `<p class="project-shelf-title">내 AI 프로젝트</p><div class="project-grid">${shelfProjects.map(project => studioCard(project)).join("")}</div>`
         : round ? "" : '<div class="room-note">아직 만든 프로젝트가 없어요.</div>';
+      if (window.CcleCcleUI && CcleCcleUI.drawAllPixels) CcleCcleUI.drawAllPixels(box);
     }
+    box.querySelector('[data-role="studio-interest-btn"]').addEventListener("click", () => {
+      if (typeof openInterestPicker === "function") openInterestPicker({ onDone: () => renderStudio(box) });
+    });
 
     paint();
     box.addEventListener("click", async event => {
@@ -316,25 +323,34 @@
     view.innerHTML = `
       <button class="btn-clear project-back" type="button" data-act="back">◀ 프로젝트 목록</button>
       <div class="game-hud lesson-hud"><div>
-        <span class="hud-stage-title">🤖 ${escapeHtml(project.title)}</span>
+        <span class="hud-stage-title">${escapeHtml(project.title)}</span>
         <span class="concept-pill">AI 맞춤 프로젝트</span>
         ${project.status === "completed" ? '<span class="cleared-tag">🏁 완성</span>' : ""}
         <div class="hud-stage-desc">${escapeHtml(project.summary)}</div>
       </div></div>
       <div class="td-progress"><i style="width:${Math.round(project.completedSteps / total * 100)}%"></i><span>단계 ${project.completedSteps} / ${total} 완료</span></div>
-      <div class="room-note">입력 예: <code>${escapeHtml(project.previewInput)}</code> → 출력 예: <code>${escapeHtml(project.previewOutput)}</code></div>
+      ${project.previewInput || project.previewOutput ? `
+      <div class="card room-card project-gen studio-preview">
+        <div class="room-card-title">완성하면 이렇게 동작해요</div>
+        <div class="gen-row"><span class="selector-label">입력 예</span><code class="studio-io">${escapeHtml(project.previewInput || "-")}</code></div>
+        <div class="gen-row"><span class="selector-label">출력 예</span><code class="studio-io">${escapeHtml(project.previewOutput || "-")}</code></div>
+      </div>` : ""}
       ${current ? `
-      <div class="lesson-step-body">
-        <div class="room-card-title">${current.number}단계 · ${escapeHtml(current.title)}</div>
-        <p>${fmt(current.instruction)}</p>
-        ${current.examples.length ? `<div class="card room-card"><div class="room-card-title">📋 예시</div>${current.examples.map(e =>
-          `<div class="room-note">입력 <code>${escapeHtml(e.input)}</code> → 출력 <code>${escapeHtml(e.output)}</code></div>`).join("")}</div>` : ""}
-        ${renderHints(current.hints)}
+      <!-- 문제는 새 의뢰 탭의 '과제'와 같은 모양: 배지 + 제목 / 진한 설명 / 예시 테스트 / 편집기 / 채점 / 힌트(아래) -->
+      <div class="code-mission task-box studio-task">
+        <div class="code-mission-head">
+          <span class="code-mission-badge">${current.number}단계 과제</span>
+          <strong>${escapeHtml(current.title)}</strong>
+        </div>
+        <div class="code-mission-inst studio-inst">${fmt(current.instruction)}</div>
+        ${current.examples.length ? `<div class="task-examples"><strong>예시 테스트</strong>${current.examples.map(e =>
+          `<code>입력 ${escapeHtml(e.input)} → 출력 ${escapeHtml(e.output)}</code>`).join("")}</div>` : ""}
         ${codeEditor(current.code || current.starterCode, `${current.number}단계 코드`)}
-        <div class="code-mission-actions"><span class="spacer"></span><button class="btn btn-run" type="button" data-act="submit">채점하기 ▶</button></div>
-        ${current.feedback ? `<div class="tracer-explanation is-wrong"><div class="exp-title">❌ 아직 통과하지 못했어요</div><div class="exp-body">${fmt(current.feedback)}</div></div>` : ""}
+        <div class="code-mission-actions"><span class="spacer"></span><button class="btn btn-submit" type="button" data-act="submit">채점하기</button></div>
+        ${renderHints(current.hints)}
+        ${current.feedback ? `<div class="tracer-explanation is-wrong"><div class="exp-title">아직 통과하지 못했어요</div><div class="exp-body">${fmt(current.feedback)}</div></div>` : ""}
       </div>` : `
-      <div class="tracer-explanation"><div class="exp-title">🏁 모든 단계를 통과했어요!</div>
+      <div class="tracer-explanation"><div class="exp-title">모든 단계를 통과했어요!</div>
         ${project.finalOutput ? `<div class="exp-body">최종 실행 결과</div>${codeBlock(project.finalOutput)}` : ""}</div>`}`;
     view.querySelector('[data-act="back"]').addEventListener("click", async () => { LEARN.project = null; await loadProjects(); });
     if (!current) return;
@@ -388,6 +404,10 @@
   // 개념 연습 과제 (coursework)
   const VERDICT_OK = "정답";
 
+  // 관심 개념(내 학습에서 고른 것)을 과제 개념 목록 맨 앞으로
+  const isFocus = (c) => typeof focusConcepts === "function" && focusConcepts().includes(c);
+  const orderByFocus = (list) => [...list.filter(isFocus), ...list.filter(c => !isFocus(c))];
+
   async function renderCoursework(box, polls = 0) {
     let current, concepts;
     try {
@@ -401,7 +421,7 @@
     if (!a) {
       box.innerHTML = `${title}
         ${concepts.concepts.length ? `<div class="gen-row"><span class="selector-label">개념</span>
-          <select class="form-input" data-role="concept">${concepts.concepts.map(c => `<option>${escapeHtml(c)}</option>`).join("")}</select>
+          <select class="form-input" data-role="concept">${orderByFocus(concepts.concepts).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}${isFocus(c) ? " · 관심 개념" : ""}</option>`).join("")}</select>
           <button class="btn btn-submit" type="button" data-act="gen">과제 만들기</button></div>`
         : '<div class="room-note">배정 프로젝트를 풀면서 만난 개념이 생기면 과제를 받을 수 있어요.</div>'}`;
       const gen = box.querySelector('[data-act="gen"]');
@@ -419,14 +439,18 @@
     }
     const g = a.grade;
     const grading = a.status === "grading";
+    // AI 맞춤 과제와 같은 모양: 배지 + 제목 / 진한 설명 / 만들 함수 상자 / 편집기 / 제출 / 힌트(아래)
     box.innerHTML = `${title}
-      <div class="note-title">${escapeHtml(a.title)} <span class="concept-pill">${escapeHtml(a.concept)}</span></div>
-      <p>${fmt(a.story)}</p>
-      <div class="room-note">만들 함수: <code>${escapeHtml(a.signature)}</code> · ${escapeHtml(a.intent)}</div>
-      ${renderHints(a.hints)}
-      ${codeEditor(a.submission_code || a.starter_code, "과제 코드")}
-      <div class="code-mission-actions"><span class="spacer"></span>
-        <button class="btn btn-run" type="button" data-act="submit" ${grading ? "disabled" : ""}>${grading ? "채점 중..." : "제출하기 ▶"}</button></div>
+      <div class="code-mission task-box studio-task">
+        <div class="code-mission-head"><span class="code-mission-badge">함수 만들기</span><strong>${escapeHtml(a.title)}</strong><span class="concept-pill">${escapeHtml(a.concept)}</span></div>
+        <div class="code-mission-inst studio-inst">${fmt(a.story)}</div>
+        <div class="task-examples"><strong>만들 함수</strong>
+          <code>${escapeHtml(a.signature)}</code>${a.intent ? `<div class="cw-intent">${escapeHtml(a.intent)}</div>` : ""}</div>
+        ${codeEditor(a.submission_code || a.starter_code, "과제 코드")}
+        <div class="code-mission-actions"><span class="spacer"></span>
+          <button class="btn btn-submit" type="button" data-act="submit" ${grading ? "disabled" : ""}>${grading ? "채점 중..." : "제출하기"}</button></div>
+        ${renderHints(a.hints)}
+      </div>
       ${a.status === "retryable" ? '<div class="room-note bk-error">채점하지 못했어요. 다시 제출해주세요.</div>' : ""}
       ${g ? `<div class="tracer-explanation ${g.verdict === VERDICT_OK ? "" : "is-wrong"}">
         <div class="exp-title">${g.verdict === VERDICT_OK ? "" : ""} ${escapeHtml(g.verdict)} · ${g.score}점</div>

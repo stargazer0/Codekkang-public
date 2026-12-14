@@ -360,8 +360,9 @@
   // 그날 처음 한 문제를 풀면 출석 방어권 1개 (최대 2개). 하루를 빠졌을 때 방어권이 있으면 연속 기록을 지켜준다.
   const FREEZE_MAX = 2;
   const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  // 출석: 그날 처음 학습(문제 풀이)을 하면 인정 (+25 EXP, 출석 방어권 +1). 연속 학습일은 여기서 바꾸지 않는다
-  function markStudy() {
+  // 출석: 그날 처음 학습(문제 풀이)을 하면 인정 (+25 EXP). 연속 학습일은 여기서 바꾸지 않는다
+  // 출석 방어권: 하루 한 번, 그날 첫 문제를 맞혔을 때만 +1 (최대 2개). 첫 문제를 틀리면 그날은 없음
+  function markStudy(firstCorrect = false) {
     const u = user();
     const today = ymd(new Date());
     if (u.last_attend_date === today) return null;
@@ -370,8 +371,7 @@
     u.total_attendance = (u.total_attendance || 0) + 1;
     u.exp = (u.exp || 0) + 25;
     u.week_attendance = [...(u.week_attendance || []).filter(d => d.date !== today), { date: today, attended: true }];
-    // 출석 방어권: 백엔드(study.record)와 같이 그날 첫 학습에 +1 (최대 2개)
-    const freeze = (u.streak_freezes || 0) < FREEZE_MAX ? 1 : 0;
+    const freeze = firstCorrect && (u.streak_freezes || 0) < FREEZE_MAX ? 1 : 0;
     u.streak_freezes = (u.streak_freezes || 0) + freeze;
     saveState();
     return {
@@ -752,7 +752,7 @@
     // 바탕화면 · 시작 리포트의 진행 현황: 하루 3제는 오늘 푼 기록으로 채운다
     // 힌트: 문제(target_id) · 단계(level)마다 다른 힌트. 예시 데이터에 같은 문제 · 단계가 있으면 그것을 쓴다
     "POST /api/hints/unlock": (b, f) => {
-      const level = Number(b.level) === 2 ? 2 : 1;
+      const level = [1, 2, 3].includes(Number(b.level)) ? Number(b.level) : 1;
       if (f && f.body && f.body.target_id === b.target_id && Number(f.body.level) === level) return ok({ ...clone(f.data), user: user() });
       const lesson = fixtures().find(x => /^\/api\/lessons\/[a-z_]+$/.test(x.path) && x.data && x.data.task && x.data.task.id === b.target_id);
       const t = lesson ? lesson.data.task : null;
@@ -765,7 +765,15 @@
             t && t.rules && t.rules.length ? `조건: ${t.rules.join(", ")}` : "",
             "손으로 푼 순서(무엇을 기억하고, 무엇과 비교하고, 언제 바꾸는지)를 그대로 코드로 옮기면 돼요."
           ].filter(Boolean).join("\n") }
-        : { level, title: "2단계 힌트: 코드 뼈대", message: [
+        : level === 2
+        ? { level, title: "2단계 힌트: 핵심 개념", message: [
+            t ? `'${t.title}'은(는) "하나씩 보면서 기억하기" 패턴이에요.` : "하나씩 보면서 기억하는 패턴을 떠올려 보세요.",
+            "1) 답을 담을 변수를 먼저 만든다 (첫 값, 0, 빈 리스트 중 무엇이 맞을까?)",
+            "2) for 문으로 원소를 하나씩 꺼낸다",
+            "3) if 로 조건을 확인해서 맞을 때만 변수를 바꾼다",
+            "4) 반복이 끝난 뒤 return 한다 (반복 안에서 return 하면 첫 원소에서 끝나요)"
+          ].join("\n") }
+        : { level, title: "3단계 힌트: 코드 뼈대", message: [
             `def ${fn[1] || "solve"}(${fn[2] || "..."}):`,
             "    # 1) 결과를 담을 변수를 준비해요 (첫 값이나 빈 값으로 시작)",
             "    # 2) for 문으로 원소를 하나씩 확인해요",
@@ -920,7 +928,8 @@
     if (res.data && typeof res.data === "object" && !Array.isArray(res.data)) {
       delete res.data.attendance;
       if (res.status < 400 && STUDY_KEYS.has(key)) {
-        const att = markStudy();
+        const ans = typeof res.data.correct === "boolean" ? res.data.correct : res.data.passed;
+        const att = markStudy(ans === true);
         if (att) res.data.attendance = att;
         const u = user();
         const today = ymd(new Date());

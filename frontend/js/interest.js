@@ -156,7 +156,7 @@ async function saveInterest(interestText) {
   if (STATE.room) STATE.room.user = user;
   renderUserWidget(user);
   refreshInterestViews();
-  showToast(user.has_interest ? "관심사를 저장했어요." : "저장된 관심사를 지웠어요.", "success", 3000);
+  noticeToast(user.has_interest ? "관심사를 저장했어요." : "저장된 관심사를 지웠어요.", "success", 3000);
   closeInterestPicker(user);
 }
 

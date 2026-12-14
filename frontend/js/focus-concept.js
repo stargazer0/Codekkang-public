@@ -84,7 +84,7 @@ async function openConceptPicker({ onDone = null } = {}) {
     document.removeEventListener("keydown", onKey);
     if (save) {
       saveFocusConcepts(picks);
-      showToast(picks.length ? `관심 개념을 저장했어요: ${escapeHtml(picks.join(", "))}` : "관심 개념을 모두 지웠어요.", "success");
+      noticeToast(picks.length ? `관심 개념을 저장했어요: ${escapeHtml(picks.join(", "))}` : "관심 개념을 모두 지웠어요.", "success");
       if (onDone) onDone(picks);
     }
   };

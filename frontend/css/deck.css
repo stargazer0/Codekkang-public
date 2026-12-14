@@ -1156,3 +1156,60 @@ body[data-theme="night"] .project-card-top .shelf-del { color: #e8ecf6; }
 body[data-theme="night"] .project-card-top .shelf-del:hover { color: #ff9b85; }
 /* 진행 칸이 카드 아래쪽에 붙도록 */
 .project-card .td-dots { margin-top: auto; padding-top: 6px; }
+
+/* 깡교수님 말풍선 안내 (showToast → coachSay) */
+.coach-say { display: block; }
+.coach-say.say-error { color: #b3261e; }
+body[data-theme="night"] .coach-say.say-error { color: #ff9b85; }
+
+/* ===== 모바일 최적화 (2026-12-14) ===== */
+@media (max-width: 700px) {
+  /* 제목 + 관심사/관심 개념 줄: 제목 아래로 한 줄씩 */
+  .studio-title { flex-direction: column; align-items: flex-start; gap: 8px; }
+  .studio-interest-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: 100%; }
+  .studio-interest-row .interest-summary { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+  .mine-level-row .gen-pills { flex-wrap: wrap; }
+  .mine-mode { flex-direction: column; align-items: flex-start; gap: 6px; }
+  /* 이어서 하기 띠: 버튼은 아래 전체 폭 */
+  .td-continue { flex-direction: column; align-items: stretch; gap: 10px; }
+  .td-continue .btn { width: 100%; }
+  /* 카드 아래 버튼 줄 */
+  .project-card-foot { flex-wrap: wrap; gap: 8px; }
+  .project-card-foot > span { display: flex; gap: 6px; margin-left: auto; }
+  /* 힌트 3단계 버튼: 세로로 쌓기 */
+  .hint-ladder-btns { flex-direction: column; }
+  .hint-ladder-btns .hint-req-btn { width: 100%; }
+  /* 과제 화면 글씨 · 여백 */
+  .studio-task, .course-task { padding: 12px; }
+  .studio-task .code-mission-head strong { font-size: 17px; }
+  .code-mission-inst, .studio-task .studio-inst { font-size: 15px; }
+  .lesson-hud .hud-stage-desc { font-size: 14.5px; }
+  .studio-io { max-width: 100%; overflow-x: auto; }
+  .studio-preview .gen-row { flex-wrap: wrap; }
+  .task-examples code { font-size: 12.5px; }
+  .code-mission textarea, .code-editor textarea { font-size: 14px; }
+  .code-mission-actions { flex-wrap: wrap; }
+  .code-mission-actions .btn { flex: 1; }
+  /* 보관함 */
+  .shelf-head small { display: block; margin: 2px 0 0; }
+  /* 단어장 탭 · 필터 줄 가로 스크롤 */
+  #vocab-mode-nav, .proj-tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  #vocab-mode-nav > *, .proj-tabs > * { flex: none; }
+  .vocab-filter-row { flex-wrap: wrap; }
+  .myword-head { flex-direction: column; align-items: flex-start; gap: 8px; }
+  /* 확인창 · 관심 개념 창 */
+  .kkang-off-dialog { width: calc(100vw - 24px); }
+  .kkang-off-foot { flex-wrap: wrap; }
+  .focus-grid .interest-chip { font-size: 13px; }
+  /* 알림: 작업 표시줄 위 가운데 전체 폭 */
+  body .toast-stack { left: 10px; right: 10px; align-items: stretch; }
+  body .toast-stack .toast { max-width: none; }
+  /* 정답/오답 임팩트 글씨 */
+  .fx-pop.fx-pop-impact { font-size: 22px; max-width: calc(100vw - 32px); white-space: normal; text-align: center; }
+  /* 튜토리얼 */
+  .tut-flow li { flex-wrap: wrap; }
+}
+@media (max-width: 700px) {
+  .studio-interest-row .interest-summary { flex: 1 1 100%; order: 3; }
+  .studio-interest-row .btn { margin-left: auto; }
+}

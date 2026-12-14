@@ -26,10 +26,10 @@ async function setMyLevel(level, source = "self") {
   renderUserWidget(res.user);
   const L = LEVEL_INFO[level];
   if (before && level > before) {
-    showToast(`난이도를 <strong>${L.label}</strong>(으)로 올렸어요! 새 수준의 학습 프로젝트를 확인해 보세요.`, "badge", 4000);
+    noticeToast(`난이도를 <strong>${L.label}</strong>(으)로 올렸어요! 새 수준의 학습 프로젝트를 확인해 보세요.`, "badge", 4000);
     if (window.KkangFace) KkangFace.react("wow", `${L.label}로 올라갔어요! 잘할 수 있어요`);
   } else {
-    showToast(`내 수준을 <strong>${L.label}</strong>(으)로 정했어요. 새 수준의 학습 프로젝트를 확인해 보세요.`, "info", 3500);
+    noticeToast(`내 수준을 <strong>${L.label}</strong>(으)로 정했어요. 새 수준의 학습 프로젝트를 확인해 보세요.`, "info", 3500);
   }
   window.dispatchEvent(new CustomEvent("kkang:level", { detail: { level, before } }));
   return res;

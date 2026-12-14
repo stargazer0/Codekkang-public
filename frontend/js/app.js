@@ -199,9 +199,9 @@ function setupAuthUI() {
       document.getElementById("auth-modal").classList.remove("open");
       form.reset();
       if (data.password_initialized) {
-        showToast("기존 계정에 방금 입력한 비밀번호가 등록되었어요.", "info");
+        noticeToast("기존 계정에 방금 입력한 비밀번호가 등록되었어요.", "info");
       }
-      showToast(`${escapeHtml(data.user.nickname)}님, 코드깡에 온 걸 환영해요!`, "success");
+      noticeToast(`${escapeHtml(data.user.nickname)}님, 코드깡에 온 걸 환영해요!`, "success");
       STATE.justRegistered = authMode === "register";
       startApp();
     } catch (err) {
@@ -407,7 +407,30 @@ function renderAvatar(el, user) {
   if (window.CcleCcleUI && CcleCcleUI.drawPixels) CcleCcleUI.drawPixels(svg, name);
 }
 
+// 알림은 두 갈래로 나눈다.
+// - showToast: 학습 중 상호작용 안내(저장 완료, 입력 확인, 오류 등) → 깡교수님 말풍선
+//   (깡교수님이 화면에 없으면 오른쪽 아래 알림으로)
+// - noticeToast: 설정 변경 · 보상 · 호칭 같은 시스템 알림 → 오른쪽 아래(작업 표시줄 위) 알림
 function showToast(html, type = "success", durationMs = 3800) {
+  if (coachSay(html, type, durationMs)) return;
+  noticeToast(html, type, durationMs);
+}
+
+function coachSay(html, type, durationMs) {
+  const coach = document.getElementById("desk-coach");
+  if (!coach || !window.CcleCcleUI || !CcleCcleUI.showCoachBubble) return false;
+  const r = coach.getBoundingClientRect();
+  if (!r.width || !r.height || getComputedStyle(coach).visibility === "hidden") return false;
+  // 휴대폰에서는 창이 화면을 다 덮어 깡교수님이 가려지므로, 창이 열려 있으면 알림으로 보여준다
+  if (window.matchMedia("(max-width: 700px)").matches && document.querySelector(".app-window.open:not(.minimized)")) return false;
+  // 읽을 시간: 글자 수에 맞춰 3.5~7초
+  const len = String(html).replace(/<[^>]+>/g, "").length;
+  const ms = Math.min(7000, Math.max(3500, durationMs || 0, len * 90));
+  CcleCcleUI.showCoachBubble(`<span class="coach-say say-${type}">${html}</span>`, ms, "say");
+  return true;
+}
+
+function noticeToast(html, type = "success", durationMs = 3800) {
   const stack = document.getElementById("toast-stack");
   if (!stack) return;
   const toast = document.createElement("div");
@@ -438,13 +461,13 @@ function applyRewardResponse(res, title) {
   }
   const rewardText = formatRewards(res.rewards);
   if (title || rewardText) {
-    showToast(`<strong>${escapeHtml(title || "보상 획득!")}</strong>${rewardText ? `<br>${rewardText}` : ""}`, "success");
+    noticeToast(`<strong>${escapeHtml(title || "보상 획득!")}</strong>${rewardText ? `<br>${rewardText}` : ""}`, "success");
   }
   (res.new_badges || []).forEach(b => {
-    showToast(`<span class="toast-badge">${b.emoji}</span><strong>새 호칭 획득: ${escapeHtml(b.name)}</strong><br>${escapeHtml(b.desc)}<br>${formatRewards(b.reward)}`, "badge", 5000);
+    noticeToast(`<span class="toast-badge">${b.emoji}</span><strong>새 호칭 획득: ${escapeHtml(b.name)}</strong><br>${escapeHtml(b.desc)}<br>${formatRewards(b.reward)}`, "badge", 5000);
   });
   if (res.user && prevLevel && res.user.level > prevLevel) {
-    showToast(`<strong>레벨 업!</strong><br>${escapeHtml(res.user.tier_name)} 달성! 이 기세로 다음 레벨까지 가봐요.`, "badge", 5500);
+    noticeToast(`<strong>레벨 업!</strong><br>${escapeHtml(res.user.tier_name)} 달성! 이 기세로 다음 레벨까지 가봐요.`, "badge", 5500);
   }
   if (document.getElementById("pane-room").classList.contains("active")) {
     loadRoom();
@@ -886,7 +909,7 @@ function setupProfileUI() {
       STATE.user = user;
       renderUserWidget(user);
       refreshProfilePreview();
-      showToast("닉네임을 바꿨어요!", "success");
+      noticeToast("닉네임을 바꿨어요!", "success");
       if (document.getElementById("pane-room").classList.contains("active")) loadRoom();
     } catch (err) {
       showAccountError(err.message);
@@ -909,7 +932,7 @@ function setupProfileUI() {
         }
       });
       e.target.reset();
-      showToast("비밀번호를 바꿨어요.", "success");
+      noticeToast("비밀번호를 바꿨어요.", "success");
     } catch (err) {
       showAccountError(err.message);
     }
@@ -952,7 +975,7 @@ function renderBuddyPicker(box) {
       refreshProfilePreview();
       renderAvatar(document.getElementById("room-avatar-preview"), user);
       renderBuddyPicker(document.getElementById("room-buddy-picker"));
-      showToast(`${BUDDY_LABELS[btn.dataset.buddyPick]} 깡냥이로 바꿨어요!${user.avatar_url ? " (프로필 사진을 지우면 보여요)" : ""}`, "success", 2500);
+      noticeToast(`${BUDDY_LABELS[btn.dataset.buddyPick]} 깡냥이로 바꿨어요!${user.avatar_url ? " (프로필 사진을 지우면 보여요)" : ""}`, "success", 2500);
     } catch (err) {
       showToast(escapeHtml(err.message), "error");
     }
@@ -1119,8 +1142,8 @@ window.addEventListener("kkang:api", (e) => {
   // 방어권은 그날 첫 문제를 맞혔을 때만 알린다
   const firstCorrect = data.correct === true || data.passed === true;
   const rw = { ...(att.rewards || {}), ...(firstCorrect ? {} : { streak_freeze: 0 }) };
-  showToast(`<strong>${escapeHtml(att.message)}</strong>${formatRewards(rw) ? `<br>${formatRewards(rw)}` : ""}`, "badge", 5000);
-  (att.new_badges || []).forEach(b => showToast(`<span class="toast-badge">${b.emoji}</span><strong>새 호칭 획득: ${escapeHtml(b.name)}</strong>`, "badge", 5000));
+  noticeToast(`<strong>${escapeHtml(att.message)}</strong>${formatRewards(rw) ? `<br>${formatRewards(rw)}` : ""}`, "badge", 5000);
+  (att.new_badges || []).forEach(b => noticeToast(`<span class="toast-badge">${b.emoji}</span><strong>새 호칭 획득: ${escapeHtml(b.name)}</strong>`, "badge", 5000));
   if (document.getElementById("pane-room").classList.contains("active")) loadRoom();
   if (document.getElementById("daily-dashboard-modal").classList.contains("open")) populateAndOpenDailyDashboard();
 });
@@ -1171,7 +1194,7 @@ window.addEventListener("kkang:api", (e) => {
   if (data.user) { STATE.user = data.user; renderUserWidget(data.user); }
   // 출석 · 정답 알림 뒤에 보이도록 조금 늦게
   setTimeout(() => {
-    showToast(`<strong>${escapeHtml(up.message)}</strong>`, "badge", 5000);
+    noticeToast(`<strong>${escapeHtml(up.message)}</strong>`, "badge", 5000);
     if (up.streak > (up.previous_streak || 0) || up.streak === 1) celebrateStreak(up.streak);
   }, 600);
   if (document.getElementById("pane-room").classList.contains("active")) loadRoom();
@@ -1261,7 +1284,7 @@ async function setTitle(titleId) {
     STATE.room.user = user;
     renderUserWidget(user);
     renderRoom();
-    showToast(titleId ? `호칭 [${escapeHtml(user.title.name)}]을(를) 달았어요!` : "호칭을 뗐어요.", "success", 2500);
+    noticeToast(titleId ? `호칭 [${escapeHtml(user.title.name)}]을(를) 달았어요!` : "호칭을 뗐어요.", "success", 2500);
   } catch (err) {
     showToast(escapeHtml(err.message), "error");
   }

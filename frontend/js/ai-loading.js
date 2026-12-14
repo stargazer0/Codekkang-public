@@ -6,7 +6,7 @@
 
 (function () {
   const AI_TASKS = [
-    { method: "POST", re: /^\/api\/projects\/generate$/, title: "AI가 새 프로젝트를 만들고 있어요",
+    { method: "POST", re: /^\/api\/projects\/generate$/, minMs: 1500, title: "AI가 새 프로젝트를 만들고 있어요",
       steps: ["의뢰인을 찾는 중", "요구사항을 정리하는 중", "완성 코드와 과제를 준비하는 중"] },
     { method: "GET", re: /^\/api\/vocab\/[^/]+\/quiz$/, title: "AI가 문제를 만들고 있어요",
       steps: ["단어 뜻을 살펴보는 중", "헷갈리는 보기를 고르는 중"] },
@@ -22,9 +22,15 @@
       steps: ["답안을 채점하는 중", "수준을 판정하는 중", "맞춤 학습법을 고르는 중"] },
     { method: "POST", re: /^\/api\/studio\/generate$/, title: "AI가 맞춤 프로젝트를 만들고 있어요",
       steps: ["관심사를 살펴보는 중", "단계별 과제를 만드는 중", "예시 입출력을 준비하는 중"] },
+    // 지금 백엔드는 후보 3개를 /api/studio/round 로 만들고, 한 칸씩 /reroll 로 다시 뽑는다
+    // minMs: 서버가 빨리 답해도 화면이 그만큼 기다리는 작업은 깡교수님 로딩을 바로 띄우고 최소 그 시간 동안 보여준다
+    { method: "POST", re: /^\/api\/studio\/round$/, minMs: 5000, title: "AI가 맞춤 프로젝트 후보를 만들고 있어요",
+      steps: ["관심사를 살펴보는 중", "후보 프로젝트를 고르는 중", "단계별 과제를 준비하는 중"] },
+    { method: "POST", re: /^\/api\/studio\/[^/]+\/reroll$/, minMs: 1500, title: "AI가 다른 후보를 뽑고 있어요",
+      steps: ["새 주제를 고르는 중", "단계별 과제를 준비하는 중"] },
     { method: "POST", re: /^\/api\/studio\/[^/]+\/steps\/\d+\/submit$/, title: "AI가 코드를 채점하고 있어요",
       steps: ["테스트를 실행하는 중", "결과를 비교하는 중", "피드백을 정리하는 중"] },
-    { method: "POST", re: /^\/api\/coursework\/generate$/, title: "AI가 개념 연습 과제를 만들고 있어요",
+    { method: "POST", re: /^\/api\/coursework\/generate$/, minMs: 1500, title: "AI가 개념 연습 과제를 만들고 있어요",
       steps: ["개념을 살펴보는 중", "과제 이야기를 쓰는 중", "시작 코드를 준비하는 중"] },
     { method: "POST", re: /^\/api\/coursework\/[^/]+\/submit$/, title: "AI가 과제를 채점하고 있어요",
       steps: ["코드를 실행하는 중", "의도와 맞는지 확인하는 중", "피드백을 정리하는 중"] },
@@ -132,23 +138,33 @@
     active.push(entry);
     const btn = Date.now() - lastClick.at < 1500 && document.contains(lastClick.el) ? lastClick.el : null;
     const unmark = markButton(btn);
-    if (!showTimer && !(card && card.classList.contains("open"))) showTimer = setTimeout(show, SHOW_DELAY_MS);
+    if (!showTimer && !(card && card.classList.contains("open"))) showTimer = setTimeout(show, task.minMs ? 0 : SHOW_DELAY_MS);
     else render();
 
     let done = false;
     return () => {
       if (done) return;
       done = true;
+      // 최소 표시 시간이 남았으면 그만큼 더 띄워 둔다 (버튼 표시는 바로 푼다)
+      const left = task.minMs ? task.minMs - (Date.now() - entry.startedAt) : 0;
+      if (left > 0) {
+        if (unmark) unmark();
+        setTimeout(() => finish(false), left);
+        return;
+      }
+      finish(true);
+    };
+    function finish(unmarkNow) {
       const i = active.indexOf(entry);
       if (i >= 0) active.splice(i, 1);
-      if (unmark) unmark();
+      if (unmarkNow && unmark) unmark();
       if (!active.length) {
         if (showTimer) { clearTimeout(showTimer); showTimer = null; }
         hide();
       } else {
         render();
       }
-    };
+    }
   }
 
   window.AiLoading = { begin, tasks: AI_TASKS, isAiRequest: (p, m) => !!findTask(p, m || "GET") };

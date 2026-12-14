@@ -158,7 +158,7 @@
   }
 
   // 🤖 AI 맞춤 프로젝트 (studio)
-  const STUDIO_STATUS = { candidate: "후보", saved: "보관함", active: "진행 중", completed: "완성" };
+  const STUDIO_STATUS = { candidate: "후보", saved: "보관됨", active: "진행 중", completed: "완성" };
   const STUDIO_ROUND = "/api/studio/round";
   const STUDIO_LOADING_MS = 5000;
 
@@ -179,13 +179,30 @@
         <div class="note-title">${title}</div>
         <p class="rec-desc">${escapeHtml(project.summary)}</p>
         <div class="room-note">${escapeHtml(project.reason)}</div>
+        ${typeof stepDots === "function" ? stepDots(project.completedSteps, project.steps.length) : ""}
         <div class="project-card-foot">
-          <small>단계 ${project.completedSteps} / ${project.steps.length}</small>
+          <small>${project.status === "completed" ? "모든 단계 완료!" : `다음: ${project.completedSteps + 1}단계`}</small>
           <span>
             ${candidate ? `<button class="btn btn-secondary btn-sm" type="button" data-studio-action="save" data-project-id="${id}">보관</button>` : ""}
             <button class="btn btn-run" type="button" data-studio-action="start" data-project-id="${id}">${open ? "열기" : "시작하기"} ▶</button>
           </span>
         </div>
+      </div>`;
+  }
+
+  // '이어서 하기' 띠 (종합 실습과 같은 모양)
+  function continueHtml(p) {
+    const total = p.steps.length;
+    const next = p.steps.find(s => !s.passed);
+    return `
+      <div class="td-continue">
+        <div class="td-continue-body">
+          <small>이어서 하기</small>
+          <strong>${escapeHtml(p.title)}</strong>
+          ${typeof stepDots === "function" ? stepDots(p.completedSteps, total) : ""}
+          ${next ? `<span class="text-dim">다음 단계: <strong>${next.number}단계 ${escapeHtml(next.title || "")}</strong></span>` : ""}
+        </div>
+        <button class="btn btn-submit" type="button" data-studio-action="start" data-project-id="${escapeHtml(p.id)}">${next ? `${next.number}단계 하러 가기` : "열기"} ▶</button>
       </div>`;
   }
 
@@ -205,26 +222,32 @@
         <span class="studio-interest-row"><span class="selector-label">관심사</span>
           <span class="interest-summary" data-role="studio-interest"></span>
           <button class="btn btn-secondary btn-sm" type="button" data-role="studio-interest-btn">관심사 변경</button></span></div>
+      <!-- 종합 실습처럼: 가장 최근 진행 중 프로젝트 하나만 '이어서 하기'. 나머지 진행 중 · 보관한 것은 보관함에서 -->
+      <div data-role="studio-continue"></div>
       <button class="btn btn-submit" type="button" data-studio-action="generate">관심사로 새 프로젝트 만들기</button>
       <div class="game-feedback-banner gen-loading" data-role="studio-loading" role="status" hidden></div>
       <section data-role="studio-round" aria-label="추천 프로젝트" hidden>
         <p class="room-note" data-role="studio-rerolls" role="status" tabindex="-1"></p>
         <div class="project-grid" data-role="studio-candidates"></div>
       </section>
-      <section data-role="studio-shelf" aria-label="내 AI 프로젝트"></section>`;
+      <div data-role="studio-empty"></div>`;
     const interest = box.querySelector('[data-role="studio-interest"]');
     const loading = box.querySelector('[data-role="studio-loading"]');
     const suggestions = box.querySelector('[data-role="studio-round"]');
     const count = box.querySelector('[data-role="studio-rerolls"]');
     const candidates = box.querySelector('[data-role="studio-candidates"]');
-    const shelf = box.querySelector('[data-role="studio-shelf"]');
+    const cont = box.querySelector('[data-role="studio-continue"]');
+    const empty = box.querySelector('[data-role="studio-empty"]');
     let busy = false;
     let requestId = null;
 
     function paint() {
       const round = library.round;
-      const visibleIds = new Set(round?.candidates.map(project => project.id));
-      const shelfProjects = library.projects.filter(project => !visibleIds.has(project.id));
+      const hidden = (p) => typeof isShelfHidden === "function" && isShelfHidden("studio", p.id);
+      // 가장 최근(목록 맨 앞) 진행 중 프로젝트 하나
+      const latest = library.projects.find(p => p.status === "active" && !hidden(p));
+      // 후보 칸에는 아직 고르지 않은 '후보'만 (보관 · 시작한 것은 빼되, 리롤 칸 번호는 그대로)
+      const fresh = round ? round.candidates.map((p, slot) => [p, slot]).filter(([p]) => p.status === "candidate") : [];
       interest.innerHTML = library.interest
         ? String(library.interest).split(/\s*,\s*/).filter(Boolean).map(t =>
             `<span class="interest-chip is-static">${typeof interestEmoji === "function" ? `<span aria-hidden="true">${interestEmoji(t)}</span>` : ""}${escapeHtml(t)}</span>`).join("")
@@ -233,12 +256,13 @@
       // 리롤이 남았을 때만 알려준다 (다 쓰면 아이콘이 흐려지는 것으로 충분)
       count.textContent = round?.remainingRerolls ? `남은 리롤 ${round.remainingRerolls}회` : "";
       count.hidden = !round?.remainingRerolls;
-      candidates.innerHTML = round
-        ? round.candidates.map((project, slot) => studioCard(project, slot, round.remainingRerolls)).join("")
-        : "";
-      shelf.innerHTML = shelfProjects.length
-        ? `<p class="project-shelf-title">내 AI 프로젝트</p><div class="project-grid">${shelfProjects.map(project => studioCard(project)).join("")}</div>`
-        : round ? "" : '<div class="room-note">아직 만든 프로젝트가 없어요.</div>';
+      // 목록: 지금 진행 중인 프로젝트(이어서 하기와 같은 것) + 아직 고르지 않은 후보
+      suggestions.hidden = !fresh.length && !latest;
+      candidates.innerHTML = (latest ? studioCard(latest) : "") +
+        fresh.map(([project, slot]) => studioCard(project, slot, round.remainingRerolls)).join("");
+      cont.innerHTML = latest ? continueHtml(latest) : "";
+      empty.innerHTML = fresh.length ? ""
+        : `<div class="room-note">${round ? "후보를 모두 보관하거나 시작했어요. 보관한 프로젝트는 보관함에 있어요. " : ""}[관심사로 새 프로젝트 만들기]로 새 후보를 받아 보세요.</div>`;
       if (window.CcleCcleUI && CcleCcleUI.drawAllPixels) CcleCcleUI.drawAllPixels(box);
     }
     box.querySelector('[data-role="studio-interest-btn"]').addEventListener("click", () => {
@@ -274,8 +298,17 @@
         } else if (action === "reroll") {
           library = await api(`${projectApi}/reroll`, { method: "POST", body: {} });
         } else if (action === "save") {
+          // 보관은 최대 SHELF_MAX개 (보관함에서 삭제한 것은 빼고 센다)
+          const max = typeof SHELF_MAX === "number" ? SHELF_MAX : 3;
+          const savedN = library.projects.filter(p => p.status === "saved" &&
+            !(typeof isShelfHidden === "function" && isShelfHidden("studio", p.id))).length;
+          if (savedN >= max) {
+            showToast(`<strong>보관함이 가득 찼어요 (${max}개)</strong><br>가상 프로젝트 &gt; 보관함에서 하나를 삭제한 뒤 보관해 주세요.`, "error", 5000);
+            return;
+          }
           await api(`${projectApi}/save`, { method: "POST" });
           library = await api(STUDIO_ROUND);
+          showToast("<strong>보관함에 담았어요</strong><br>가상 프로젝트 &gt; 보관함 탭에서 다시 열 수 있어요.", "success");
         } else {
           const project = [...(library.round?.candidates || []), ...library.projects].find(p => p.id === projectId);
           const opened = project.status === "active" || project.status === "completed"
@@ -385,8 +418,27 @@
     if (!el.isConnected) return;
     const seen = new Set();
     const kept = [...(library.round?.candidates || []), ...library.projects]
-      .filter(p => p.status !== "candidate" && !seen.has(p.id) && seen.add(p.id));
-    el.innerHTML = kept.map(p => studioCard(p)).join("");
+      .filter(p => p.status !== "candidate" && !seen.has(p.id) && seen.add(p.id))
+      .filter(p => !(typeof isShelfHidden === "function" && isShelfHidden("studio", p.id)));
+    const savedN = kept.filter(p => p.status === "saved").length;
+    el.innerHTML = kept.length
+      ? `<div class="shelf-head">AI 맞춤 프로젝트 <small>보관 ${savedN} / ${typeof SHELF_MAX === "number" ? SHELF_MAX : 3}개${kept.length > savedN ? ` · 진행·완성 ${kept.length - savedN}개` : ""}</small></div><div class="project-grid">${kept.map(p => studioCard(p)).join("")}</div>`
+      : `<div class="shelf-head">AI 맞춤 프로젝트</div><div class="room-note">아직 보관하거나 시작한 AI 맞춤 프로젝트가 없어요. 내 학습 &gt; 고급에서 [보관]을 누르면 여기에 모여요.</div>`;
+    // 카드마다 [삭제] (보관함에서만)
+    el.querySelectorAll(".project-card").forEach(card => {
+      const id = card.querySelector('[data-studio-action="start"]')?.dataset.projectId;
+      if (!id) return;
+      card.querySelector(".project-card-top").insertAdjacentHTML("beforeend",
+        `<button class="shelf-del" type="button" data-shelf-del="${escapeHtml(id)}" aria-label="보관함에서 삭제" title="보관함에서 삭제"></button>`);
+    });
+    el.querySelectorAll("[data-shelf-del]").forEach(b => b.addEventListener("click", async () => {
+      const p = kept.find(x => x.id === b.dataset.shelfDel);
+      if (!p || !(await confirmShelfDelete(p.title))) return;
+      hideFromShelf("studio", p.id);
+      showToast("보관함에서 삭제했어요.", "success");
+      renderStudioShelf(el);
+    }));
+    if (window.CcleCcleUI && CcleCcleUI.drawAllPixels) CcleCcleUI.drawAllPixels(el);
     el.querySelectorAll('[data-studio-action="start"]').forEach(b => b.addEventListener("click", async () => {
       const project = kept.find(p => p.id === b.dataset.projectId);
       if (!project) return;

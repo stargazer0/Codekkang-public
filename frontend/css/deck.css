@@ -1124,3 +1124,35 @@ body[data-theme="night"] .course-task .tracer-question-banner { color: #eef2fb; 
 .course-task .course-hint { margin-top: 12px; }
 .cw-intent { margin-top: 4px; color: #2b3345; font-size: 14px; }
 body[data-theme="night"] .cw-intent { color: #d6dcea; }
+
+/* 보관함: AI 맞춤 / 종합 실습 구역 제목 */
+.shelf-head { margin: 6px 0 10px; padding-bottom: 6px; font-size: 17px; font-weight: 900; color: var(--ink, #1d2433); border-bottom: 2px solid var(--xp-line, #b9c4da); }
+.shelf-head small { margin-left: 6px; font-size: 13px; font-weight: 600; color: #5a6478; }
+.studio-shelf { margin-bottom: 22px; }
+body[data-theme="night"] .shelf-head { color: #eef2fb; border-color: #3a4a6e; }
+/* 보관함 카드 [삭제] */
+.project-card-top .shelf-del { margin-left: auto; color: var(--alert, #c43a20); border-color: var(--alert, #c43a20); }
+.project-card-top .lesson-level + .shelf-del { margin-left: 6px; }
+.project-card-top .shelf-del:hover { background: #ffe7df; }
+body[data-theme="night"] .project-card-top .shelf-del { color: #ff9b85; border-color: #ff9b85; }
+/* 내 학습 카드 안 '이어서 하기' 띠 간격 */
+.bk-feature .td-continue { margin: 10px 0 12px; }
+.bk-feature .td-continue + .btn-submit { margin-top: 2px; }
+
+/* 보관함 삭제: 리롤처럼 버튼 모양 없이 X 아이콘만 */
+.project-card-top .shelf-del {
+  margin-left: auto; width: 28px; height: 28px; padding: 2px; display: inline-grid; place-items: center;
+  background: none; border: 0; box-shadow: none; cursor: pointer; color: #1d2433;
+}
+.project-card-top .lesson-level + .shelf-del { margin-left: 6px; }
+.project-card-top .shelf-del::before {
+  content: ""; width: 20px; height: 20px; display: inline-block; background: currentColor; transition: transform .15s;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.project-card-top .shelf-del:hover { background: none; color: var(--alert, #c43a20); }
+.project-card-top .shelf-del:hover::before { transform: scale(1.15); }
+body[data-theme="night"] .project-card-top .shelf-del { color: #e8ecf6; }
+body[data-theme="night"] .project-card-top .shelf-del:hover { color: #ff9b85; }
+/* 진행 칸이 카드 아래쪽에 붙도록 */
+.project-card .td-dots { margin-top: auto; padding-top: 6px; }

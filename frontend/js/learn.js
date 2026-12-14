@@ -1547,6 +1547,13 @@ function tdDots(p) {
     <small>${done.length}/6</small></div>`;
 }
 
+// 단계 진행 칸 (종합 실습의 tdDots와 같은 모양): 끝낸 단계 초록, 다음 단계 노랑
+function stepDots(done, total) {
+  return `<div class="td-dots" title="${done}/${total} 단계">${Array.from({ length: total }, (_, i) =>
+    `<span class="td-dot ${i < done ? "on" : ""} ${i === done ? "next" : ""}"></span>`).join("")}
+    <small>${done}/${total}</small></div>`;
+}
+
 // 난이도별 문제 형태: 초급 · 중급은 빈칸 문제, 고급은 관심사 주제 + 요구사항
 const GEN_LEVEL_DESC = {
   0: "내 수준에 맞는 난이도로 만들어요.",
@@ -1619,13 +1626,16 @@ function renderProjectHome() {
       <div data-role="brief"></div>
     </div>`)}
     ${pane("shelf", `
-    ${bk ? '<div class="project-grid studio-shelf" data-role="studio-shelf"></div>' : ""}
-    <div class="project-grid">${ordered.map(p => {
+    ${bk ? '<div class="studio-shelf" data-role="studio-shelf"></div>' : ""}
+    <div class="shelf-head">종합 실습 프로젝트 <small>보관 ${trialKept().length} / ${SHELF_MAX}개</small></div>
+    ${trialKept().length ? "" : '<div class="room-note">아직 보관한 종합 실습 프로젝트가 없어요. 종합 실습에서 의뢰를 받아 시작하면 여기에 모여요.</div>'}
+    <div class="project-grid">${ordered.filter(p => trialKept().includes(p)).map(p => {
       const fit = myLv && p.level === myLv && !p.completed;
       return `
       <div class="card project-card ${p.completed ? "completed" : ""} ${fit ? "recommended" : ""}">
         ${fit ? '<span class="project-fit">내 수준 추천</span>' : ""}
-        <div class="project-card-top"><span class="concept-pill">${escapeHtml(themes[p.theme] || p.theme)}</span>${levelBadge(p.level, "")}</div>
+        <div class="project-card-top"><span class="concept-pill">${escapeHtml(themes[p.theme] || p.theme)}</span>${levelBadge(p.level, "")}
+          <button class="shelf-del" type="button" data-trial-del="${escapeHtml(p.id)}" aria-label="${escapeHtml(p.title)} 보관함에서 삭제" title="보관함에서 삭제"></button></div>
         <div class="note-title">${escapeHtml(p.title)}</div>
         <p class="rec-desc">${escapeHtml(p.goal)}</p>
         <div class="uses-row">${p.uses.map(u => `<span class="game-item-chip">${escapeHtml(u)}</span>`).join("")}</div>
@@ -1640,6 +1650,15 @@ function renderProjectHome() {
     view.querySelectorAll("[data-ptab-btn]").forEach(x => { const on = x === b; x.classList.toggle("active", on); x.setAttribute("aria-selected", String(on)); });
     view.querySelectorAll("[data-ptab]").forEach(p => { p.hidden = p.dataset.ptab !== LEARN.projTab; });
     mountProjTab(view, bk);
+  }));
+  if (window.CcleCcleUI && CcleCcleUI.drawAllPixels) CcleCcleUI.drawAllPixels(view);
+  // 보관함: 종합 실습 프로젝트 삭제
+  view.querySelectorAll("[data-trial-del]").forEach(b => b.addEventListener("click", async () => {
+    const p = projects.find(x => x.id === b.dataset.trialDel);
+    if (!p || !(await confirmShelfDelete(p.title))) return;
+    hideFromShelf("trial", p.id);
+    showToast("보관함에서 삭제했어요.", "success");
+    renderProjectHome();
   }));
   // 내 학습: 난이도 고르기 · 관심 개념 고르기
   view.querySelectorAll("[data-mine-lv]").forEach(b => b.addEventListener("click", () => {
@@ -1673,7 +1692,7 @@ function mountProjTab(view, bk) {
   if (!bk) return;
   const tab = LEARN.projTab;
   // 보관함 탭은 열 때마다 새로 불러온다 (AI 맞춤에서 방금 보관한 것도 보이게)
-  const shelf = view.querySelector('[data-role="studio-shelf"]');
+  const shelf = view.querySelector('[data-ptab="shelf"] [data-role="studio-shelf"]');
   if (tab === "shelf" && shelf && BackendFeatures.renderStudioShelf) BackendFeatures.renderStudioShelf(shelf);
 }
 
@@ -1684,6 +1703,47 @@ const MINE_MODES = {
   2: { name: "중급", mode: "함수 만들기", desc: "개념 하나를 골라 함수를 직접 만들어요." },
   3: { name: "고급", mode: "AI 맞춤 프로젝트", desc: "관심사로 만든 프로젝트를 단계별로 완성해요." }
 };
+
+// 초급 화면: 중급 · 고급과 같은 카드 서식 (제목 / 이어서 하기 띠 / 프로젝트 카드)
+function blankLearnHtml(courses, placementDone) {
+  const title = `<div class="room-card-title studio-title">빈칸 맞추기 프로젝트</div>`;
+  if (!courses.length) {
+    return `<div class="card room-card bk-feature">${title}<div class="room-note">${placementDone === false
+      ? '레벨 테스트를 보면 수준에 맞는 프로젝트가 배정돼요. <button class="btn btn-secondary btn-sm" type="button" data-act="placement">레벨 테스트 보기</button>'
+      : "아직 배정된 프로젝트가 없어요."}</div></div>`;
+  }
+  const cur = courses.find(c => c.current && !c.completed);
+  const rest = courses.filter(c => c !== cur);
+  const banner = cur ? `
+    <div class="td-continue">
+      <div class="td-continue-body">
+        <small>${cur.progress && cur.progress.completed ? "이어서 하기" : "지금 배정된 프로젝트"}</small>
+        <strong>${escapeHtml(cur.title)}</strong>
+        ${cur.progress ? `${stepDots(cur.progress.completed, cur.progress.total)}
+        <span class="text-dim">다음 단계: <strong>${cur.progress.completed + 1}단계</strong></span>` : ""}
+      </div>
+      <button class="btn btn-submit" type="button" data-course="${escapeHtml(cur.id)}">${cur.progress && cur.progress.completed ? `${cur.progress.completed + 1}단계 하러 가기` : "시작하기"} ▶</button>
+    </div>` : "";
+  const cards = rest.map(c => {
+    const pr = c.progress;
+    return `
+    <div class="card project-card ${c.completed ? "completed" : ""}">
+      <div class="project-card-top">
+        <span class="project-emoji"><svg data-px="blueprint" width="30" height="30" aria-hidden="true"></svg></span>
+        <span class="concept-pill">${c.completed ? "완성" : c.is_sample ? "샘플" : c.current ? "배정" : "지난 프로젝트"}</span>
+      </div>
+      <div class="note-title">${escapeHtml(c.title)}</div>
+      ${c.overview ? `<p class="rec-desc">${escapeHtml(c.overview)}</p>` : ""}
+      ${pr ? stepDots(pr.completed, pr.total) : ""}
+      <div class="project-card-foot">
+        <small>${!pr ? "" : c.completed ? "모든 단계 완료!" : `다음: ${pr.completed + 1}단계`}</small>
+        <button class="btn btn-run" type="button" data-course="${escapeHtml(c.id)}">${c.completed ? "다시 보기" : pr && pr.completed ? "이어서 하기" : "열기"} ▶</button>
+      </div>
+    </div>`;
+  }).join("");
+  return `<div class="card room-card bk-feature">${title}${banner}
+    ${rest.length ? `<div class="project-grid">${cards}</div>` : ""}</div>`;
+}
 
 function myLevelNo() {
   const lv = Number(STATE.user && STATE.user.skill_level) || 1;
@@ -1711,13 +1771,28 @@ function myLearnHtml(courses, bk) {
       <div class="mine-mode"><span class="code-mission-badge">${M.name}</span><strong>${M.mode}</strong><span>${M.desc}</span></div>
     </div>`;
   let body;
-  if (lv === 1) body = courseShelfHtml(courses, LEARN.projects.placement_done);
+  if (lv === 1) body = blankLearnHtml(courses, LEARN.projects.placement_done);
   else if (!bk) body = `<div class="room-note">서버에 연결되면 ${M.mode} 문제를 풀 수 있어요.</div>`;
   else body = lv === 2 ? '<div data-role="mine-cw"></div>' : '<div data-role="mine-studio"></div>';
   return `${head}<div class="mine-body">${body}</div>`;
 }
 
+// 종합 실습 보관함 = 시작했거나 완성한 프로젝트 중 삭제하지 않은 것 (최대 SHELF_MAX개)
+function trialKept() {
+  const list = (LEARN.projects && LEARN.projects.projects) || [];
+  return list.filter(p => !isShelfHidden("trial", p.id) && ((p.steps_done || []).length || p.completed)).slice(0, SHELF_MAX);
+}
+function trialKeptAll() {
+  const list = (LEARN.projects && LEARN.projects.projects) || [];
+  return list.filter(p => !isShelfHidden("trial", p.id) && ((p.steps_done || []).length || p.completed));
+}
+
 async function generateProject(btn) {
+  // 보관함이 가득 차면(3개) 새 의뢰를 받지 않는다
+  if (trialKeptAll().length >= SHELF_MAX) {
+    showToast(`<strong>보관함이 가득 찼어요 (${SHELF_MAX}개)</strong><br>가상 프로젝트 &gt; 보관함에서 종합 실습 프로젝트를 하나 삭제한 뒤 새 의뢰를 받아 주세요.`, "error", 5000);
+    return;
+  }
   const briefBox = document.querySelector('#project-view [data-role="brief"]');
   btn.disabled = true;
   const steps = ["의뢰인을 찾는 중...", "요구사항을 정리하는 중...", "완성 코드와 과제를 준비하는 중..."];

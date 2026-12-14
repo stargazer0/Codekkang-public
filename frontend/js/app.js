@@ -416,13 +416,62 @@ function showToast(html, type = "success", durationMs = 3800) {
   noticeToast(html, type, durationMs);
 }
 
-function coachSay(html, type, durationMs) {
+// 깡교수님이 지금 화면에 보이는가 (휴대폰에서는 창이 화면을 다 덮어 가려지므로 창이 열려 있으면 '아니오')
+function coachVisible() {
   const coach = document.getElementById("desk-coach");
   if (!coach || !window.CcleCcleUI || !CcleCcleUI.showCoachBubble) return false;
   const r = coach.getBoundingClientRect();
   if (!r.width || !r.height || getComputedStyle(coach).visibility === "hidden") return false;
-  // 휴대폰에서는 창이 화면을 다 덮어 깡교수님이 가려지므로, 창이 열려 있으면 알림으로 보여준다
   if (window.matchMedia("(max-width: 700px)").matches && document.querySelector(".app-window.open:not(.minimized)")) return false;
+  if (document.querySelector(".modal-overlay.open")) return false;
+  return true;
+}
+
+// 깡교수님이 말풍선으로 묻고 [예/아니요]를 받는다 → Promise<boolean>
+// 깡교수님이 안 보이면 화면 안 확인창(kkConfirm)으로 대신 묻는다
+function coachAsk(html, { yes = "네", no = "아니요", title = "깡교수님" } = {}) {
+  if (!coachVisible()) {
+    const text = String(html).replace(/<br\s*\/?>/g, " ").replace(/<[^>]+>/g, "");
+    return kkConfirm(text, { title, yes, no, danger: true });
+  }
+  return new Promise((resolve) => {
+    const id = `coach-ask-${Date.now()}`;
+    CcleCcleUI.showCoachBubble(`<span class="coach-ask" id="${id}">${html}
+      <span class="coach-ask-btns"><button type="button" class="btn btn-secondary btn-sm" data-ask="no">${escapeHtml(no)}</button>
+      <button type="button" class="btn btn-danger btn-sm" data-ask="yes">${escapeHtml(yes)}</button></span></span>`, 0, "ask");
+    const bubble = document.getElementById("desk-coach-bubble");
+    let done = false;
+    const finish = (v) => {
+      if (done) return;
+      done = true;
+      obs.disconnect();
+      bubble.removeEventListener("click", onClick, true);
+      bubble.removeEventListener("pointerdown", onDown, true);
+      resolve(v);
+    };
+    // 말풍선은 끌어서 옮길 수 있어 누르는 순간 포인터를 잡아간다 → click 대상이 말풍선이 되므로 누른 버튼을 기억해 둔다
+    let pressed = null;
+    const onDown = (e) => { pressed = e.target.closest("[data-ask]"); };
+    const onClick = (e) => {
+      const b = e.target.closest("[data-ask]") || pressed;
+      pressed = null;
+      if (!b) return;
+      e.stopPropagation();
+      finish(b.dataset.ask === "yes");
+      CcleCcleUI.hideCoachBubble();
+    };
+    bubble.addEventListener("pointerdown", onDown, true);
+    bubble.addEventListener("click", onClick, true);
+    // 말풍선이 닫히거나 다른 말로 바뀌면 '아니요'로 본다
+    const obs = new MutationObserver(() => { if (bubble.hidden || !document.getElementById(id)) finish(false); });
+    obs.observe(bubble, { attributes: true, attributeFilter: ["hidden"], childList: true, subtree: true });
+    const first = bubble.querySelector('[data-ask="no"]');
+    if (first) first.focus();
+  });
+}
+
+function coachSay(html, type, durationMs) {
+  if (!coachVisible()) return false;
   // 읽을 시간: 글자 수에 맞춰 3.5~7초
   const len = String(html).replace(/<[^>]+>/g, "").length;
   const ms = Math.min(7000, Math.max(3500, durationMs || 0, len * 90));
@@ -1361,7 +1410,7 @@ async function openLogoutConfirm(onYes) {
 
 // ── 보관함 삭제 · 보관 개수 제한 (백엔드 삭제 API가 없어서 브라우저에 계정별로 숨김 목록을 저장) ──
 // 백엔드 요청: DELETE /api/studio/{id}, DELETE /api/projects/{id} (API_명세서.md '보관함 삭제')
-const SHELF_MAX = 3;   // AI 맞춤 프로젝트 보관은 최대 3개
+const SHELF_MAX = 10;   // AI 맞춤 프로젝트 보관은 최대 10개 (넘으면 깡교수님이 가장 오래된 것을 지울지 묻는다)
 function shelfHideKey() {
   const id = (STATE.user && (STATE.user.id || STATE.user.username)) || "guest";
   return `kk-shelf-hidden:${id}`;

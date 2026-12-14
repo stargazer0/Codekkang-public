@@ -1275,7 +1275,7 @@
     clearTimeout(coachHideTimer);
     // 깡교수님이 스스로 띄우는 말(인사 · 정답/오답 반응 · 난이도 제안 등)은 2초 뒤에 닫는다.
     // 직접 눌러서 연 도움말("click")만 읽을 시간을 넉넉히 둔다.
-    if (by !== "click" && by !== "say") ms = AUTO_BUBBLE_MS;
+    if (by !== "click" && by !== "say" && by !== "ask") ms = AUTO_BUBBLE_MS;
     if (ms) coachHideTimer = setTimeout(hideCoachBubble, ms);
   }
   function hideCoachBubble() {

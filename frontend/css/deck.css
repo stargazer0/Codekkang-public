@@ -1213,3 +1213,8 @@ body[data-theme="night"] .coach-say.say-error { color: #ff9b85; }
   .studio-interest-row .interest-summary { flex: 1 1 100%; order: 3; }
   .studio-interest-row .btn { margin-left: auto; }
 }
+
+/* 깡교수님 말풍선 질문 (coachAsk) */
+.coach-ask { display: block; }
+.coach-ask-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
+.desk-coach-bubble[data-by="ask"] { cursor: default; }

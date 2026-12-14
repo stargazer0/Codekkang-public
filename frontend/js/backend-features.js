@@ -298,13 +298,16 @@
         } else if (action === "reroll") {
           library = await api(`${projectApi}/reroll`, { method: "POST", body: {} });
         } else if (action === "save") {
-          // 보관은 최대 SHELF_MAX개 (보관함에서 삭제한 것은 빼고 센다)
-          const max = typeof SHELF_MAX === "number" ? SHELF_MAX : 3;
-          const savedN = library.projects.filter(p => p.status === "saved" &&
-            !(typeof isShelfHidden === "function" && isShelfHidden("studio", p.id))).length;
-          if (savedN >= max) {
-            showToast(`<strong>보관함이 가득 찼어요 (${max}개)</strong><br>가상 프로젝트 &gt; 보관함에서 하나를 삭제한 뒤 보관해 주세요.`, "error", 5000);
-            return;
+          // 보관은 최대 SHELF_MAX(10)개. 넘으면 깡교수님이 가장 오래된 보관 프로젝트를 지울지 묻는다
+          const max = typeof SHELF_MAX === "number" ? SHELF_MAX : 10;
+          const savedList = library.projects.filter(p => p.status === "saved" &&
+            !(typeof isShelfHidden === "function" && isShelfHidden("studio", p.id)));
+          if (savedList.length >= max) {
+            const oldest = savedList[savedList.length - 1];   // 목록은 최신순이라 맨 뒤가 가장 오래된 것
+            const ok = await coachAsk(`보관함이 가득 찼어요 (${max}개).<br>가장 오래된 <strong>'${escapeHtml(oldest.title)}'</strong>을(를) 삭제할까요?`,
+              { yes: "삭제하고 보관", no: "그만두기" });
+            if (!ok) return;
+            hideFromShelf("studio", oldest.id);
           }
           await api(`${projectApi}/save`, { method: "POST" });
           library = await api(STUDIO_ROUND);

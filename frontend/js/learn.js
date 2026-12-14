@@ -1627,23 +1627,7 @@ function renderProjectHome() {
     </div>`)}
     ${pane("shelf", `
     ${bk ? '<div class="studio-shelf" data-role="studio-shelf"></div>' : ""}
-    <div class="shelf-head">종합 실습 프로젝트 <small>보관 ${trialKept().length} / ${SHELF_MAX}개</small></div>
-    ${trialKept().length ? "" : '<div class="room-note">아직 보관한 종합 실습 프로젝트가 없어요. 종합 실습에서 의뢰를 받아 시작하면 여기에 모여요.</div>'}
-    <div class="project-grid">${ordered.filter(p => trialKept().includes(p)).map(p => {
-      const fit = myLv && p.level === myLv && !p.completed;
-      return `
-      <div class="card project-card ${p.completed ? "completed" : ""} ${fit ? "recommended" : ""}">
-        ${fit ? '<span class="project-fit">내 수준 추천</span>' : ""}
-        <div class="project-card-top"><span class="concept-pill">${escapeHtml(themes[p.theme] || p.theme)}</span>${levelBadge(p.level, "")}
-          <button class="shelf-del" type="button" data-trial-del="${escapeHtml(p.id)}" aria-label="${escapeHtml(p.title)} 보관함에서 삭제" title="보관함에서 삭제"></button></div>
-        <div class="note-title">${escapeHtml(p.title)}</div>
-        <p class="rec-desc">${escapeHtml(p.goal)}</p>
-        <div class="uses-row">${p.uses.map(u => `<span class="game-item-chip">${escapeHtml(u)}</span>`).join("")}</div>
-        ${tdDots(p)}
-        <div class="project-card-foot"><small>${p.completed && !p.next_step ? "완성 실행까지 끝!" : p.completed ? "과제 완료 · 완성 실행만 남았어요" : `과제 ${p.tasks_cleared} / ${p.tasks_total} · 다음: ${nextName(p)}`}</small>
-          <button class="btn btn-run" type="button" data-open="${escapeHtml(p.id)}">${(p.steps_done || []).length ? "이어서 하기" : "시작하기"} ▶</button></div>
-      </div>`;
-    }).join("")}</div>`)}
+`)}
   `;
   view.querySelectorAll("[data-ptab-btn]").forEach(b => b.addEventListener("click", () => {
     LEARN.projTab = b.dataset.ptabBtn;
@@ -1652,14 +1636,6 @@ function renderProjectHome() {
     mountProjTab(view, bk);
   }));
   if (window.CcleCcleUI && CcleCcleUI.drawAllPixels) CcleCcleUI.drawAllPixels(view);
-  // 보관함: 종합 실습 프로젝트 삭제
-  view.querySelectorAll("[data-trial-del]").forEach(b => b.addEventListener("click", async () => {
-    const p = projects.find(x => x.id === b.dataset.trialDel);
-    if (!p || !(await confirmShelfDelete(p.title))) return;
-    hideFromShelf("trial", p.id);
-    showToast("보관함에서 삭제했어요.", "success");
-    renderProjectHome();
-  }));
   // 내 학습: 난이도 고르기 · 관심 개념 고르기
   view.querySelectorAll("[data-mine-lv]").forEach(b => b.addEventListener("click", () => {
     LEARN.mineLevel = Number(b.dataset.mineLv);
@@ -1777,22 +1753,7 @@ function myLearnHtml(courses, bk) {
   return `${head}<div class="mine-body">${body}</div>`;
 }
 
-// 종합 실습 보관함 = 시작했거나 완성한 프로젝트 중 삭제하지 않은 것 (최대 SHELF_MAX개)
-function trialKept() {
-  const list = (LEARN.projects && LEARN.projects.projects) || [];
-  return list.filter(p => !isShelfHidden("trial", p.id) && ((p.steps_done || []).length || p.completed)).slice(0, SHELF_MAX);
-}
-function trialKeptAll() {
-  const list = (LEARN.projects && LEARN.projects.projects) || [];
-  return list.filter(p => !isShelfHidden("trial", p.id) && ((p.steps_done || []).length || p.completed));
-}
-
 async function generateProject(btn) {
-  // 보관함이 가득 차면(3개) 새 의뢰를 받지 않는다
-  if (trialKeptAll().length >= SHELF_MAX) {
-    showToast(`<strong>보관함이 가득 찼어요 (${SHELF_MAX}개)</strong><br>가상 프로젝트 &gt; 보관함에서 종합 실습 프로젝트를 하나 삭제한 뒤 새 의뢰를 받아 주세요.`, "error", 5000);
-    return;
-  }
   const briefBox = document.querySelector('#project-view [data-role="brief"]');
   btn.disabled = true;
   const steps = ["의뢰인을 찾는 중...", "요구사항을 정리하는 중...", "완성 코드와 과제를 준비하는 중..."];

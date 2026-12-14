@@ -23,7 +23,7 @@ const TUTORIAL_SLIDES = [
     points: [
       ["", "<strong>내 학습</strong>: 내 수준에 맞는 문제 방식 하나로 매일 공부해요 (다음 장에서 자세히)"],
       ["", "<strong>종합 실습</strong>: 의뢰서 → 설계도 → 전체 코드 → 핵심 코드 → 과제 → 완성 실행, 6단계로 프로젝트 하나를 끝까지 만들어 봐요"],
-      ["", "<strong>보관함</strong>: 보관한 AI 맞춤 프로젝트와 진행 중인 종합 실습이 모여요. 종류별 <strong>최대 3개</strong>, 카드의 <strong>✕</strong>로 삭제해요"]
+      ["", "<strong>보관함</strong>: 보관하거나 진행 중인 AI 맞춤 프로젝트가 모여요. 보관은 <strong>최대 10개</strong>, 넘으면 깡교수님이 오래된 것을 지울지 물어봐요. 카드의 <strong>✕</strong>로 직접 삭제도 돼요"]
     ]
   },
   {

@@ -1218,3 +1218,15 @@ body[data-theme="night"] .coach-say.say-error { color: #ff9b85; }
 .coach-ask { display: block; }
 .coach-ask-btns { display: flex; justify-content: flex-end; gap: 6px; margin-top: 10px; }
 .desk-coach-bubble[data-by="ask"] { cursor: default; }
+
+/* 초급 빈칸 맞추기: 코드 속 노란 빈칸에 바로 입력 */
+.course-task pre .blank-inline {
+  font: inherit; color: inherit; background: #fff3b0; border: 2px dashed #e0a800; border-radius: 4px;
+  padding: 0 4px; margin: 0 2px; min-width: 4ch; text-align: center; outline: none; vertical-align: baseline;
+}
+.course-task pre .blank-inline:focus { background: #ffe066; border-style: solid; }
+.course-task pre .blank-inline:disabled { opacity: .8; }
+.blank-task { margin-top: 12px; }
+.blank-task-q { font-weight: 700; margin: 0 0 8px; line-height: 1.6; }
+.blank-task-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.blank-task-tip { color: var(--muted, #555); font-size: .92em; margin-right: auto; }

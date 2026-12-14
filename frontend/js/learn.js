@@ -2454,7 +2454,7 @@ function renderCourse() {
       <div class="code-mission task-box studio-task course-task">
         <div class="code-mission-head"><span class="code-mission-badge">${C.stepNumber}단계 과제</span><strong>${escapeHtml(C.step.title)}</strong></div>
         <div class="code-mission-inst studio-inst">${fmt(C.step.concept)}</div>
-        ${codeBlock(C.step.code)}
+        ${codeBlock(courseCode(C))}
         <div data-role="quiz"></div>
         <div class="course-hint">${hintLadderHtml(C.step.hints || C.step.hint)}</div>
       </div>
@@ -2488,6 +2488,7 @@ function renderCourse() {
   });
   renderCourseQuiz(view.querySelector('[data-role="quiz"]'), C);
   markBlanks(view);
+  inlineCourseBlank(view, C);
   if (window.BackendFeatures) BackendFeatures.mountCourse(view, C);
   const scroller = view.closest(".app-window-body");
   if (scroller) scroller.scrollTop = 0;
@@ -2495,22 +2496,61 @@ function renderCourse() {
 
 // 빈칸 문제의 '___'를 눈에 띄는 칸으로 (문제 문장 · 단계 코드 둘 다)
 function markBlanks(root) {
-  root.querySelectorAll("pre, .tracer-question-banner").forEach(el => {
+  root.querySelectorAll("pre, .tracer-question-banner, .blank-task-q").forEach(el => {
     if (!/_{3,}/.test(el.textContent)) return;
     el.innerHTML = el.innerHTML.replace(/_{3,}/g, '<span class="blank-slot" title="빈칸">？</span>');
   });
 }
 
+// 빈칸 맞추기: 코드 속 노란 빈칸에 바로 답을 입력한다 (별도 문제 카드 · 입력칸 없음)
+function inlineCourseBlank(view, C) {
+  const q = C.quiz;
+  if (!q || (q.kind !== "blank" && q.kind !== "choice")) return;
+  const slot = view.querySelector(".course-task pre .blank-slot");
+  if (!slot) return;
+  const field = document.createElement("input");
+  field.type = "text";
+  field.className = "blank-inline";
+  field.maxLength = 255;
+  field.placeholder = "?";
+  field.setAttribute("aria-label", "빈칸에 들어갈 답");
+  field.autocomplete = "off";
+  field.spellcheck = false;
+  const fit = () => { field.style.width = `${Math.max(4, field.value.length + 2)}ch`; };
+  field.addEventListener("input", fit);
+  fit();
+  field.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); view.querySelector('[data-role="blank"]')?.requestSubmit(); }
+  });
+  slot.replaceWith(field);
+}
+
+// 초급은 빈칸 채우기만 한다 (중간보고서: 초급 = 코드 빈칸 문제).
+// 배정 프로젝트 데이터에 객관식 단계가 섞여 있으면, 코드 끝에 '출력: ___' 빈칸을 두고 직접 입력하게 바꿔 보여준다.
+// 입력한 답과 같은 보기 번호를 서버에 보내므로 채점·진도는 그대로 저장된다.
+function courseCode(C) {
+  const q = C.quiz;
+  if (q && q.kind === "choice" && Array.isArray(q.choices)) return `${C.step.code || ""}\n# 출력: ___`.trim();
+  return C.step.code;
+}
+const normAnswer = (v) => String(v).replace(/\s+/g, "").replace(/[.。]$/, "").toLowerCase();
+
 function renderCourseQuiz(box, C) {
   const q = C.quiz;
   box.classList.add("card", "quiz-card");
   let input = "";
-  if (q.kind === "choice") {
-    input = `<div class="tracer-options-grid">${q.choices.map((c, i) =>
-      `<button class="tracer-option-card" type="button" data-pick="${i}"><span class="opt-no">${i + 1}.</span><span>${escapeHtml(c)}</span></button>`).join("")}</div>`;
-  } else if (q.kind === "blank") {
-    input = `<form class="gen-row" data-role="blank"><input class="form-input" type="text" maxlength="255" placeholder="___ 에 들어갈 답" aria-label="빈칸 답" required>
-      <button class="btn btn-run" type="submit">제출</button></form>`;
+  if (q.kind === "blank" || q.kind === "choice") {
+    box.classList.remove("card", "quiz-card");
+    box.classList.add("blank-task");
+    box.innerHTML = `
+      <p class="blank-task-q">${escapeHtml(q.prompt)}</p>
+      <form class="blank-task-row" data-role="blank">
+        <span class="blank-task-tip">코드의 노란 빈칸에 답을 적고 제출하세요</span>
+        <button class="btn btn-run" type="submit">제출</button>
+      </form>
+      <div class="tracer-explanation" data-role="result" style="display:none;"></div>`;
+    bindCourseQuiz(box, C);
+    return;
   } else if (q.kind === "order") {
     LEARN.courseOrder = LEARN.courseOrder || q.choices.map((_, i) => i);
     input = `<ol class="course-order">${LEARN.courseOrder.map((ci, pos) => `
@@ -2523,11 +2563,16 @@ function renderCourseQuiz(box, C) {
       <div class="code-mission-actions"><span class="spacer"></span><button class="btn btn-run" type="button" data-act="submit-code">채점하기 ▶</button></div>`;
   }
   box.innerHTML = `
-    <div class="quiz-card-head"><span class="code-mission-badge">${escapeHtml(COURSE_QUIZ_LABEL[q.kind] || "문제")}</span></div>
+    <div class="quiz-card-head"><span class="code-mission-badge">${escapeHtml(COURSE_QUIZ_LABEL[q.kind === "choice" ? "blank" : q.kind] || "문제")}</span></div>
     <div class="tracer-question-banner">${escapeHtml(q.prompt)}</div>
     ${input}
     <div class="tracer-explanation" data-role="result" style="display:none;"></div>`;
+  bindCourseQuiz(box, C);
+}
 
+function bindCourseQuiz(box, C) {
+  const q = C.quiz;
+  const field = () => box.closest(".course-task")?.querySelector(".blank-inline");
   const result = box.querySelector('[data-role="result"]');
   const submit = async (answer, controls) => {
     controls.forEach(c => { c.disabled = true; });
@@ -2570,17 +2615,25 @@ function renderCourseQuiz(box, C) {
   };
 
   if (q.kind === "choice") {
-    const picks = [...box.querySelectorAll("[data-pick]")];
-    picks.forEach(b => b.addEventListener("click", () => {
-      picks.forEach(x => x.classList.toggle("picked", x === b));
-      submit(Number(b.dataset.pick), picks);
-    }));
+    // 빈칸에 입력한 답 → 같은 보기 번호로 채점. 어느 보기와도 다르면 서버에 보내지 않고 다시 입력하게 한다
+    const form = box.querySelector('[data-role="blank"]');
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const f = field();
+      if (!f || !f.value.trim()) { if (f) f.focus(); return; }
+      const idx = q.choices.findIndex(c => normAnswer(c) === normAnswer(f.value));
+      if (idx >= 0) return submit(idx, [f, form.querySelector("button")]);
+      if (window.CcleCcleUI && CcleCcleUI.fx) {
+        CcleCcleUI.fx.miss(box, { title: "아쉬워요! 다시 생각해 보세요", html: "<p>코드를 한 줄씩 따라가며 출력될 값을 적어 보세요. 막히면 위의 힌트를 1단계부터 열어보세요.</p>" });
+      }
+    });
   } else if (q.kind === "blank") {
     const form = box.querySelector('[data-role="blank"]');
     form.addEventListener("submit", (e) => {
       e.preventDefault();
-      const field = form.querySelector("input");
-      if (field.value.trim()) submit(field.value, [field, form.querySelector("button")]);
+      const f = field();
+      if (!f || !f.value.trim()) { if (f) f.focus(); return; }
+      submit(f.value, [f, form.querySelector("button")]);
     });
   } else if (q.kind === "order") {
     box.querySelectorAll("[data-move]").forEach(b => b.addEventListener("click", () => {

@@ -1408,22 +1408,6 @@ async function openLogoutConfirm(onYes) {
   if (await kkConfirm("로그아웃할까요?", { title: "로그아웃", yes: "로그아웃", sub: "학습 기록은 계정에 그대로 저장돼요." })) onYes();
 }
 
-// ── 보관함 삭제 · 보관 개수 제한 (백엔드 삭제 API가 없어서 브라우저에 계정별로 숨김 목록을 저장) ──
-// 백엔드 요청: DELETE /api/studio/{id}, DELETE /api/projects/{id} (API_명세서.md '보관함 삭제')
-const SHELF_MAX = 10;   // AI 맞춤 프로젝트 보관은 최대 10개 (넘으면 깡교수님이 가장 오래된 것을 지울지 묻는다)
-function shelfHideKey() {
-  const id = (STATE.user && (STATE.user.id || STATE.user.username)) || "guest";
-  return `kk-shelf-hidden:${id}`;
-}
-function shelfHidden() {
-  try { const v = JSON.parse(localStorage.getItem(shelfHideKey()) || "[]"); return Array.isArray(v) ? v : []; } catch { return []; }
-}
-function isShelfHidden(kind, id) { return shelfHidden().includes(`${kind}:${id}`); }
-function hideFromShelf(kind, id) {
-  const list = shelfHidden();
-  const key = `${kind}:${id}`;
-  if (!list.includes(key)) localStorage.setItem(shelfHideKey(), JSON.stringify([...list, key]));
-}
 async function confirmShelfDelete(title) {
   return kkConfirm(`'${title}'을(를) 보관함에서 삭제할까요?`, { title: "보관함에서 삭제", yes: "삭제", danger: true, sub: "삭제한 프로젝트는 다시 볼 수 없어요." });
 }

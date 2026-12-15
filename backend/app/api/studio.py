@@ -35,6 +35,7 @@ MODIFY = MUTATION_ERRORS | {404: {"description": "Project or step not found"},
 log = logging.getLogger("uvicorn.error")
 # Allow the generation budget plus time to publish the batch and release its lease.
 GENERATION_LEASE_SECONDS = studio_content.GENERATION_TIMEOUT_SECONDS + 30
+STUDIO_SHELF_LIMIT = 10
 Status = Literal["candidate", "saved", "active", "completed"]
 
 
@@ -42,6 +43,11 @@ class GenerateStudioProjects(BaseModel):
     model_config = ConfigDict(extra="forbid")
     interest: Interest = None
     requestId: UUID | None = None
+
+
+class SaveStudioProject(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    replaceProjectIds: tuple[UUID, ...] = ()
 
 
 class Example(BaseModel):
@@ -78,6 +84,7 @@ class StudioProject(BaseModel):
 class StudioLibrary(BaseModel):
     interest: str | None
     projects: list[StudioProject]
+    shelfLimit: int = STUDIO_SHELF_LIMIT
 
 
 class StudioRound(BaseModel):
@@ -167,7 +174,7 @@ def _stored(row):
                          json.loads(output) if output is not None else None)
 
 
-def _read(cursor, user_id, key):
+def _owned_project(cursor, user_id, key):
     if studio_store.enabled():
         row = studio_store.read_project(cursor, user_id, key)
     else:
@@ -175,10 +182,22 @@ def _read(cursor, user_id, key):
         row = cursor.fetchone()
     if row is None:
         raise HTTPException(404, "Project not found.")
+    return _stored(row)
+
+
+def _is_removed(cursor, key):
+    cursor.execute("SELECT 1 FROM studio_shelf_removed WHERE studio_id=%s", (key,))
+    return cursor.fetchone() is not None
+
+
+def _read(cursor, user_id, key):
+    project = _owned_project(cursor, user_id, key)
+    if _is_removed(cursor, key):
+        raise HTTPException(404, "Project not found.")
     cursor.execute("SELECT 1 FROM studio_hidden WHERE studio_id=%s", (key,))
     if cursor.fetchone():
         raise HTTPException(403, "관리자가 숨긴 프로젝트예요.")
-    return _stored(row)
+    return project
 
 
 def _legacy_projects(cursor, user_id, batch):
@@ -202,7 +221,11 @@ def _is_round_candidate(project):
 
 def _hidden(cursor, user_id):
     cursor.execute("""
-        SELECT h.studio_id FROM studio_hidden h JOIN studio_projects p ON h.studio_id=p.id WHERE p.user_id=%s
+        SELECT p.id FROM studio_projects p
+        WHERE p.user_id=%s AND (
+            EXISTS (SELECT 1 FROM studio_hidden h WHERE h.studio_id=p.id)
+            OR EXISTS (SELECT 1 FROM studio_shelf_removed r WHERE r.studio_id=p.id)
+        )
     """, (user_id,))
     return {row[0] for row in cursor.fetchall()}
 
@@ -412,7 +435,28 @@ def reroll(id: UUID, token: SessionToken) -> StudioRoundLibrary:
         return _round_library(cursor, user.id, state)
 
 
-def _advance(digest, key, target):
+def _mark_removed(cursor, key):
+    cursor.execute("INSERT INTO studio_shelf_removed (studio_id) VALUES (%s)", (key,))
+
+
+def _make_shelf_space(cursor, user_id, replacements):
+    if studio_store.enabled():
+        saved = studio_store.saved_ids(cursor, user_id)
+    else:
+        cursor.execute("SELECT id FROM studio_projects WHERE user_id=%s AND status='saved'", (user_id,))
+        saved = {row[0] for row in cursor.fetchall()}
+    saved -= _hidden(cursor, user_id)
+    required = len(saved) - STUDIO_SHELF_LIMIT + 1
+    if required <= 0:
+        return
+    selected = {str(key) for key in replacements}
+    if len(selected) != required or len(selected) != len(replacements) or not selected <= saved:
+        raise HTTPException(409, "보관함이 가득 찼거나 상태가 바뀌었어요. 삭제할 프로젝트를 다시 확인해 주세요.")
+    for key in sorted(selected):
+        _mark_removed(cursor, key)
+
+
+def _advance(digest, key, target, replacements=()):
     with transaction() as cursor:
         user = _locked_learner(cursor, digest)
         project = _read(cursor, user.id, key)
@@ -421,6 +465,8 @@ def _advance(digest, key, target):
             if state is None or key not in state.visible:
                 raise HTTPException(409, "This candidate is no longer in the current round.")
         if project.status == "candidate" or (target == "active" and project.status == "saved"):
+            if target == "saved":
+                _make_shelf_space(cursor, user.id, replacements)
             cursor.execute("UPDATE studio_projects SET status=%s WHERE user_id=%s AND id=%s", (target, user.id, key))
             if studio_store.enabled():
                 studio_store.set_status(cursor, user.id, key, target)
@@ -430,8 +476,21 @@ def _advance(digest, key, target):
 
 
 @router.post("/{id}/save", dependencies=mutation, responses=MODIFY)
-def save(id: UUID, token: SessionToken) -> StudioProject:
-    return _advance(require_token(token), str(id), "saved")
+def save(id: UUID, token: SessionToken, body: SaveStudioProject | None = None) -> StudioProject:
+    return _advance(require_token(token), str(id), "saved", body.replaceProjectIds if body else ())
+
+
+@router.delete("/{id}", status_code=204, dependencies=mutation, responses=MODIFY)
+def remove_from_shelf(id: UUID, token: SessionToken) -> Response:
+    digest, key = require_token(token), str(id)
+    with transaction() as cursor:
+        user = _locked_learner(cursor, digest)
+        project = _owned_project(cursor, user.id, key)
+        if project.status == "candidate":
+            raise HTTPException(404, "Project not found on the shelf.")
+        if not _is_removed(cursor, key):
+            _mark_removed(cursor, key)
+    return Response(status_code=204)
 
 
 @router.post("/{id}/start", dependencies=mutation, responses=MODIFY)

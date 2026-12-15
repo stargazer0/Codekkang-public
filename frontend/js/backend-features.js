@@ -243,9 +243,8 @@
 
     function paint() {
       const round = library.round;
-      const hidden = (p) => typeof isShelfHidden === "function" && isShelfHidden("studio", p.id);
       // 가장 최근(목록 맨 앞) 진행 중 프로젝트 하나
-      const latest = library.projects.find(p => p.status === "active" && !hidden(p));
+      const latest = library.projects.find(p => p.status === "active");
       // 후보 칸에는 아직 고르지 않은 '후보'만 (보관 · 시작한 것은 빼되, 리롤 칸 번호는 그대로)
       const fresh = round ? round.candidates.map((p, slot) => [p, slot]).filter(([p]) => p.status === "candidate") : [];
       interest.innerHTML = library.interest
@@ -298,18 +297,21 @@
         } else if (action === "reroll") {
           library = await api(`${projectApi}/reroll`, { method: "POST", body: {} });
         } else if (action === "save") {
-          // 보관은 최대 SHELF_MAX(10)개. 넘으면 깡교수님이 가장 오래된 보관 프로젝트를 지울지 묻는다
-          const max = typeof SHELF_MAX === "number" ? SHELF_MAX : 10;
-          const savedList = library.projects.filter(p => p.status === "saved" &&
-            !(typeof isShelfHidden === "function" && isShelfHidden("studio", p.id)));
-          if (savedList.length >= max) {
-            const oldest = savedList[savedList.length - 1];   // 목록은 최신순이라 맨 뒤가 가장 오래된 것
-            const ok = await coachAsk(`보관함이 가득 찼어요 (${max}개).<br>가장 오래된 <strong>'${escapeHtml(oldest.title)}'</strong>을(를) 삭제할까요?`,
+          const saved = library.projects.filter(p => p.status === "saved");
+          const needed = saved.length - library.shelfLimit + 1;
+          const body = {};
+          if (needed > 1) {
+            showToast(`새 프로젝트를 보관하려면 보관 상태인 프로젝트를 ${needed}개 삭제해 주세요.`, "error");
+            return;
+          }
+          if (needed === 1) {
+            const oldest = saved[saved.length - 1];
+            const ok = await coachAsk(`보관함이 가득 찼어요 (${library.shelfLimit}개).<br>가장 오래된 <strong>'${escapeHtml(oldest.title)}'</strong>을(를) 삭제할까요?`,
               { yes: "삭제하고 보관", no: "그만두기" });
             if (!ok) return;
-            hideFromShelf("studio", oldest.id);
+            body.replaceProjectIds = [oldest.id];
           }
-          await api(`${projectApi}/save`, { method: "POST" });
+          await api(`${projectApi}/save`, { method: "POST", body });
           library = await api(STUDIO_ROUND);
           showToast("<strong>보관함에 담았어요</strong><br>가상 프로젝트 &gt; 보관함 탭에서 다시 열 수 있어요.", "success");
         } else {
@@ -329,8 +331,11 @@
       } catch (err) {
         if (!box.isConnected) return;
         suggestions.hidden = !library.round;
-        showToast(escapeHtml(err.message), "error");
-        if (action === "reroll" && (err.status === 404 || err.status === 409)) {
+        const message = action === "save" && err.status === 409
+          ? "보관함 상태가 바뀌었어요. 다시 확인하고 보관해 주세요."
+          : err.message;
+        showToast(escapeHtml(message), "error");
+        if ((action === "reroll" || action === "save") && (err.status === 404 || err.status === 409)) {
           const latest = await api(STUDIO_ROUND).catch(() => null);
           if (latest && box.isConnected) {
             library = latest;
@@ -415,17 +420,14 @@
     try {
       library = await api(STUDIO_ROUND);
     } catch (err) {
-      el.innerHTML = "";
+      if (el.isConnected) el.innerHTML = errorHtml(err);
       return;
     }
     if (!el.isConnected) return;
-    const seen = new Set();
-    const kept = [...(library.round?.candidates || []), ...library.projects]
-      .filter(p => p.status !== "candidate" && !seen.has(p.id) && seen.add(p.id))
-      .filter(p => !(typeof isShelfHidden === "function" && isShelfHidden("studio", p.id)));
+    const kept = library.projects.filter(p => p.status !== "candidate");
     const savedN = kept.filter(p => p.status === "saved").length;
     el.innerHTML = kept.length
-      ? `<div class="shelf-head">AI 맞춤 프로젝트 <small>보관 ${savedN} / ${typeof SHELF_MAX === "number" ? SHELF_MAX : 3}개${kept.length > savedN ? ` · 진행·완성 ${kept.length - savedN}개` : ""}</small></div><div class="project-grid">${kept.map(p => studioCard(p)).join("")}</div>`
+      ? `<div class="shelf-head">AI 맞춤 프로젝트 <small>보관 ${savedN} / ${library.shelfLimit}개${kept.length > savedN ? ` · 진행·완성 ${kept.length - savedN}개` : ""}</small></div><div class="project-grid">${kept.map(p => studioCard(p)).join("")}</div>`
       : `<div class="shelf-head">AI 맞춤 프로젝트</div><div class="room-note">아직 보관하거나 시작한 AI 맞춤 프로젝트가 없어요. 내 학습 &gt; 고급에서 [보관]을 누르면 여기에 모여요.</div>`;
     // 카드마다 [삭제] (보관함에서만)
     el.querySelectorAll(".project-card").forEach(card => {
@@ -436,10 +438,18 @@
     });
     el.querySelectorAll("[data-shelf-del]").forEach(b => b.addEventListener("click", async () => {
       const p = kept.find(x => x.id === b.dataset.shelfDel);
-      if (!p || !(await confirmShelfDelete(p.title))) return;
-      hideFromShelf("studio", p.id);
-      showToast("보관함에서 삭제했어요.", "success");
-      renderStudioShelf(el);
+      if (!p) return;
+      b.disabled = true;
+      try {
+        if (!(await confirmShelfDelete(p.title))) return;
+        await api(`/api/studio/${encodeURIComponent(p.id)}`, { method: "DELETE" });
+        showToast("보관함에서 삭제했어요.", "success");
+        await renderStudioShelf(el);
+      } catch (err) {
+        showToast(escapeHtml(err.message), "error");
+      } finally {
+        b.disabled = false;
+      }
     }));
     if (window.CcleCcleUI && CcleCcleUI.drawAllPixels) CcleCcleUI.drawAllPixels(el);
     el.querySelectorAll('[data-studio-action="start"]').forEach(b => b.addEventListener("click", async () => {

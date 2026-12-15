@@ -1,10 +1,12 @@
 import json
+import sqlite3
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from backend.app import studio_candidate_pool as pools
+from backend.app.api import studio
 from backend.app.main import app
 from backend.tests.test_studio_live_api import cursor, studio_db
 
@@ -81,7 +83,7 @@ def test_round_reveals_three_and_swaps_one_card_per_unused_reserve(studio_db, mo
     monkeypatch.setenv("CODEGANG_STUDIO_ENABLED", studio_source)
     request = {"requestId": str(uuid4())}
     with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
-        assert client.get(ROUND).json() == {"interest": "음악", "projects": [], "round": None}
+        assert client.get(ROUND).json() == {"interest": "음악", "projects": [], "round": None, "shelfLimit": 10}
         response = client.post(ROUND, json=request)
         assert response.status_code == 200, response.text
         initial = response.json()["round"]
@@ -276,3 +278,95 @@ def test_round_exposes_each_frozen_card_topic_and_preserves_batch_interest(studi
         assert client.post(ROUND, json=request).raise_for_status().json()["round"] == replaced
         assert client.post(ROUND, json={**request, "interest": "다른 관심사"}).status_code == 409
     assert studio_db.execute("SELECT DISTINCT interest FROM studio_projects").fetchall() == [(interest,)]
+
+
+@pytest.mark.parametrize("source", ["0", "1"])
+def test_shelf_removal_is_owned_persistent_and_preserves_project_history(studio_db, monkeypatch, source):
+    monkeypatch.setenv("CODEGANG_STUDIO_ENABLED", source)
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
+        saved, active, candidate = project_ids(client.post(ROUND, json={}).raise_for_status().json()["round"])
+        assert client.post(f"/api/studio/{saved}/save", json={}).raise_for_status().json()["status"] == "saved"
+        assert client.post(f"/api/studio/{active}/start", json={}).raise_for_status().json()["status"] == "active"
+        assert client.request("DELETE", f"/api/studio/{candidate}", json={}).status_code == 404
+        assert client.request("DELETE", f"/api/studio/{active}", json={},
+                              headers={"Origin": "https://elsewhere.test"}).status_code == 403
+    with TestClient(app, cookies={"codekkang_session": "y" * 43}, headers=HEADERS) as other:
+        assert other.request("DELETE", f"/api/studio/{active}", json={}).status_code == 404
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as another_session:
+        for key in (active, saved, active):
+            response = another_session.request("DELETE", f"/api/studio/{key}", json={})
+            assert response.status_code == 204 and response.content == b""
+        for key in (active, saved):
+            assert another_session.post(f"/api/studio/{key}/start", json={}).status_code == 404
+            assert another_session.post(f"/api/studio/{key}/save", json={}).status_code == 404
+        for read_source in ("0", source):
+            monkeypatch.setenv("CODEGANG_STUDIO_ENABLED", read_source)
+            library = another_session.get(ROUND).raise_for_status().json()
+            assert library["projects"] == [] and project_ids(library["round"]) == [candidate]
+            assert [p["id"] for p in another_session.get("/api/studio").json()["projects"]] == [candidate]
+    assert studio_db.execute("SELECT status FROM studio_projects WHERE id=%s", (active,)).fetchone() == ("active",)
+    assert studio_db.execute("SELECT status FROM studio_projects WHERE id=%s", (saved,)).fetchone() == ("saved",)
+
+
+@pytest.mark.parametrize("source", ["0", "1"])
+def test_shelf_capacity_requires_atomic_and_explicit_replacement(studio_db, monkeypatch, source):
+    monkeypatch.setenv("CODEGANG_STUDIO_ENABLED", source)
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
+        def save(key, body=None):
+            return client.post(f"/api/studio/{key}/save", json=body,
+                               headers={"Content-Type": "application/json"})
+
+        saved = []
+        for _ in range(3):
+            for key in project_ids(client.post(ROUND, json={}).raise_for_status().json()["round"]):
+                save(key).raise_for_status()
+                saved.append(key)
+        last, pending, untouched = project_ids(client.post(ROUND, json={}).raise_for_status().json()["round"])
+        save(last).raise_for_status()
+        saved.append(last)
+        assert client.get(ROUND).json()["shelfLimit"] == 10
+        assert save(pending).status_code == 409
+
+        with TestClient(app, cookies={"codekkang_session": "y" * 43}, headers=HEADERS) as other:
+            round_data = other.post(ROUND, json={"interest": "영화"}).raise_for_status().json()["round"]
+            other_id = project_ids(round_data)[0]
+            other.post(f"/api/studio/{other_id}/save", json={}).raise_for_status()
+        assert save(pending, {"replaceProjectIds": [other_id]}).status_code == 409
+        assert save(pending, {"replaceProjectIds": [untouched]}).status_code == 409
+        assert save(pending, {"replaceProjectIds": [saved[0], saved[0]]}).status_code == 409
+
+        studio_db.executescript("""
+            CREATE TRIGGER reject_studio_save BEFORE UPDATE ON studio_projects
+            BEGIN SELECT RAISE(ABORT, 'simulated save failure'); END;
+        """)
+        with pytest.raises(sqlite3.IntegrityError, match="simulated save failure"):
+            save(pending, {"replaceProjectIds": [saved[0]]})
+        studio_db.execute("DROP TRIGGER reject_studio_save")
+        assert {p["id"] for p in client.get(ROUND).json()["projects"]} == set(saved)
+
+        body = {"replaceProjectIds": [saved[0]]}
+        result = save(pending, body).raise_for_status().json()
+        assert result == save(pending, body).raise_for_status().json()
+        assert {p["id"] for p in client.get(ROUND).json()["projects"]} == set(saved[1:]) | {pending}
+        assert studio_db.execute("SELECT studio_id FROM studio_shelf_removed").fetchall() == [(saved[0],)]
+
+
+def test_existing_over_limit_shelf_preserves_all_projects_until_confirmed(studio_db, monkeypatch):
+    monkeypatch.setattr(studio, "STUDIO_SHELF_LIMIT", 11)
+    with TestClient(app, cookies=SESSION, headers=HEADERS) as client:
+        saved = []
+        for _ in range(3):
+            for key in project_ids(client.post(ROUND, json={}).raise_for_status().json()["round"]):
+                client.post(f"/api/studio/{key}/save", json={}).raise_for_status()
+                saved.append(key)
+        one, two, candidate = project_ids(client.post(ROUND, json={}).raise_for_status().json()["round"])
+        for key in (one, two):
+            client.post(f"/api/studio/{key}/save", json={}).raise_for_status()
+            saved.append(key)
+        monkeypatch.setattr(studio, "STUDIO_SHELF_LIMIT", 10)
+        assert client.post(f"/api/studio/{candidate}/save",
+                           json={"replaceProjectIds": saved[:1]}).status_code == 409
+        assert {p["id"] for p in client.get(ROUND).json()["projects"]} == set(saved)
+        assert client.post(f"/api/studio/{candidate}/save",
+                           json={"replaceProjectIds": saved[:2]}).raise_for_status().json()["status"] == "saved"
+        assert {p["id"] for p in client.get(ROUND).json()["projects"]} == set(saved[2:]) | {candidate}

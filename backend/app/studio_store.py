@@ -64,6 +64,7 @@ _HEAD = """SELECT m.studio_id,p.project_id,p.topic,p.title,p.overview,p.prompt_i
 _BATCH = "JSON_UNQUOTE(JSON_EXTRACT(p.prompt_input,'$.studio.requestId'))"
 _DATE = "JSON_UNQUOTE(JSON_EXTRACT(p.prompt_input,'$.studio.createdAt'))"
 _POSITION = "CAST(JSON_UNQUOTE(JSON_EXTRACT(p.prompt_input,'$.studio.position')) AS UNSIGNED)"
+_SAVED = "JSON_EXTRACT(p.prompt_input,'$.studio.saved')=1"
 
 
 def _project_id(cursor, user_id, key):
@@ -167,6 +168,11 @@ def read_project(cursor, user_id, key):
     return _restore(header, _step_rows(cursor, [project])[project])
 
 
+def saved_ids(cursor, user_id):
+    cursor.execute("SELECT m.studio_id " + _SHELF + f" AND e.user_project_id IS NULL AND {_SAVED}", (user_id,))
+    return {row[0] for row in cursor.fetchall()}
+
+
 def list_projects(cursor, user_id, batch=None):
     if batch is None:
         row = _one(cursor, f"SELECT {_BATCH} " + _SHELF + f" ORDER BY {_DATE} DESC,m.studio_id DESC LIMIT 1", (user_id,))
@@ -174,7 +180,7 @@ def list_projects(cursor, user_id, batch=None):
             return []
         batch = row[0]
     cursor.execute(_HEAD + _SHELF + f"""
-        AND (e.user_project_id IS NOT NULL OR JSON_EXTRACT(p.prompt_input,'$.studio.saved')=1 OR {_BATCH}=%s)
+        AND (e.user_project_id IS NOT NULL OR {_SAVED} OR {_BATCH}=%s)
         ORDER BY {_DATE} DESC,{_POSITION},m.studio_id
     """, (user_id, batch))
     headers = cursor.fetchall()

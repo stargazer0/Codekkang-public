@@ -21,6 +21,7 @@ CODE = "def transform(data):\n    return data"
     ("GET", "/api/studio", None),
     ("POST", "/api/studio/generate", {}),
     ("POST", f"/api/studio/{KEY}/save", {}),
+    ("DELETE", f"/api/studio/{KEY}", {}),
     ("POST", f"/api/studio/{KEY}/start", {}),
     ("POST", f"/api/studio/{KEY}/steps/1/submit", {"code": CODE}),
 ])
@@ -107,6 +108,7 @@ def test_new_generation_keeps_saved_ideas_and_lookups_are_owner_scoped(stored):
 
         cursor = db.cursor(factory=Cursor)
         cursor.execute("CREATE TABLE studio_hidden (studio_id TEXT PRIMARY KEY)")
+        cursor.execute("CREATE TABLE studio_shelf_removed (studio_id TEXT PRIMARY KEY)")
         cursor.execute("CREATE TABLE user_project_interests (user_id INTEGER, interest TEXT)")
         cursor.execute("INSERT INTO user_project_interests VALUES (1,'음악')")
         cursor.execute("""CREATE TABLE studio_projects (

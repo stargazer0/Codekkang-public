@@ -1,4 +1,5 @@
 from contextlib import nullcontext
+import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 from uuid import uuid4
@@ -18,6 +19,8 @@ SUBMIT = f"/api/coursework/{uuid4()}/submit"
 @pytest.mark.parametrize(("method", "path", "body"), [
     ("GET", "/api/coursework/current", None),
     ("GET", "/api/coursework/concepts", None),
+    ("GET", "/api/coursework/focus-concepts", None),
+    ("PUT", "/api/coursework/focus-concepts", {"learner_id": 31, "concepts": []}),
     ("POST", "/api/coursework/generate", {"concept": "auto"}),
     ("POST", SUBMIT, {"code": "def f(): return 2"}),
 ])
@@ -55,6 +58,7 @@ def test_generation_requires_concept_in_request(body):
 ])
 def test_authenticated_concept_picker_uses_saved_titles_or_catalog(monkeypatch, rows, expected):
     cursor = MagicMock()
+    cursor.fetchone.return_value = None
     cursor.fetchall.side_effect = rows
     monkeypatch.setattr(coursework, "transaction", lambda: nullcontext(cursor))
     monkeypatch.setattr(coursework, "current_learner", lambda *args: SimpleNamespace(id=31))
@@ -62,6 +66,79 @@ def test_authenticated_concept_picker_uses_saved_titles_or_catalog(monkeypatch, 
         response = client.get("/api/coursework/concepts")
     assert response.status_code == 200
     assert response.json() == {"concepts": expected}
+
+
+def test_saved_focus_concepts_are_account_scoped_and_available_for_practice(monkeypatch):
+    cursor = MagicMock()
+    rows = {}
+    pending = None
+
+    def execute(sql, params):
+        nonlocal pending
+        if "INSERT INTO learner_focus_concepts" in sql:
+            rows[params[0]] = params[1]
+        elif "SELECT concepts FROM learner_focus_concepts" in sql:
+            pending = rows.get(params[0])
+
+    cursor.execute.side_effect = execute
+    cursor.fetchone.side_effect = lambda: (pending,) if pending is not None else None
+    cursor.fetchall.return_value = [("스택",)]
+    learner = SimpleNamespace(id=31)
+    monkeypatch.setattr(coursework, "transaction", lambda: nullcontext(cursor))
+    monkeypatch.setattr(coursework, "current_learner", lambda *args, **kwargs: learner)
+    path = "/api/coursework/focus-concepts"
+    with TestClient(app, cookies={"codekkang_session": "x" * 43}) as client:
+        def focus_fields(response):
+            body = response.json()
+            assert "딕셔너리" in body.pop("basic_concepts")
+            return body
+
+        assert focus_fields(client.get(path)) == {"learner_id": 31, "initialized": False, "concepts": []}
+        saved = client.put(path, json={"learner_id": 31, "concepts": [" 딕셔너리 ", "스택"]},
+                           headers=HEADERS)
+        assert saved.status_code == 200
+        assert focus_fields(saved) == {"learner_id": 31, "initialized": True, "concepts": ["딕셔너리", "스택"]}
+        assert client.get("/api/coursework/concepts").json() == {"concepts": ["딕셔너리", "스택"]}
+        assert client.get(path).json() == saved.json()
+
+        learner.id = 32
+        assert focus_fields(client.get(path)) == {"learner_id": 32, "initialized": False, "concepts": []}
+        assert client.put(path, json={"learner_id": 31, "concepts": []}, headers=HEADERS).status_code == 409
+
+        learner.id = 31
+        assert client.put(path, json={"learner_id": 31, "concepts": []}, headers=HEADERS).status_code == 200
+        assert focus_fields(client.get(path)) == {"learner_id": 31, "initialized": True, "concepts": []}
+
+
+@pytest.mark.parametrize("concepts", [
+    ["반복문"] * 2, ["조건문", "함수", "리스트", "정렬"], [" 자동 입력 "], [""], [2],
+])
+def test_saved_focus_rejects_unavailable_or_invalid_choices(monkeypatch, concepts):
+    cursor = MagicMock()
+    cursor.fetchone.return_value = None
+    cursor.fetchall.return_value = [("스택",)]
+    monkeypatch.setattr(coursework, "transaction", lambda: nullcontext(cursor))
+    monkeypatch.setattr(coursework, "current_learner", lambda *args, **kwargs: SimpleNamespace(id=31))
+    with TestClient(app, cookies={"codekkang_session": "x" * 43}) as client:
+        result = client.put("/api/coursework/focus-concepts",
+                            json={"learner_id": 31, "concepts": concepts}, headers=HEADERS)
+    assert result.status_code == 422
+    assert not any("INSERT" in call.args[0] for call in cursor.execute.call_args_list)
+
+
+def test_saved_focus_allows_a_new_exercise_after_grading(monkeypatch):
+    cursor = MagicMock()
+    cursor.fetchone.return_value = (json.dumps(["딕셔너리"]),)
+    cursor.fetchall.return_value = [("스택",)]
+    monkeypatch.setattr(coursework, "transaction", lambda: nullcontext(cursor))
+    monkeypatch.setattr(coursework, "current_learner", lambda *args, **kwargs: SimpleNamespace(id=31))
+    monkeypatch.setattr(coursework, "_read", lambda *args, **kwargs:
+                        coursework.StoredAssignment(str(uuid4()), {"problem": {"concept": "스택"}},
+                                                    False, "", False, {"score": 80}))
+    monkeypatch.setattr(coursework, "_legacy_history", lambda *args: (["스택"], []))
+    current, (learner, _, context) = coursework._reserve_generation("session", "lease", "딕셔너리")
+    assert current is None and learner == 31
+    assert context["concept"] == "딕셔너리" and context["concept_list"] == ["딕셔너리", "스택"]
 
 
 def test_generation_sends_explicit_concept_and_only_known_review_names():
@@ -87,6 +164,7 @@ def test_resuming_unfinished_assignment_checks_vocabulary_and_resolved_concept(m
                             "intent": "길이", "signature": "def count(items):"},
                 "starter_code": "def count(items):\n    pass"}
     cursor = MagicMock()
+    cursor.fetchone.return_value = None
     # The enabled catalog no longer contains the concept in the frozen assignment.
     monkeypatch.setenv("CODEGANG_CATALOG_ENABLED", "1")
     cursor.fetchall.return_value = [("반복",)]

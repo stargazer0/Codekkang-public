@@ -7,11 +7,11 @@ import json
 import logging
 import os
 import re
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 from starlette.concurrency import run_in_threadpool
 
 from .. import coursework_store, study
@@ -35,6 +35,8 @@ GRADING_LEASE_SECONDS = 270 + 2 * coursework_ai.QUEUE_SECONDS
 CPYTHON_GENERATION_LEASE_SECONDS = GENERATION_LEASE_SECONDS + 60
 CPYTHON_GRADING_LEASE_SECONDS = GRADING_LEASE_SECONDS + 65
 log = logging.getLogger("uvicorn.error")
+FOCUS_MAX = 3
+FOCUS_BASE = ("조건문", "반복문", "리스트", "문자열", "딕셔너리", "집합", "함수", "정렬", "누적 계산", "산술 연산")
 
 
 def _log_failure(error):
@@ -58,6 +60,28 @@ class GenerateRequest(BaseModel):
 
 class CourseworkConcepts(BaseModel):
     concepts: list[str]
+
+
+class FocusSelection(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    learner_id: StrictInt = Field(gt=0)
+    concepts: list[Annotated[str, Field(min_length=1, max_length=255)]] = Field(max_length=FOCUS_MAX)
+
+    @field_validator("concepts")
+    @classmethod
+    def validate_concepts(cls, values):
+        if len(set(values)) != len(values):
+            raise ValueError("Each concept may appear only once.")
+        for value in values:
+            value.encode("utf-8")
+        return values
+
+
+class FocusConcepts(BaseModel):
+    learner_id: int
+    initialized: bool
+    concepts: list[str]
+    basic_concepts: tuple[str, ...] = FOCUS_BASE
 
 
 class CodeSubmission(BaseModel):
@@ -272,7 +296,7 @@ def current(token: SessionToken, response: Response) -> CourseworkCurrent:
         return row.public() if row else CourseworkCurrent(assignment=None)
 
 
-def _concept_titles(cursor, user_id):
+def _available_concept_titles(cursor, user_id):
     cursor.execute("""
         SELECT c.title FROM user_vocabulary v JOIN concepts c USING (concept_id)
         WHERE v.user_id=%s ORDER BY c.concept_id
@@ -283,12 +307,53 @@ def _concept_titles(cursor, user_id):
     return [title for title, in vocabulary]
 
 
+def _read_focus(cursor, user_id):
+    cursor.execute("SELECT concepts FROM learner_focus_concepts WHERE user_id=%s", (user_id,))
+    row = cursor.fetchone()
+    return json.loads(row[0]) if row is not None else None
+
+
+def _concept_titles(cursor, user_id):
+    focus = _read_focus(cursor, user_id) or []
+    return list(dict.fromkeys([*focus, *_available_concept_titles(cursor, user_id)]))
+
+
 @router.get("/concepts")
 def available_concepts(token: SessionToken) -> CourseworkConcepts:
     digest = require_token(token)
     with transaction() as cursor:
         user = current_learner(cursor, digest)
         return CourseworkConcepts(concepts=_concept_titles(cursor, user.id))
+
+
+@router.get("/focus-concepts")
+def focus_concepts(token: SessionToken) -> FocusConcepts:
+    digest = require_token(token)
+    with transaction() as cursor:
+        user = current_learner(cursor, digest)
+        concepts = _read_focus(cursor, user.id)
+        return FocusConcepts(learner_id=user.id, initialized=concepts is not None, concepts=concepts or [])
+
+
+@router.put("/focus-concepts", dependencies=mutation, responses=MUTATION_ERRORS | {
+    409: {"description": "The learner account changed before saving"},
+})
+def save_focus_concepts(body: FocusSelection, token: SessionToken) -> FocusConcepts:
+    digest = require_token(token)
+    with transaction() as cursor:
+        user = current_learner(cursor, digest, lock=True)
+        if body.learner_id != user.id:
+            raise HTTPException(409, "로그인 계정이 바뀌었어요. 화면을 새로 불러와 주세요.")
+        if body.concepts:
+            existing = _read_focus(cursor, user.id) or []
+            allowed = {*FOCUS_BASE, *existing, *_available_concept_titles(cursor, user.id)}
+            if any(title not in allowed for title in body.concepts):
+                raise HTTPException(422, "관심 개념 목록에서 선택해 주세요.")
+        cursor.execute("""
+            INSERT INTO learner_focus_concepts(user_id,concepts) VALUES (%s,%s)
+            ON DUPLICATE KEY UPDATE concepts=VALUES(concepts)
+        """, (user.id, json.dumps(body.concepts, ensure_ascii=False)))
+    return FocusConcepts(learner_id=user.id, initialized=True, concepts=body.concepts)
 
 
 def _legacy_history(cursor, user_id):
@@ -325,7 +390,7 @@ def _reserve_generation(digest, lease, concept):
             return latest.public(), None
         concepts = _concept_titles(cursor, user.id)
         if concept != "auto" and concept not in concepts:
-            raise HTTPException(422, "Choose a concept from your current vocabulary.")
+            raise HTTPException(422, "Choose a concept from your focus concepts or current vocabulary.")
         if unfinished:
             raise HTTPException(409, "Complete your current assignment before choosing a different concept.")
         if latest and latest.generating:

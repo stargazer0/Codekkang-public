@@ -33,6 +33,7 @@ def cursor(monkeypatch):
             CREATE TABLE concepts(concept_id TEXT PRIMARY KEY, title TEXT, description TEXT);
             CREATE TABLE user_vocabulary(user_id INTEGER, concept_id TEXT, status TEXT NOT NULL DEFAULT 'REVIEW',
                                          PRIMARY KEY (user_id, concept_id));
+            CREATE TABLE learner_focus_concepts(user_id INTEGER PRIMARY KEY, concepts TEXT NOT NULL);
             INSERT INTO concepts VALUES ('loop', '반복', '일정한 횟수만큼 반복합니다.');
             INSERT INTO user_vocabulary (user_id, concept_id) VALUES (2, 'loop');
             ATTACH DATABASE ':memory:' AS codegang;

@@ -1,5 +1,6 @@
 """Validated AI and offline grading of the concept explanation checklist."""
 
+import asyncio
 import json
 import logging
 from pathlib import Path
@@ -8,7 +9,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 
-from .integrations import department_ai
+from .integrations import coursework_ai, department_ai
 
 
 TOPICS = {
@@ -29,7 +30,31 @@ _AXES = {
     "concept": ("핵심 개념", 50), "structure": ("설명 구조", 20),
     "accuracy": ("정확성", 15), "delivery": ("전달력", 15),
 }
+_DEFINE_SECTIONS = {"python", "structures", "algorithms", "techniques"}
+_SHORT_REQUEST_SECONDS = 20
 log = logging.getLogger("uvicorn.error")
+
+
+def _campus_client():
+    try:
+        return coursework_ai.configured_client()
+    except coursework_ai.CourseworkError:
+        return None
+
+
+async def _campus_request(step, payload):
+    client = _campus_client()
+    if client is None:
+        return None
+    try:
+        # This includes queue time. The coursework dispatcher still drains a request
+        # that has reached the model before it gives its shared slot to another learner.
+        async with asyncio.timeout(_SHORT_REQUEST_SECONDS):
+            result, _ = await client.request(step, payload)
+            return result
+    except (TimeoutError, coursework_ai.CourseworkError) as error:
+        log.info("Campus speech or vocabulary step=%s status=%s", step, str(error) or "timeout")
+        return None
 
 
 def topic_list(cursor, user_id):
@@ -46,7 +71,7 @@ def topic_list(cursor, user_id):
     count = sum(s[0] for s in stats.values())
     average = round(sum(s[2] for s in stats.values()) / count) if count else None
     return {"topics": topics, "average": average,
-            "engine": "ai" if department_ai.settings("speech") else "rule"}
+            "engine": "ai" if _campus_client() or department_ai.settings("speech") else "rule"}
 
 
 def _validated(raw, size):
@@ -66,6 +91,23 @@ def _validated(raw, size):
     return raw.copy()
 
 
+def _definition_summary(raw):
+    if not isinstance(raw, dict) or set(raw) != {"is_term", "name", "section", "summary", "description", "example"}:
+        raise department_ai.AIError("invalid_response")
+    if type(raw["is_term"]) is not bool:
+        raise department_ai.AIError("invalid_response")
+    if not raw["is_term"]:
+        return None
+    if not isinstance(raw["section"], str) or raw["section"] not in _DEFINE_SECTIONS:
+        raise department_ai.AIError("invalid_response")
+    for key, maximum in (("name", 40), ("summary", 120), ("description", 400), ("example", 600)):
+        value = raw[key]
+        if (not isinstance(value, str) or (key != "example" and not value.strip())
+                or len(value.strip()) > maximum or re.search(r"[\ud800-\udfff]", value)):
+            raise department_ai.AIError("invalid_response")
+    return raw["summary"].strip()
+
+
 def rule_grade(topic, text):
     compact = "".join(text.casefold().split())
     covered = [i for i, pattern in enumerate(topic["patterns"]) if re.search(pattern, compact)]
@@ -82,20 +124,25 @@ def rule_grade(topic, text):
 
 
 async def score(topic, transcript):
-    engine = "rule"
-    config = department_ai.settings("speech")
+    payload = {"prompt": topic["prompt"], "checklist": topic["checklist"],
+               "model_answer": topic["model_answer"], "explanation": transcript}
+    raw = None
+    campus_result = await _campus_request("quiz", payload)
+    if campus_result is not None:
+        try:
+            raw = _validated(campus_result, len(topic["checklist"]))
+        except department_ai.AIError as error:
+            log.info("Campus speech step=quiz status=%s", error)
+    config = department_ai.settings("speech") if raw is None else None
     if config:
         request_id = str(uuid4())
         try:
-            _, result = await department_ai.complete(config, request_id, _PROMPT, {
-                "prompt": topic["prompt"], "checklist": topic["checklist"],
-                "model_answer": topic["model_answer"], "explanation": transcript,
-            })
+            _, result = await department_ai.complete(config, request_id, _PROMPT, payload)
             raw = _validated(result, len(topic["checklist"]))
-            engine = "ai"
         except department_ai.AIError as error:
             log.info("AI speech request_id=%s status=%s", request_id, error)
-    if engine == "rule":
+    engine = "ai" if raw is not None else "rule"
+    if raw is None:
         raw = rule_grade(topic, transcript)
     checklist = topic["checklist"]
     covered = [key for i, key in enumerate(checklist) if i in raw["covered"]]
@@ -115,6 +162,17 @@ async def score(topic, transcript):
 
 
 async def generate_meaning(term):
+    manual_entry = "AI가 뜻을 작성하지 못했어요. 뜻을 직접 적어 주세요."
+    campus_result = await _campus_request("define", {"term": term})
+    if campus_result is not None:
+        try:
+            summary = _definition_summary(campus_result)
+        except department_ai.AIError as error:
+            log.info("Campus vocabulary step=define status=%s", error)
+        else:
+            if summary is None:
+                raise HTTPException(503, manual_entry)
+            return summary
     config = department_ai.settings("speech")
     if config:
         request_id = str(uuid4())
@@ -131,4 +189,4 @@ async def generate_meaning(term):
                 return value.strip()
         except department_ai.AIError as error:
             log.info("AI vocabulary request_id=%s status=%s", request_id, error)
-    raise HTTPException(503, "AI가 뜻을 작성하지 못했어요. 뜻을 직접 적어 주세요.")
+    raise HTTPException(503, manual_entry)

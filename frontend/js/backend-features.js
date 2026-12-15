@@ -481,31 +481,19 @@
       box.innerHTML = `<div class="room-card-title">개념 연습 과제</div>${errorHtml(err)}`;
       return;
     }
+    if (!box.isConnected) return;
     const a = current.assignment;
     const title = `<div class="room-card-title">개념 연습 과제</div>`;
-    if (!a) {
-      box.innerHTML = `${title}
-        ${concepts.concepts.length ? `<div class="gen-row"><span class="selector-label">개념</span>
+    const picker = !a || a.status === "graded"
+      ? (concepts.concepts.length ? `<div class="gen-row"><span class="selector-label">개념</span>
           <select class="form-input" data-role="concept">${orderByFocus(concepts.concepts).map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}${isFocus(c) ? " · 관심 개념" : ""}</option>`).join("")}</select>
-          <button class="btn btn-submit" type="button" data-act="gen">과제 만들기</button></div>`
-        : '<div class="room-note">배정 프로젝트를 풀면서 만난 개념이 생기면 과제를 받을 수 있어요.</div>'}`;
-      const gen = box.querySelector('[data-act="gen"]');
-      if (gen) gen.addEventListener("click", async () => {
-        gen.disabled = true;
-        try {
-          await api("/api/coursework/generate", { method: "POST", body: { concept: box.querySelector('[data-role="concept"]').value } });
-          renderCoursework(box);
-        } catch (err) {
-          gen.disabled = false;
-          showToast(escapeHtml(err.message), "error");
-        }
-      });
-      return;
-    }
-    const g = a.grade;
-    const grading = a.status === "grading";
+          <button class="btn btn-submit" type="button" data-act="gen">${a ? "새 과제 만들기" : "과제 만들기"}</button></div>`
+        : '<div class="room-note">관심 개념을 고르거나 배정 프로젝트에서 개념을 익힌 뒤 과제를 받을 수 있어요.</div>')
+      : "";
+    const g = a?.grade;
+    const grading = a?.status === "grading";
     // AI 맞춤 과제와 같은 모양: 배지 + 제목 / 진한 설명 / 만들 함수 상자 / 편집기 / 제출 / 힌트(아래)
-    box.innerHTML = `${title}
+    box.innerHTML = `${title}${a ? `
       <div class="code-mission task-box studio-task">
         <div class="code-mission-head"><span class="code-mission-badge">함수 만들기</span><strong>${escapeHtml(a.title)}</strong><span class="concept-pill">${escapeHtml(a.concept)}</span></div>
         <div class="code-mission-inst studio-inst">${fmt(a.story)}</div>
@@ -519,13 +507,29 @@
       ${a.status === "retryable" ? '<div class="room-note bk-error">채점하지 못했어요. 다시 제출해주세요.</div>' : ""}
       ${g ? `<div class="tracer-explanation ${g.verdict === VERDICT_OK ? "" : "is-wrong"}">
         <div class="exp-title">${g.verdict === VERDICT_OK ? "" : ""} ${escapeHtml(g.verdict)} · ${g.score}점</div>
-        <div class="exp-body">${fmt(g.feedback)}</div>${typeof gradeDetailHtml === "function" ? gradeDetailHtml(g) : ""}</div>` : ""}`;
+        <div class="exp-body">${fmt(g.feedback)}</div>${typeof gradeDetailHtml === "function" ? gradeDetailHtml(g) : ""}</div>` : ""}` : ""}${picker}`;
+    const gen = box.querySelector('[data-act="gen"]');
+    const btn = box.querySelector('[data-act="submit"]');
+    if (gen) gen.addEventListener("click", async () => {
+      const select = box.querySelector('[data-role="concept"]');
+      gen.disabled = select.disabled = true;
+      if (btn) btn.disabled = true;
+      try {
+        await api("/api/coursework/generate", { method: "POST", body: { concept: select.value } });
+        if (box.isConnected) await renderCoursework(box);
+      } catch (err) {
+        gen.disabled = select.disabled = false;
+        if (btn) btn.disabled = false;
+        showToast(escapeHtml(err.message), "error");
+      }
+    });
+    if (!a) return;
     if (typeof bindGradeDetail === "function") bindGradeDetail(box);
     const area = wireEditor(box);
-    const btn = box.querySelector('[data-act="submit"]');
     btn.addEventListener("click", async () => {
       if (!area.value.trim()) return;
       btn.disabled = true;
+      if (gen) gen.disabled = true;
       try {
         await api(`/api/coursework/${encodeURIComponent(a.id)}/submit`, { method: "POST", body: { code: area.value } });
         loadUserProfile();
@@ -533,6 +537,7 @@
         renderCoursework(box);
       } catch (err) {
         btn.disabled = false;
+        if (gen) gen.disabled = false;
         showToast(escapeHtml(err.message), "error");
       }
     });

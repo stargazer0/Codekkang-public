@@ -1510,7 +1510,10 @@ async function gradeDesign(btn) {
 async function loadProjects() {
   const view = document.getElementById("project-view");
   try {
-    LEARN.projects = await api("/api/projects");
+    [LEARN.projects] = await Promise.all([
+      api("/api/projects"),
+      loadFocusConcepts().catch(() => null)
+    ]);
   } catch (err) {
     view.innerHTML = `<div class="room-note">프로젝트를 불러오지 못했어요: ${escapeHtml(err.message)}</div>`;
     return;

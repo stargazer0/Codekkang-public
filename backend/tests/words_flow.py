@@ -1,5 +1,7 @@
 """Exercise v0.5 learning records on the disposable Compose stack."""
 
+from urllib.parse import quote
+
 from backend.tests.check_demo_migration import require_test_project
 from backend.tests.demo_flow import Client
 from backend.tests.explanation_flow import web_port
@@ -23,6 +25,12 @@ def run():
     mastered = learner.request("POST", f"/api/vocab/{custom_id}/review", {"known": True})
     assert mastered["first_mastered"] and mastered["attendance"]["rewards"]["exp"] == 25
     assert not learner.request("POST", f"/api/vocab/{custom_id}/review", {"known": True})["first_mastered"]
+    term = "CI 데크 표본"
+    ai_word = learner.request("POST", "/api/vocab/custom", {
+        "term": term, "note": "비공개 메모", "source": "개인 프로젝트",
+    })
+    assert ai_word["generated"] and ai_word["word"]["meaning"] == "양끝에서 값을 넣거나 빼는 자료구조예요."
+    assert other.request("GET", f"/api/vocab/lookup?q={quote(term)}")["match"] is None
     quiz = learner.request("GET", f"/api/vocab/{word['id']}/quiz")
     correct = quiz["options"].index(word["term"])
     wrong = learner.request("POST", "/api/quiz/check", {"ref": quiz["ref"], "choice": (correct + 1) % 4})
@@ -36,6 +44,7 @@ def run():
     speech = {"topic_id": "sp_stack", "transcript": "스택은 후입선출 구조입니다.", "duration_sec": 6}
     for _ in range(2):
         grade = learner.request("POST", "/api/speech/evaluate", speech)
+        assert grade["engine"] == "ai"
         assert grade["score"] == sum(row["score"] for row in grade["breakdown"].values())
     assert other.request("GET", "/api/speech/history") == []
     assert other.request("GET", "/api/wrong-notes") == []

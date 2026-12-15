@@ -92,7 +92,7 @@ async function renderLevelBox(box) {
 
 // 문제를 풀다가 난이도 조정 제안이 새로 생기면 왼쪽 아래 깡교수님이 한 번 알려준다
 (function watchLevelSuggestion() {
-  const ANSWER = /\/api\/(quiz\/check|daily\/answer|tasks\/[^/]+\/submit|projects\/[^/]+\/quiz)$/;
+  const ANSWER = /^\/api\/(quiz\/check|daily\/answer|tasks\/[^/]+\/submit|projects\/[^/]+\/quiz|coursework\/[^/]+\/submit|studio\/[^/]+\/steps\/\d+\/submit)$/;
   let told = "";
   window.addEventListener("kkang:api", async (e) => {
     const { path, method } = e.detail || {};

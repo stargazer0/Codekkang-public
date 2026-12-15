@@ -40,7 +40,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   setupInterestUI();
   setupTutorialUI();
 
-  if (getToken() && await loadUserProfile()) {
+  if ((!APP_CONFIG.USE_MOCK || getToken()) && await loadUserProfile()) {
     startApp();
   } else {
     showAuthModal();
@@ -318,7 +318,7 @@ async function loadUserProfile() {
     renderUserWidget(user);
     return true;
   } catch (err) {
-    console.error("Failed to load user profile", err);
+    if (err.status !== 401) console.error("Failed to load user profile", err);
     return false;
   }
 }
@@ -988,7 +988,14 @@ function setupProfileUI() {
   });
 
   const logout = async () => {
-    try { await api("/api/auth/logout", { method: "POST" }); } catch (err) { /* 이미 만료된 토큰이어도 로그아웃 진행 */ }
+    try {
+      await api("/api/auth/logout", { method: "POST" });
+    } catch (err) {
+      if (err.status !== 401) {
+        noticeToast("로그아웃하지 못했어요. 잠시 후 다시 시도해 주세요.", "error");
+        return;
+      }
+    }
     setToken(null);
     location.reload();
   };

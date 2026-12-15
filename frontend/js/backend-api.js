@@ -97,7 +97,8 @@
     },
 
     "POST /api/auth/logout": async () => {
-      await call("POST", "/api/auth/logout");
+      const res = await call("POST", "/api/auth/logout");
+      if (res.status !== 204) return backendError(res);
       placementForm = null;
       return ok({ success: true });
     },

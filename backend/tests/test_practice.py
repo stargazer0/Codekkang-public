@@ -1,8 +1,12 @@
-from datetime import date
+from contextlib import nullcontext
+from datetime import date, datetime
+import json
+from unittest.mock import Mock
 
 import pytest
 from fastapi import HTTPException
 
+from backend.app import study, words_notes
 from backend.app.api import practice
 from backend.app.integrations import coursework_cpython as runner
 from backend.app.practice_grading import grade_task, task_tests
@@ -100,3 +104,33 @@ def test_runner_unavailable_does_not_mint_grades(monkeypatch):
     with pytest.raises(HTTPException) as error:
         grade_task(task, task["starter"], [])
     assert error.value.status_code == 503
+
+
+def test_wrong_design_note_preserves_graded_flow_and_legacy_detail(monkeypatch):
+    scenario = practice.DESIGNS["design_library"]
+    order = scenario["order"]
+    chosen_flow = order[::-1]
+    cursor, learner = Mock(), Mock()
+    result_data = {}
+    monkeypatch.setattr(practice, "session", lambda *args, **kwargs: nullcontext((cursor, learner)))
+    monkeypatch.setattr(study, "record", lambda *args, data, **kwargs: result_data.update(data) or {})
+
+    result = practice.submit_design("design_library", practice.Design(choices=[0] * 4, flow=chosen_flow), None)
+    assert not result["passed"] and not result["flow_ok"]
+    legacy_detail = {"kind": "design", "items": [], "score": 2, "total": 6, "takeaway": "복습해 보세요."}
+    cursor.fetchall.return_value = [
+        (2, "design", "design_library", scenario["title"], "흐름도", datetime(2026, 12, 15),
+         json.dumps(result_data), 0, 2),
+        (1, "design", "design_library", scenario["title"], "흐름도", datetime(2026, 12, 14),
+         json.dumps({"flow": chosen_flow, "detail": legacy_detail}), 0, 1),
+    ]
+
+    current, legacy = words_notes._event_notes(cursor, 1)
+    labels = {block["id"]: block["text"] for block in scenario["flow"]["blocks"]}
+    assert current["detail"]["flow"] == {
+        "mine": [labels[block] for block in chosen_flow],
+        "correct": [labels[block] for block in order],
+        "concept": result["flow_concept"],
+    }
+    assert current["detail"]["items"][0]["concept"] == result["decisions"][0]["concept"]
+    assert legacy["detail"] == legacy_detail

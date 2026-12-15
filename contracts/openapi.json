@@ -1098,6 +1098,77 @@
         "title": "Explanation",
         "type": "object"
       },
+      "FocusConcepts": {
+        "properties": {
+          "basic_concepts": {
+            "default": [
+              "조건문",
+              "반복문",
+              "리스트",
+              "문자열",
+              "딕셔너리",
+              "집합",
+              "함수",
+              "정렬",
+              "누적 계산",
+              "산술 연산"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "title": "Basic Concepts",
+            "type": "array"
+          },
+          "concepts": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Concepts",
+            "type": "array"
+          },
+          "initialized": {
+            "title": "Initialized",
+            "type": "boolean"
+          },
+          "learner_id": {
+            "title": "Learner Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "learner_id",
+          "initialized",
+          "concepts"
+        ],
+        "title": "FocusConcepts",
+        "type": "object"
+      },
+      "FocusSelection": {
+        "additionalProperties": false,
+        "properties": {
+          "concepts": {
+            "items": {
+              "maxLength": 255,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 3,
+            "title": "Concepts",
+            "type": "array"
+          },
+          "learner_id": {
+            "exclusiveMinimum": 0.0,
+            "title": "Learner Id",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "learner_id",
+          "concepts"
+        ],
+        "title": "FocusSelection",
+        "type": "object"
+      },
       "FunctionQuiz": {
         "properties": {
           "id": {
@@ -2481,6 +2552,22 @@
         "title": "Run",
         "type": "object"
       },
+      "SaveStudioProject": {
+        "additionalProperties": false,
+        "properties": {
+          "replaceProjectIds": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Replaceprojectids",
+            "type": "array"
+          }
+        },
+        "title": "SaveStudioProject",
+        "type": "object"
+      },
       "SaveVocabulary": {
         "additionalProperties": false,
         "properties": {},
@@ -2696,6 +2783,11 @@
             },
             "title": "Projects",
             "type": "array"
+          },
+          "shelfLimit": {
+            "default": 10,
+            "title": "Shelflimit",
+            "type": "integer"
           }
         },
         "required": [
@@ -2841,6 +2933,11 @@
                 "type": "null"
               }
             ]
+          },
+          "shelfLimit": {
+            "default": 10,
+            "title": "Shelflimit",
+            "type": "integer"
           }
         },
         "required": [
@@ -4665,6 +4762,109 @@
           }
         ],
         "summary": "Current"
+      }
+    },
+    "/api/coursework/focus-concepts": {
+      "get": {
+        "operationId": "focus_concepts_api_coursework_focus_concepts_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FocusConcepts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "503": {
+            "description": "Database or coursework service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Focus Concepts"
+      },
+      "put": {
+        "operationId": "save_focus_concepts_api_coursework_focus_concepts_put",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FocusSelection"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FocusConcepts"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "409": {
+            "description": "The learner account changed before saving"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database or coursework service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Save Focus Concepts"
       }
     },
     "/api/coursework/generate": {
@@ -7331,6 +7531,78 @@
         "summary": "Create Round"
       }
     },
+    "/api/studio/{id}": {
+      "delete": {
+        "operationId": "remove_from_shelf_api_studio__id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Codekkang-Request",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Codekkang-Request"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Invalid credentials or session"
+          },
+          "403": {
+            "description": "Origin or request header rejected"
+          },
+          "404": {
+            "description": "Project or step not found"
+          },
+          "409": {
+            "description": "Project state changed or generation in progress"
+          },
+          "415": {
+            "description": "JSON content type required"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Database or AI project service unavailable"
+          }
+        },
+        "security": [
+          {
+            "APIKeyCookie": []
+          }
+        ],
+        "summary": "Remove From Shelf"
+      }
+    },
     "/api/studio/{id}/reroll": {
       "post": {
         "operationId": "reroll_api_studio__id__reroll_post",
@@ -7441,6 +7713,23 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/SaveStudioProject"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {

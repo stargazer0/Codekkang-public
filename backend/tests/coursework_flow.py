@@ -16,6 +16,27 @@ PARTIAL = "def total(minutes):\n    return 0"
 CORRECT = "def total(minutes):\n    return sum(minutes)"
 
 
+def check_focus_preferences(port):
+    path = BASE + "/focus-concepts"
+    learner, credentials = register(port)
+    other, _ = register(port)
+    initial = learner.request("GET", path)
+    assert not initial["initialized"] and initial["concepts"] == []
+    selected = initial["basic_concepts"][-2:][::-1]
+    body = {"learner_id": initial["learner_id"], "concepts": selected}
+    other.request("PUT", path, body, status=409)
+    saved = learner.request("PUT", path, body)
+    assert saved["initialized"] and saved["concepts"] == selected
+    assert learner.request("GET", BASE + "/concepts")["concepts"][:2] == selected
+    new_session = Client(port)
+    new_session.request("POST", "/api/auth/login", credentials)
+    assert new_session.request("GET", path) == saved
+    cleared = new_session.request("PUT", path, {**body, "concepts": []})
+    assert cleared["initialized"] and cleared["concepts"] == []
+    assert learner.request("GET", path) == cleared
+    assert not other.request("GET", path)["initialized"]
+
+
 def check_interrupted_requests(student, credentials, previous, manual_concept):
     # A dead generation worker left an unpublished reservation after the prior grade.
     key, previous_id = uuid4(), UUID(previous["assignment"]["id"])
@@ -61,6 +82,7 @@ def run():
                     "import os; assert os.environ.get('COURSEWORK_AI_ENDPOINT') == 'http://ai-test:8080/ai'"
                     " and not os.environ.get('COURSEWORK_AI_UDS')"], check=True)
     port = web_port()
+    check_focus_preferences(port)
     anonymous = Client(port)
     anonymous.request("GET", BASE + "/current", status=401)
     anonymous.request("GET", BASE + "/concepts", status=401)

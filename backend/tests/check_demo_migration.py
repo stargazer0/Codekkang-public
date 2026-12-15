@@ -170,6 +170,7 @@ def check_row_counts(mode, *, failures=0):
         "studio_candidate_pools": 0, "studio_candidate_rounds": 0,
         "ai_failures": failures,
         "studio_ai_bank": 0, "studio_ai_seen": 0, "studio_ai_topics": 0,
+        "studio_shelf_removed": 0, "learner_focus_concepts": 0,
         "recommendation_candidates": sum(len(pool) for pool in manifest["candidates"].values()),
     }
     counts = query(" UNION ALL ".join(f"SELECT '{table}', COUNT(*) FROM {table}" for table in expected))
@@ -187,7 +188,7 @@ def check_runtime_grants():
         assert delimiter and set(privileges.split(", ")).issubset(allowed), "Unexpected runtime privileges"
         assert "WITH GRANT OPTION" not in grant.upper(), "Runtime account can grant privileges"
     assert query("SELECT version FROM schema_migrations ORDER BY version", app_user=True) == [
-        "1", "2", "3", "4", "5", "6", "8", "9", "10", "11", "12", "13", "14", "15", "16",
+        "1", "2", "3", "4", "5", "6", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18",
     ]
     query("UPDATE user_vocabulary SET status='REVIEW' WHERE 1=0", app_user=True)
     for column in ("user_id", "concept_id"):

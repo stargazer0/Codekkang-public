@@ -25,6 +25,17 @@ RANKING = {
 
 def coursework_result(data):
     step = data["step"]
+    if step == "define":
+        if set(data) != {"step", "request_id", "term"}:
+            raise ValueError("Only the lookup term should reach the model")
+        return {"is_term": True, "name": data["term"], "section": "structures",
+                "summary": "양끝에서 값을 넣거나 빼는 자료구조예요.",
+                "description": "앞뒤 양쪽에서 값을 다룹니다.", "example": ""}
+    if step == "quiz":
+        if not data["checklist"] or not data["prompt"] or not data["explanation"]:
+            raise ValueError("Expected the explanation and checklist")
+        return {"covered": [0], "structure": 15, "accuracy": 10, "delivery": 10,
+                "strength": "핵심을 설명했어요.", "improvement": "예시를 들어 보세요."}
     if step == "generate":
         concepts = data["concept_list"]
         choice = data["concept"]

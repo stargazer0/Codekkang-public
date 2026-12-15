@@ -10,7 +10,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 import pytest
 
-from backend.app.api import admin, auth
+from backend.app import admin_content, study
+from backend.app.api import admin, auth, practice
+from backend.app.concept_catalog import DictionaryEntry
 from backend.app.passwords import hash_password, verify_password
 from backend.tests.coursework_database import Cursor, cursor
 
@@ -50,7 +52,7 @@ def panel(cursor, monkeypatch):
                                      created_at STAMP DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE study_profiles(user_id,skill_level,exp,streak,last_streak_date DAY,streak_freezes);
         CREATE TABLE study_days(user_id);
-        CREATE TABLE study_events(id INTEGER PRIMARY KEY,user_id,study_date DAY,kind,menu,correct,ref,title,concept,
+        CREATE TABLE study_events(id INTEGER PRIMARY KEY,user_id,study_date DAY,kind,menu,correct,ref,title,concept,data,
                                   created_at STAMP DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE user_vocabulary(user_id,status,concept_id);
         CREATE TABLE word_cards(user_id,status,word_id);
@@ -70,9 +72,11 @@ def panel(cursor, monkeypatch):
 
     monkeypatch.setattr(admin, "transaction", tx)
     monkeypatch.setattr(auth, "transaction", tx)
+    monkeypatch.setattr(practice, "transaction", tx)
     app = FastAPI()
     app.include_router(auth.router)
     app.include_router(admin.router)
+    app.include_router(practice.router)
     with TestClient(app, headers={"X-Codekkang-Request": "1", "Content-Type": "application/json"},
                     cookies={auth.SESSION_COOKIE: "2"*43}) as client:
         yield client, cur
@@ -187,3 +191,52 @@ def test_content_validation_publication_and_retirement(panel):
     assert client.delete(path + "/r2").status_code == 404
     assert {r["id"] for r in client.get(path).json()} == {"r1", "r3", key}
     assert len(client.get("/api/admin/audit-logs").json()) == 3
+
+
+def test_quiz_answer_key_edit_invalidates_lesson_and_daily_revisions(panel, monkeypatch):
+    client, cur = panel
+    lesson = "algo_max"
+    key = "managed-legacy-question"
+    quiz = {"question": "어느 값인가요?", "concept": practice.LESSONS[lesson]["title"],
+            "options": ["첫째", "둘째"], "answer": 0}
+    # Exercise overlays already stored before any revision metadata existed.
+    cur.execute("INSERT INTO admin_content(kind,item_id,document) VALUES ('quiz',%s,%s)",
+                (key, json.dumps({**quiz, "id": key})))
+    monkeypatch.setattr(admin_content, "dictionary_entries", lambda _: [
+        DictionaryEntry(str(i), f"개념 {i}", "python", "", f"뜻 {i}") for i in range(4)
+    ])
+    groups = practice.lesson_questions(cur)
+    refs = [q["ref"] for group in groups.values() for q in group]
+    day = date.fromordinal(50 * len(refs) + refs.index(key))
+    monkeypatch.setattr(study, "today", lambda: day)
+    accepted = []
+    monkeypatch.setattr(study, "record", lambda *args, **fields: accepted.append(fields) or {})
+
+    lesson_path = f"/api/lessons/{lesson}"
+    quiz_path = "/api/admin/content/quiz"
+    lesson_item = next(q for q in client.get(lesson_path).json()["quiz"] if q["ref"] == key)
+    daily = client.get("/api/daily").json()
+    daily_item = daily["items"][1]
+    assert lesson_item["ref"] == daily_item["ref"] == key
+    for item in (lesson_item, daily_item):
+        assert "answer" not in item and "_revision" not in item
+    assert lesson_item["revision"] == daily_item["revision"]
+
+    updated = client.put(f"{quiz_path}/{key}", json={**quiz, "answer": 1}).raise_for_status().json()
+    assert updated == {**quiz, "answer": 1, "id": key}
+    assert next(q for q in client.get(quiz_path).json() if q["id"] == key) == updated
+    attempt = {"ref": key, "choice": 0, "revision": lesson_item["revision"]}
+    daily_attempt = {"idx": 1, "date": daily["date"], "choice": 0, "revision": daily_item["revision"]}
+    assert client.post("/api/quiz/check", json=attempt).status_code == 409
+    assert client.post("/api/daily/answer", json=daily_attempt).status_code == 409
+    assert accepted == []
+
+    fresh_lesson = next(q for q in client.get(lesson_path).json()["quiz"] if q["ref"] == key)
+    fresh_daily = client.get("/api/daily").json()["items"][1]
+    assert fresh_lesson["revision"] == fresh_daily["revision"] != lesson_item["revision"]
+    assert "_revision" not in fresh_lesson and "_revision" not in fresh_daily
+    result = client.post("/api/quiz/check", json={**attempt, "choice": 1, "revision": fresh_lesson["revision"]})
+    assert result.raise_for_status().json()["correct"]
+    result = client.post("/api/daily/answer", json={**daily_attempt, "choice": 1, "revision": fresh_daily["revision"]})
+    assert result.raise_for_status().json()["correct"]
+    assert [attempt["kind"] for attempt in accepted] == ["quiz", "daily"]

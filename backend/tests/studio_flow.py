@@ -63,7 +63,14 @@ def run():
     client = relogin(client, credentials)
     assert result in client.request("GET", STUDIO)["projects"]
     assert client.request("GET", original_path) == original
-    print("Studio candidates, saved shelf, ownership, retries, linked stages and original progress verified.")
+    other.request("DELETE", path, {}, status=404)
+    client.request("DELETE", path, {}, status=204)
+    client.request("DELETE", path, {}, status=204)
+    client = relogin(client, credentials)
+    shelf = client.request("GET", STUDIO)
+    assert shelf["shelfLimit"] == 10 and all(item["id"] != goal["id"] for item in shelf["projects"])
+    assert client.request("GET", original_path) == original
+    print("Studio ownership, progress, account-level shelf removal and re-login verified.")
 
 
 if __name__ == "__main__":

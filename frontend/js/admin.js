@@ -110,7 +110,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     blocked("서버를 켠 뒤 http://127.0.0.1:8000/admin.html 로 접속해주세요.");
     return;
   }
-  if (!getToken()) {
+  if (APP_CONFIG.USE_MOCK && !getToken()) {
     blocked("관리자 계정으로 로그인해야 들어올 수 있어요. 잠시 후 학습 화면으로 돌아갑니다.");
     setTimeout(() => location.replace("./"), 2500);
     return;

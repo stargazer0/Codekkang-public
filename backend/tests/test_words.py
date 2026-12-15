@@ -14,7 +14,7 @@ import pytest
 
 from backend.app import words, words_notes, words_speech as speech
 from backend.app.api import auth, words as api
-from backend.app.integrations import department_ai
+from backend.app.integrations import coursework_ai, department_ai
 
 
 HEADERS = {"X-Codekkang-Request": "1"}
@@ -94,6 +94,59 @@ def test_ai_meaning_only_sends_term_never_note_or_source(client, session, monkey
     complete.return_value = ("model", {"meaning": ""})
     result = client.post("/api/vocab/custom", headers=HEADERS, json=body)
     assert result.status_code == 503
+
+
+def test_campus_definition_saves_only_valid_summary_and_keeps_card_private(client, session, monkeypatch):
+    session.fetchall.return_value = []
+    monkeypatch.setattr(api, "cards", lambda *_: {})
+    provider = AsyncMock(return_value=({
+        "is_term": True, "name": "스택", "section": "structures",
+        "summary": " 나중에 넣은 항목을 먼저 꺼내는 자료구조예요. ",
+        "description": "상세 설명", "example": "stack = []",
+    }, {}))
+    monkeypatch.setattr(coursework_ai, "configured_client", lambda: SimpleNamespace(request=provider))
+    monkeypatch.setattr(department_ai, "settings", lambda _: None)
+    body = {"term": "stack", "note": "내 메모", "source": "개인 프로젝트"}
+    result = client.post("/api/vocab/custom", headers=HEADERS, json=body)
+    assert result.status_code == 200
+    word = result.json()["word"]
+    assert result.json()["generated"] and word["cat"] == "mine"
+    assert word["term"] == "stack" and word["meaning"] == provider.return_value[0]["summary"].strip()
+    assert word["concept"] == body["note"]
+    assert provider.await_args.args == ("define", {"term": "stack"})
+
+    session.reset_mock()
+    provider.return_value = ({
+        "is_term": False, "name": "", "section": "", "summary": "", "description": "", "example": "",
+    }, {})
+    assert client.post("/api/vocab/custom", headers=HEADERS, json={"term": "무관한 문장"}).status_code == 503
+    assert not any("INSERT" in call.args[0] for call in session.execute.call_args_list)
+
+
+def test_campus_quiz_uses_validated_result_and_retains_legacy_fallback(monkeypatch):
+    topic = speech.TOPICS["sp_stack"]
+    value = {"covered": [0, 1], "accuracy": 10, "structure": 20, "delivery": 10,
+             "strength": "원리를 설명했어요.", "improvement": "예시를 넣어 보세요."}
+    provider = AsyncMock(return_value=(value, {}))
+    monkeypatch.setattr(coursework_ai, "configured_client", lambda: SimpleNamespace(request=provider))
+    monkeypatch.setattr(department_ai, "settings", lambda _: None)
+    answer = "스택은 후입선출 구조예요."
+    result = asyncio.run(speech.score(topic, answer))
+    assert result["engine"] == "ai" and result["score"] == 65
+    assert provider.await_args.args == ("quiz", {
+        "prompt": topic["prompt"], "checklist": topic["checklist"],
+        "model_answer": topic["model_answer"], "explanation": answer,
+    })
+    assert "concept" not in value
+
+    provider.return_value = (dict(value, covered=[0, 0]), {})
+    assert asyncio.run(speech.score(topic, answer))["engine"] == "rule"
+    provider.side_effect = coursework_ai.CourseworkError("quiz: bad_request")
+    monkeypatch.setattr(department_ai, "settings", lambda _: object())
+    legacy = AsyncMock(return_value=("model", value))
+    monkeypatch.setattr(department_ai, "complete", legacy)
+    assert asyncio.run(speech.score(topic, answer))["engine"] == "ai"
+    legacy.assert_awaited_once()
 
 
 def test_public_legacy_and_private_cards_merge_with_managed_content(monkeypatch, study):

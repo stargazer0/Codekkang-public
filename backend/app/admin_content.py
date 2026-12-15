@@ -106,7 +106,7 @@ def _defaults(cursor, kind):
     ]
 
 
-def content_items(cursor, kind: Kind, defaults=None):
+def content_items(cursor, kind: Kind, defaults=None, *, include_revision=False):
     if defaults is None:
         defaults = _defaults(cursor, kind)
     items = {item["id"]: item for item in defaults}
@@ -116,7 +116,10 @@ def content_items(cursor, kind: Kind, defaults=None):
             items.pop(key, None)
         else:
             items.pop(key, None)
-            items[key] = json.loads(raw)
+            item = json.loads(raw)
+            if not include_revision:
+                item.pop("_revision", None)
+            items[key] = item
     return list(items.values())
 
 
@@ -142,8 +145,11 @@ def write_item(cursor, kind: Kind, key: str | None, body: ContentItem | None):
         raise HTTPException(409, "같은 이름의 개념이 있어요.")
     key = key or "managed-" + uuid4().hex
     result = {**body.model_dump(), "id": key} if body is not None else items[key]
+    # Lessons and daily questions use an opaque publication revision even when
+    # only the correct answer changes and the visible question stays the same.
+    document = result | {"_revision": uuid4().hex} if kind == "quiz" and body is not None else result
     cursor.execute("""
         INSERT INTO admin_content(kind,item_id,document) VALUES (%s,%s,%s)
         ON DUPLICATE KEY UPDATE document=VALUES(document)
-    """, (kind, key, json.dumps(result, ensure_ascii=False) if body is not None else None))
+    """, (kind, key, json.dumps(document, ensure_ascii=False) if body is not None else None))
     return result

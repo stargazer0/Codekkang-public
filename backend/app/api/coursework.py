@@ -344,15 +344,18 @@ def save_focus_concepts(body: FocusSelection, token: SessionToken) -> FocusConce
         user = current_learner(cursor, digest, lock=True)
         if body.learner_id != user.id:
             raise HTTPException(409, "로그인 계정이 바뀌었어요. 화면을 새로 불러와 주세요.")
+        existing = _read_focus(cursor, user.id)
         if body.concepts:
-            existing = _read_focus(cursor, user.id) or []
-            allowed = {*FOCUS_BASE, *existing, *_available_concept_titles(cursor, user.id)}
+            allowed = {*FOCUS_BASE, *(existing or []), *_available_concept_titles(cursor, user.id)}
             if any(title not in allowed for title in body.concepts):
                 raise HTTPException(422, "관심 개념 목록에서 선택해 주세요.")
-        cursor.execute("""
-            INSERT INTO learner_focus_concepts(user_id,concepts) VALUES (%s,%s)
-            ON DUPLICATE KEY UPDATE concepts=VALUES(concepts)
-        """, (user.id, json.dumps(body.concepts, ensure_ascii=False)))
+        encoded = json.dumps(body.concepts, ensure_ascii=False)
+        if existing is None:
+            cursor.execute("INSERT INTO learner_focus_concepts(user_id,concepts) VALUES (%s,%s)",
+                           (user.id, encoded))
+        else:
+            cursor.execute("UPDATE learner_focus_concepts SET concepts=%s WHERE user_id=%s",
+                           (encoded, user.id))
     return FocusConcepts(learner_id=user.id, initialized=True, concepts=body.concepts)
 
 

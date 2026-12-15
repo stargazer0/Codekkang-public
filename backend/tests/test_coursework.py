@@ -77,6 +77,9 @@ def test_saved_focus_concepts_are_account_scoped_and_available_for_practice(monk
         nonlocal pending
         if "INSERT INTO learner_focus_concepts" in sql:
             rows[params[0]] = params[1]
+        elif "UPDATE learner_focus_concepts" in sql:
+            assert params[1] in rows
+            rows[params[1]] = params[0]
         elif "SELECT concepts FROM learner_focus_concepts" in sql:
             pending = rows.get(params[0])
 

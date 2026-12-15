@@ -101,11 +101,13 @@ def cleared(cursor, learner):
 
 
 def public_question(question):
-    return {k: v for k, v in question.items() if k not in {"answer", "explain", "concept"}}
+    return {k: v for k, v in question.items() if k not in {"answer", "explain", "concept", "_revision"}}
 
 
 def revision(q):
     schema = [q["ref"], q["question"], q["options"]]
+    if "_revision" in q:
+        schema.append(q["_revision"])
     return sha256(json.dumps(schema, ensure_ascii=False).encode("utf-8")).hexdigest()[:24]
 
 
@@ -133,13 +135,15 @@ def lesson_questions(cursor):
     defaults = {q["ref"]: (l["id"], q) for l in LESSONS.values() for q in l["quiz"]}
     by_title = {l["title"]: l["id"] for l in LESSONS.values()}
     groups = {key: [] for key in LESSONS}
-    for entry in content_items(cursor, "quiz"):
+    for entry in content_items(cursor, "quiz", include_revision=True):
         ref = entry["id"]
         if ref in defaults:
             key, original = defaults[ref]
         else:
             key, original = by_title.get(entry["concept"], "algo_max"), {}
         q = {k: entry[k] for k in ("question", "options", "answer", "concept")}
+        if "_revision" in entry:
+            q["_revision"] = entry["_revision"]
         same = all(original.get(k) == q[k] for k in ("question", "options", "answer"))
         explanation = original["explain"] if same else f"정답은 {q['options'][q['answer']]}입니다. {q['concept']} 개념을 다시 확인해 보세요."
         groups[key].append({**q, "ref": ref, "explain": explanation, "open": {"kind": "lesson", "id": key}})
@@ -313,10 +317,17 @@ def submit_design(scenario_id: str, body: Design, token: SessionToken):
         first = result["passed"] and scenario_id not in cleared(cursor, learner)
         concept = next((d["concept"]["name"] for d in result["decisions"] if not d["ok"]), "흐름도")
         mistakes = [{"question": q["question"], "picked": q["options"][d["picked"]],
-                     "answer": q["options"][d["answer"]], "why": d["explain"]}
+                     "answer": q["options"][d["answer"]], "why": d["explain"], "concept": d["concept"]}
                     for q, d in zip(source["decisions"], result["decisions"]) if not d["ok"]]
         detail = dict(kind="design", items=mistakes, score=result["score"], total=result["total"],
                       takeaway=result["takeaway"])
+        if not result["flow_ok"]:
+            labels = {block["id"]: block["text"] for block in source["flow"]["blocks"]}
+            detail["flow"] = {
+                "mine": [labels[block] for block in body.flow],
+                "correct": [labels[block] for block in result["correct_flow"]],
+                "concept": result["flow_concept"],
+            }
         rewards = record(cursor, learner, kind="design", menu="design", ref=scenario_id, title=source["title"],
                          concept=concept, correct=result["passed"], exp=30 if first else 0,
                          data={"score": round(100*result["score"]/result["total"]), "why": result["takeaway"], "open": {"kind": "design", "id": scenario_id},

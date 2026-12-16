@@ -8,6 +8,7 @@
 | `prompts/` | 버전이 지정된 힌트·채점 프롬프트 |
 | `generation/` | 검수할 프로젝트 초안을 생성하는 도구 |
 | `benchmarks/` | 고정 기준표와 가명 처리한 답안으로 비교하는 평가 도구와 결과 요약 |
+| `distill/` | 27B 채점을 Qwen3-Coder-30B-A3B에 증류한 실험 스크립트와 결과 (서비스에는 쓰지 않음) |
 
 GitHub `frontend` 브랜치의 [`PJT/app/ai/`](https://github.com/stargazer0/CcleCcle/tree/frontend/PJT/app/ai)가 통합 후보입니다. 모델과 서빙 방식, 내부 접속, 인증 값은 학과 서버에서 확인한 뒤 정합니다. 모델 가중치와 실제 인증 값은 서버에서 관리합니다.
 
